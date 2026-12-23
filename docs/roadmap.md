@@ -51,7 +51,6 @@ with implementation in this repository.
 - Package manager, signed atomic updates, default-deny network policy
   implementation, application sandboxing, desktop/graphical splash/login,
   physical-hardware validation.
-- Project license selection (TBD).
 
 ## Non-goals until later phases
 

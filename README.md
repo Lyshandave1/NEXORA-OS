@@ -142,6 +142,12 @@ Full instructions, options and troubleshooting:
 
 ## Project license
 
-The NEXORA OS project license is **TBD**; no project `LICENSE` file has been
-added yet. The upstream Linux kernel is licensed under GPL-2.0 (see
-[docs/provenance.md](docs/provenance.md) for distribution obligations).
+NEXORA-owned source code, scripts, configuration and documentation in this
+repository are licensed under the **Apache License, Version 2.0** (see
+[LICENSE](LICENSE) and [NOTICE](NOTICE)).
+
+Third-party components retain their respective licenses:
+
+- **Linux kernel** (`kernel/source.lock`): `GPL-2.0-only` (see
+  [docs/provenance.md](docs/provenance.md) for distribution obligations).
+- **phc-winner-argon2** (`third_party/argon2.lock`): `CC0-1.0 OR Apache-2.0`.
