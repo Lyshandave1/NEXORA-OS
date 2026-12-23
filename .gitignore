@@ -1,0 +1,14 @@
+# Build outputs and local tooling state
+/build/
+/artifacts/
+*.log
+*.iso
+*.ppm
+__pycache__/
+*.pyc
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,7 @@
+# Pinned upstream Linux kernel for NEXORA OS
+# Source: https://www.kernel.org/ (sha256sums.asc, kernel.org release signing)
+NEXORA_LINUX_VERSION=6.18.70
+NEXORA_LINUX_SERIES=6.18
+NEXORA_LINUX_URL=https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.70.tar.xz
+NEXORA_LINUX_SHA256=92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c
+NEXORA_LINUX_TARBALL=linux-6.18.70.tar.xz

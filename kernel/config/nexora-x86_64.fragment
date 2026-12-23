@@ -1,0 +1,62 @@
+# NEXORA OS Phase 1 kernel configuration fragment.
+# The resolved configuration is produced from this fragment by scripts/build-kernel.sh.
+# This is an upstream Linux kernel configuration, not a custom kernel.
+
+# Architecture and basic kernel facilities
+CONFIG_64BIT=y
+CONFIG_SMP=y
+CONFIG_NR_CPUS=8
+CONFIG_RELOCATABLE=y
+CONFIG_PRINTK=y
+CONFIG_MULTIUSER=y
+
+# Userspace and initramfs support
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_RD_GZIP=y
+CONFIG_BINFMT_ELF=y
+CONFIG_BINFMT_SCRIPT=y
+
+# Built-in kernel command line (no bootloader is used in Phase 1)
+CONFIG_CMDLINE_BOOL=y
+CONFIG_CMDLINE="quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0"
+CONFIG_CMDLINE_OVERRIDE=y
+
+# UEFI boot via the Linux EFI stub
+CONFIG_ACPI=y
+CONFIG_PCI=y
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+
+# Minimal filesystems and devices
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+CONFIG_TMPFS=y
+
+# Consoles: serial for automated tests, EFI framebuffer for the display
+CONFIG_TTY=y
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_8250_PNP=y
+CONFIG_FB=y
+CONFIG_FB_EFI=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FONTS=y
+CONFIG_FONT_8x16=y
+
+# Baseline hardening for the Phase 1 bring-up kernel.
+# No loadable modules (CONFIG_MODULES is intentionally left unset) so the
+# Phase 1 image is a single verified kernel with no module loading surface.
+CONFIG_CPU_MITIGATIONS=y
+CONFIG_STACKPROTECTOR=y
+CONFIG_STACKPROTECTOR_STRONG=y
+CONFIG_HARDENED_USERCOPY=y
+CONFIG_FORTIFY_SOURCE=y
+CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+CONFIG_SECURITY=y
+CONFIG_SECURITY_DMESG_RESTRICT=y
+CONFIG_SECURITY_YAMA=y
+# CONFIG_DEVMEM is not set (no /dev/mem; stricter than STRICT_DEVMEM)
