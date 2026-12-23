@@ -1,8 +1,8 @@
 # Security requirements and status
 
 Security is a hard requirement for NEXORA OS. This page records the product
-requirements and honestly separates what Phase 1 (M1) actually implements
-from what is planned for later phases.
+requirements and honestly separates what Phase 2 (M2) actually implements
+from what is deferred to later phases.
 
 ## Product requirements
 
@@ -20,70 +20,118 @@ from what is planned for later phases.
 
 ## Status by requirement
 
-| Requirement | Phase 1 (M1) status | Planned direction |
+| Requirement | Phase 2 (M2) status | Planned direction |
 | --- | --- | --- |
-| Signed boot / UKI | **Not implemented.** OVMF loads `EFI/BOOT/BOOTX64.EFI` (the Linux EFI stub bzImage) directly from the El Torito image with no signature check | Later phase: assemble a signed unified kernel image (kernel + initramfs + command line) and verify signatures in the boot chain |
-| Secure Boot | **Not implemented.** Tested with OVMF firmware but without Secure Boot enforcement or enrolled NEXORA keys | Later phase: support Microsoft UEFI CA / custom NEXORA key enrollment, sign the boot image, enable lockdown when appropriate |
-| Full-disk encryption | **Not applicable yet.** Phase 1 has no persistent disk or root filesystem | Later phase: dm-crypt/LUKS2 root with Argon2id; standard kernel crypto only |
-| Argon2id authentication | **Not implemented.** No login exists in Phase 1 | Later phase: NEXORA auth service using a vetted Argon2id library |
-| Application sandboxing | **Not implemented.** No applications run in Phase 1 | Later phase: per-app isolation (namespaces, seccomp, Landlock/other LSM, filesystem/network policy) |
+| Signed boot / UKI | **Partial.** The pinned Linux 6.18.70 EFI stub image (with fixed built-in command line and embedded stage 1 initramfs) is signed with the NEXORA development `db` key using `sbsign` and verified with `sbverify` at build time. This is not yet a separately structured PE/COFF UKI with distinct cmdline/initrd/signature sections | Later phase: full UKI assembly, production key custody, recovery/rollback boot policy |
+| Secure Boot | **Partial (verified in QEMU/OVMF).** OVMF Secure Boot firmware is given a per-run variable store enrolling NEXORA development PK/KEK/db; the signed ISO boots and reports `secure-boot=1`, while the unsigned companion ISO is rejected with `Access Denied`. No production key custody, MOK/Microsoft UEFI CA enrollment, installer key enrollment or dbx lifecycle exists yet | Later phase: production enrollment flow and hardware validation |
+| Full-disk encryption | **Not implemented (deferred).** The persistent root filesystem is an unencrypted 64 MB ext4 image | Later phase: dm-crypt/LUKS2 root with Argon2id; standard kernel crypto only |
+| Argon2id authentication | **Not implemented (deferred).** No login exists in Phase 2 | Later phase: NEXORA auth service using a vetted Argon2id library |
+| Application sandboxing | **Not implemented.** No applications run in Phase 2 | Later phase: per-app isolation (namespaces, seccomp, Landlock/other LSM, filesystem/network policy) |
 | Signed atomic updates | **Not implemented.** ISO is built locally and not self-updating | Later phase: signed update metadata/images with atomic A/B-style switching and rollback |
-| Default-deny networking | **Kernel has no network stack enabled** (`CONFIG_NET` is unset via `allnoconfig`) and QEMU runs with `-nic none` | Later phase: enable required network drivers/firewall while enforcing default-deny policy for apps and services |
-| No telemetry | **Satisfied trivially.** No telemetry code, no network code, no service exists | Maintain as a permanent invariant |
-| No custom cryptography | **Satisfied.** Phase 1 contains no crypto implementation at all | Maintain: use Linux kernel crypto and established libraries, never home-grown algorithms |
+| Default-deny networking | **Satisfied trivially / no network stack.** `CONFIG_NET` is unset, QEMU uses `-nic none`, and Phase 2 services open no sockets | Later phase: enable required network drivers/firewall while enforcing default-deny policy for apps and services |
+| No telemetry | **Satisfied.** No telemetry code, no network code, no network-enabled services exist | Maintain as a permanent invariant |
+| No custom cryptography | **Satisfied.** NEXORA implements no cryptography. Only standard tools/primitives are used: Linux kernel crypto/EFI signature verification, OpenSSL for development X.509 key/cert generation, `sbsign`/`sbverify` for Authenticode signing, OVMF firmware verification, and kernel dm-crypt/LUKS2/Argon2id when FDE is implemented | Maintain: never home-grown algorithms |
 
-## Phase 1 baseline hardening (implemented)
+## Phase 2 security baseline (implemented)
 
-Even though Phase 1 is a minimal bring-up image, the resolved kernel config
-(`kernel/config/nexora-x86_64.config`) enables a baseline:
-
-- No loadable kernel modules (`CONFIG_MODULES` unset) - the image is one
-  built-in kernel with no module loading surface.
-- `CONFIG_STRICT_KERNEL_RWX=y` - kernel text is read-only and non-executable
-  data is enforced where the kernel can.
-- `CONFIG_CPU_MITIGATIONS=y` - CPU vulnerability mitigations enabled.
-- `CONFIG_STACKPROTECTOR_STRONG=y` - stack canary in kernel functions.
-- `CONFIG_HARDENED_USERCOPY=y`, `CONFIG_FORTIFY_SOURCE=y`,
-  `CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y`.
-- `CONFIG_SECURITY=y`, `CONFIG_SECURITY_DMESG_RESTRICT=y`,
-  `CONFIG_SECURITY_YAMA=y` - LSM framework, restricted kernel log access,
-  ptrace scope restrictions.
-- `CONFIG_DEVMEM` unset - no `/dev/mem` device.
-- Built-in command line is fixed (`CONFIG_CMDLINE_OVERRIDE=y`), so firmware
-  cannot inject a different kernel command line in Phase 1.
-- Minimal attack surface: no network stack, no filesystem drivers beyond
-  devtmpfs/proc/sysfs/tmpfs/initramfs, no sound/graphics stacks beyond the
-  EFI framebuffer, no userland services or shells.
-- The init is statically linked, freestanding, audited for undefined symbols
-  and dynamic loader at build time, and runs as PID 1 with no exec/shell
-  capability. The initramfs is assembled with root:root ownership and
-  normalized file permissions.
-- Build inputs: kernel tarball SHA-256 is checked against `kernel/source.lock`
-  on every fetch; no external rootfs or distro packages enter the image.
+- **Secure Boot signed boot path.** The El Torito EFI executable
+  `EFI/BOOT/BOOTX64.EFI` is the Linux kernel EFI stub signed with the NEXORA
+  development `db` certificate. There is no third-party bootloader. OVMF
+  verifies the signature before executing it; the unsigned ISO never reaches
+  NEXORA userspace.
+- **Development keys only.** RSA-3072/SHA-256 PK, KEK and db certificates are
+  generated by `scripts/build-keys.sh` into the WSL cache
+  (`~/.cache/nexora-os/build/secureboot-keys/`), never committed to Git and
+  never placed in the ISO. Private keys are 0600. They must not be used for
+  production.
+- **Kernel lockdown (always-on integrity).** The config forces
+  `CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y` with
+  `CONFIG_SECURITY_LOCKDOWN_LSM=y`, so the kernel starts in integrity
+  lockdown (`lockdown=integrity` reported). Linux 6.18.70 has no
+  `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT` Kconfig option; forcing integrity
+  lockdown means it is active regardless of runtime Secure Boot state.
+- **Runtime security observation.** The NEXORA system manager mounts
+  `securityfs` and `efivarfs` under `/run/nexora/`; the oneshot
+  `boot-report` service reads `SecureBoot` from the firmware variables and
+  the active lockdown level from securityfs and logs both. Reported values
+  are evidence only, not a policy enforcement mechanism.
+- **Freestanding audited userspace.** Stage 1 init, the system manager and
+  all services are compiled `-ffreestanding -nostdlib -static -fno-pie
+  -mno-red-zone` with no libc. `scripts/build-init.sh` and
+  `scripts/build-system.sh` audit each ELF for no dynamic loader and no
+  undefined symbols.
+- **Persistent root image provenance.** `scripts/build-rootfs.sh` stages only
+  `rootfs/` overlay files and the four NEXORA binaries, normalizes ownership
+  to root:root in `fakeroot`, sets modes (`/tmp` 1777, binaries 0755) and
+  builds the ext4 image with `mke2fs`, verified with `e2fsck -fn`. No host
+  `/usr` files or distribution packages enter the image.
+- **Kernel hardening config baseline:**
+  - No loadable kernel modules (`CONFIG_MODULES` unset) - no module loading
+    surface.
+  - `CONFIG_STRICT_KERNEL_RWX=y`, `CONFIG_STRICT_MODULE_RWX=y` as
+    applicable, `CONFIG_CPU_MITIGATIONS=y`, `CONFIG_STACKPROTECTOR_STRONG=y`,
+    `CONFIG_HARDENED_USERCOPY=y`, `CONFIG_FORTIFY_SOURCE=y`,
+    `CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y`.
+  - `CONFIG_SECURITY=y`, `CONFIG_SECURITY_DMESG_RESTRICT=y`,
+    `CONFIG_SECURITY_YAMA=y`, `CONFIG_SECURITY_LOCKDOWN_LSM=y`,
+    `CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y`.
+  - `CONFIG_DEVMEM` unset - no `/dev/mem`.
+  - Fixed built-in kernel command line (`CONFIG_CMDLINE_OVERRIDE=y`), so
+    firmware cannot inject a different kernel command line.
+  - Minimal attack surface: no network stack (`CONFIG_NET` unset), no sound,
+    no GPU drivers beyond EFI framebuffer/VT, storage limited to virtio-blk +
+    ext4 plus pseudo-filesystems.
+- **Build input integrity.** The Linux tarball SHA-256 is checked on every
+  fetch against `kernel/source.lock`; kernel builds fail if required config
+  options were dropped; Secure Boot keys are generated once and reused.
 
 ## Explicit gaps and non-claims
 
-- The Phase 1 image is **not secure-boot verified** and should not be
-  presented as a security-hardened release. It is a boot milestone.
-- Boot tests use OVMF without Secure Boot keys; the qemu debug/test harness
-  uses no network (`-nic none`).
-- `CONFIG_RANDOMIZE_BASE` (KASLR) is intentionally unset in Phase 1 so GDB
-  breakpoints are deterministic; this must be revisited before any release.
-- `CONFIG_SECURITY_LOCKDOWN_LSM`, `CONFIG_SECURITY_LANDLOCK` and
-  `CONFIG_STATIC_USERMODEHELPER` are not enabled yet.
-- Kernel tarball verification currently checks a pinned SHA-256 from
-  `kernel/source.lock`; GPG verification of kernel.org signatures is a
-  recommended future build hardening step.
-- Kernel builds are not yet bit-for-bit reproducible (build timestamp is
-  embedded). Reproducible builds are a prerequisite for strong update/boot
-  attestations and are planned before signed updates.
+- Phase 2 is a **development milestone, not a security-hardened release**.
+- **FDE (dm-crypt/LUKS2 + Argon2id) and Argon2id authentication are not
+  implemented**; the ext4 root filesystem is stored unencrypted in the ISO
+  and on the attached virtio-blk disk.
+- **No installer/partitioning** exists; the root filesystem is a 64 MB image
+  embedded in the ISO and attached as a separate QEMU disk for tests. There is
+  no real single-disk USB image, no key enrollment at install time and no
+  recovery flow.
+- **Development keys** are cached in WSL and enrolled into a per-run OVMF
+  variable store built with `virt-fw-vars`. There is no production key
+  custody (HSM/offline signing), no MOK/Microsoft UEFI CA path, no dbx
+  revocation handling. Key generation/re-enrollment is manual.
+- **Secure Boot validation is QEMU/OVMF only**, not physical hardware. OVMF
+  behavior is not a guarantee of every OEM firmware implementation.
+- **Not a full UKI**: the signed object is the kernel EFI stub with embedded
+  initramfs and fixed built-in cmdline. It is not a separate PE/COFF UKI
+  container with independent cmdline/initrd/signature sections.
+- **Lockdown is forced always-on** rather than entered via runtime Secure
+  Boot state; this is documented as a baseline, not a policy claim.
+- **KASLR is intentionally unset** (`CONFIG_RANDOMIZE_BASE` unset) so GDB
+  breakpoint addresses are deterministic. This weakens kernel address
+  randomization and should be revisited before any release.
+- **GPG verification of kernel.org signatures** is not performed; the pinned
+  SHA-256 in `kernel/source.lock` is the trust anchor. Reproducible builds
+  are not achieved (build timestamps change kernel/ISO hashes).
+- **No system hardening in userspace** beyond freestanding binaries: no
+  seccomp filters, no capability dropping/login, no service sandboxing, no
+  read-only root, no measured boot/TPM, no audit/log persistence.
+- `CONFIG_STATIC_USERMODEHELPER` is not enabled yet.
+- No network stack means default-deny networking is trivially met, not
+  implemented as a firewall/policy feature.
+- QEMU debug test opens a gdbstub on `127.0.0.1` with a randomly chosen port
+  for the duration of the debug run; all QEMU test/run invocations use
+  `-nic none`.
 
 ## Security-relevant defaults in tests and scripts
 
-- `scripts/setup-wsl.sh` installs host-only tooling; it does not configure
-  any network service and no build script opens listening ports except QEMU's
-  gdbstub bound to `127.0.0.1` with a randomly chosen port during
-  `make debug`.
-- `make run` and the tests use `-nic none`.
-- The build scripts use `set -euo pipefail` (`scripts/lib.sh`) and fail on
-  checksum errors or dropped kernel options.
+- `scripts/setup-wsl.sh` installs host-only tooling (`sbsigntool`,
+  `python3-virt-firmware`, `openssl`, `fakeroot`, `e2fsprogs`, QEMU, OVMF,
+  etc.); nothing from the host rootfs is copied into images.
+- The unsigned ISO (`build/nexora-unsigned.iso`) exists solely for the
+  Secure Boot negative test and must never be presented as the NEXORA OS
+  release image.
+- `make run` and tests use `-nic none`; the only network-like endpoint is
+  QEMU's `-gdb tcp:127.0.0.1:<random port>` in `make debug` and manual GDB.
+- Build scripts use `set -euo pipefail` (`scripts/lib.sh`) and fail on
+  checksum errors, ELF audit failures, dropped kernel options or `e2fsck`
+  errors.

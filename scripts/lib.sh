@@ -19,6 +19,16 @@ NEXORA_INITRAMFS_STAGE="$BUILD_DIR/initramfs"
 NEXORA_INITRAMFS_CPIO="$BUILD_DIR/initramfs.cpio"
 NEXORA_ISO_STAGE="$BUILD_DIR/iso"
 NEXORA_ISO="$ARTIFACT_DIR/nexora.iso"
+NEXORA_UNSIGNED_ISO="$ARTIFACT_DIR/nexora-unsigned.iso"
+NEXORA_ROOTFS_IMAGE="$ARTIFACT_DIR/nexora-rootfs.ext4"
+NEXORA_KEY_DIR="${NEXORA_KEY_DIR:-$BUILD_DIR/secureboot-keys}"
+
+# Secure Boot signature database owner GUIDs for this development key set.
+# These are only identifiers for PK/KEK/db entries in the OVMF variable store;
+# the actual trust anchors are the generated X.509 certificates.
+NEXORA_SB_GUID_PK="4e45584f-5241-0001-0001-000000000001"
+NEXORA_SB_GUID_KEK="4e45584f-5241-0002-0002-000000000002"
+NEXORA_SB_GUID_DB="4e45584f-5241-0003-0003-000000000003"
 
 log() {
     printf '[nexora] %s\n' "$*" >&2
@@ -31,6 +41,48 @@ die() {
 
 require_command() {
     command -v "$1" >/dev/null 2>&1 || die "missing required command: $1 (run scripts/setup-wsl.sh inside WSL2)"
+}
+
+# Compile one NEXORA-owned freestanding binary (raw syscalls, no libc) and
+# audit it: no dynamic loader, no undefined symbols, ELF64 x86_64.
+compile_freestanding() {
+    local src="$1" out="$2"
+
+    gcc \
+        -std=gnu11 \
+        -Os \
+        -Wall \
+        -Wextra \
+        -Werror \
+        -ffreestanding \
+        -fno-builtin \
+        -fno-stack-protector \
+        -fno-asynchronous-unwind-tables \
+        -fno-unwind-tables \
+        -fno-ident \
+        -fno-pic \
+        -fno-pie \
+        -mno-red-zone \
+        -nostdlib \
+        -nostartfiles \
+        -static \
+        -no-pie \
+        -Wl,--build-id=none \
+        -Wl,-e,_start \
+        -I "$REPO_ROOT/system/include" \
+        -o "$out" \
+        "$src"
+
+    if nm -u -- "$out" | grep -q .; then
+        nm -u -- "$out" >&2
+        die "freestanding binary has undefined symbols: $out"
+    fi
+    if readelf -l -- "$out" | grep -q 'INTERP'; then
+        die "freestanding binary unexpectedly requests a dynamic loader: $out"
+    fi
+    if ! readelf -h -- "$out" | grep -q 'ELF64'; then
+        die "freestanding binary is not an ELF64 executable: $out"
+    fi
 }
 
 # Locate OVMF firmware. Prints either:
@@ -72,6 +124,48 @@ detect_ovmf() {
     return 1
 }
 
+# Locate Secure Boot-capable OVMF firmware. Prints:
+#   pflash:<code-path>:<vars-template-path>
+# Requires a separate writable vars template to enroll NEXORA keys.
+detect_ovmf_secboot() {
+    local pair code vars
+    local pairs=(
+        "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd|/usr/share/OVMF/OVMF_VARS_4M.fd"
+        "/usr/share/OVMF/OVMF_CODE_4M.ms.fd|/usr/share/OVMF/OVMF_VARS_4M.fd"
+        "/usr/share/ovmf/OVMF_CODE_4M.secboot.fd|/usr/share/ovmf/OVMF_VARS_4M.fd"
+        "/usr/share/ovmf/OVMF_CODE_4M.ms.fd|/usr/share/ovmf/OVMF_VARS_4M.fd"
+        "/usr/share/OVMF/OVMF_CODE.secboot.fd|/usr/share/OVMF/OVMF_VARS.fd"
+        "/usr/share/ovmf/OVMF_CODE.secboot.fd|/usr/share/ovmf/OVMF_VARS.fd"
+        "/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd|/usr/share/edk2/x64/OVMF_VARS.4m.fd"
+        "/usr/share/edk2/x64/OVMF_CODE.secboot.fd|/usr/share/edk2/x64/OVMF_VARS.fd"
+    )
+    for pair in "${pairs[@]}"; do
+        code="${pair%%|*}"
+        vars="${pair#*|}"
+        if [[ -f "$code" && -f "$vars" ]]; then
+            printf 'pflash:%s:%s\n' "$code" "$vars"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Populate global array OVMF_SECBOOT_ARGS using Secure Boot OVMF firmware and
+# the supplied enrolled vars store path (created by make_secureboot_vars).
+ovmf_secboot_qemu_args() {
+    local vars_copy="$1"
+    local detected rest code vars_template
+    detected="$(detect_ovmf_secboot)" || die "Secure Boot OVMF firmware not found; install the 'ovmf' package"
+    rest="${detected#pflash:}"
+    code="${rest%%:*}"
+    vars_template="${rest#*:}"
+    : "$vars_template"
+    OVMF_SECBOOT_ARGS=(
+        -drive "if=pflash,format=raw,readonly=on,file=$code"
+        -drive "if=pflash,format=raw,file=$vars_copy"
+    )
+}
+
 # Populate global arrays OVMF_ARGS for QEMU. The caller must keep $BUILD_DIR
 # alive and should pass a private vars copy path for writable pflash state.
 ovmf_qemu_args() {
@@ -92,4 +186,81 @@ ovmf_qemu_args() {
         a="${detected#bios:}"
         OVMF_ARGS=(-bios "$a")
     fi
+}
+
+# ------------------------------------------------------------------
+# Secure Boot development key set and variable store (Phase 2)
+# ------------------------------------------------------------------
+
+gen_nexora_cert() {
+    local name="$1" cn="$2" eku="$3" usage="$4"
+    local args=(
+        req -x509 -newkey rsa:3072 -nodes -sha256 -days 3650
+        -keyout "$NEXORA_KEY_DIR/$name.key"
+        -out "$NEXORA_KEY_DIR/$name.crt"
+        -subj "/CN=$cn"
+        -addext "basicConstraints=critical,CA:TRUE"
+        -addext "keyUsage=critical,$usage"
+    )
+    if [[ -n "$eku" ]]; then
+        args+=(-addext "extendedKeyUsage=$eku")
+    fi
+    openssl "${args[@]}" >/dev/null 2>&1
+}
+
+# Generate (once) the NEXORA development PK/KEK/db key set in the WSL build
+# cache. Keys never enter the repository or the ISO. This is a development
+# trust root; production key custody/enrollment is a later hardening task.
+ensure_secureboot_keys() {
+    require_command openssl
+    local name old_umask
+
+    if [[ -s "$NEXORA_KEY_DIR/pk.key" && -s "$NEXORA_KEY_DIR/pk.crt" &&
+          -s "$NEXORA_KEY_DIR/kek.key" && -s "$NEXORA_KEY_DIR/kek.crt" &&
+          -s "$NEXORA_KEY_DIR/db.key" && -s "$NEXORA_KEY_DIR/db.crt" ]]; then
+        return 0
+    fi
+
+    mkdir -p -- "$NEXORA_KEY_DIR"
+    log "Generating NEXORA development Secure Boot keys (PK, KEK, db) in $NEXORA_KEY_DIR"
+    old_umask="$(umask)"
+    umask 077
+    rm -f -- "$NEXORA_KEY_DIR/pk.key" "$NEXORA_KEY_DIR/pk.crt" \
+             "$NEXORA_KEY_DIR/kek.key" "$NEXORA_KEY_DIR/kek.crt" \
+             "$NEXORA_KEY_DIR/db.key" "$NEXORA_KEY_DIR/db.crt"
+    gen_nexora_cert pk "NEXORA OS Platform Key" "" "keyCertSign,cRLSign"
+    gen_nexora_cert kek "NEXORA OS Key Exchange Key" "" \
+        "keyCertSign,cRLSign,digitalSignature"
+    gen_nexora_cert db "NEXORA OS Image Signing Key" "codeSigning" \
+        "digitalSignature"
+    chmod 0600 -- "$NEXORA_KEY_DIR"/*.key
+    chmod 0644 -- "$NEXORA_KEY_DIR"/*.crt
+    umask "$old_umask"
+    log "Secure Boot development keys created (RSA-3072, SHA-256, valid 3650 days)"
+}
+
+# Create a writable OVMF variable store with the NEXORA PK/KEK/db enrolled
+# and Secure Boot enabled, used to boot signed images under OVMF Secure Boot.
+make_secureboot_vars() {
+    local output="$1"
+    local detected rest code vars_template
+
+    ensure_secureboot_keys
+    require_command virt-fw-vars
+
+    detected="$(detect_ovmf_secboot)" || die "Secure Boot OVMF firmware not found; install the 'ovmf' package"
+    rest="${detected#pflash:}"
+    code="${rest%%:*}"
+    vars_template="${rest#*:}"
+    : "$code"
+
+    mkdir -p -- "$(dirname -- "$output")"
+    rm -f -- "$output"
+    virt-fw-vars \
+        --input "$vars_template" \
+        --output "$output" \
+        --set-pk "$NEXORA_SB_GUID_PK" "$NEXORA_KEY_DIR/pk.crt" \
+        --add-kek "$NEXORA_SB_GUID_KEK" "$NEXORA_KEY_DIR/kek.crt" \
+        --add-db "$NEXORA_SB_GUID_DB" "$NEXORA_KEY_DIR/db.crt" \
+        --secure-boot >/dev/null
 }

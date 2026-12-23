@@ -14,64 +14,85 @@
   verify the kernel.org GPG signature of `sha256sums.asc`; the pinned hash is
   the trust anchor.
 - Modifications to kernel source: **none**. NEXORA uses an unmodified
-  upstream tree. The Phase 1 image embeds a NEXORA-built initramfs (via
-  `CONFIG_INITRAMFS_SOURCE`) and applies a kernel configuration; the Linux
-  source code itself is not patched.
+  upstream tree. The Phase 2 image embeds a NEXORA-built stage 1 initramfs
+  (via `CONFIG_INITRAMFS_SOURCE`) and applies a kernel configuration; the
+  Linux source code itself is not patched.
 
 ### Kernel license and distribution obligations
 
 Linux is distributed under the GNU General Public License, version 2 only
 (`GPL-2.0-only`, see `COPYING` in the Linux source tarball; note that some
-individual files carry compatible permissive licenses). The NEXORA Phase 1
-ISO contains the Linux kernel binary (`bzImage` / EFI stub) and therefore is
-a distribution of a GPL-2.0 work when shared.
+individual files carry compatible permissive licenses). The NEXORA Phase 2
+ISO contains the Linux kernel binary (`bzImage` / signed EFI stub) and
+therefore is a distribution of a GPL-2.0 work when shared.
 
 When distributing the ISO or kernel binaries, NEXORA must comply with
 GPL-2.0, including providing the complete corresponding source code (the
 pinned upstream tarball from `kernel/source.lock` plus the exact build
-configuration, which is tracked in `kernel/config/nexora-x86_64.config`, and
-any build scripts needed) and the license text. Kernel binary releases should
-be accompanied by or offer this source. Keep the Linux `COPYING` file with
-any kernel source distribution. This document is not legal advice; final
-distribution mechanics should be reviewed when release packaging is built.
+configuration, which is tracked in `kernel/config/nexora-x86_64.config`, the
+NEXORA initramfs source and any build scripts needed) and the license text.
+Kernel binary releases should be accompanied by or offer this source. Keep
+the Linux `COPYING` file with any kernel source distribution. This document
+is not legal advice; final distribution mechanics should be reviewed when
+release packaging is built.
 
 ## NEXORA-owned components
 
 The following files are original NEXORA OS source written for this project,
 not copied from Windows, Apple, or any existing distribution:
 
-- `init/nexora_init.c` - freestanding PID 1
-- `rootfs/etc/nexora-release` - banner/release text
-- `scripts/` - build, fetch, QEMU, doctor, setup and cleanup scripts
-- `tests/` - QEMU boot and GDB debug test harnesses
+- `init/nexora_init.c` - freestanding stage 1 init (initramfs `/init`)
+- `system/include/nexora_user.h` - freestanding runtime/console/syscall helpers
+- `system/manager/nexora_init.c` - freestanding NEXORA system manager (PID 1)
+- `system/services/nexora_boot_report.c` - oneshot boot-report service
+- `system/services/nexora_heartbeat.c` - heartbeat daemon service
+- `system/services/nexora_restart_probe.c` - supervision restart probe daemon
+- `rootfs/etc/nexora-release`, `rootfs/etc/nexora/services.conf` - rootfs
+  overlay text/config
 - `kernel/config/` - NEXORA kernel fragment and generated configuration
-- `Makefile`, `README.md`, `docs/`, placeholder READMEs
+- `scripts/` - build (init, system, rootfs, keys, kernel, ISO), fetch, QEMU
+  run, doctor, setup and cleanup scripts
+- `tests/` - Secure Boot QEMU boot and GDB debug test harnesses
+- `Makefile`, `README.md`, `docs/`, README/placeholder files
 
 ## Build tooling (not shipped)
 
 The build environment is an Ubuntu 24.04 WSL2 distribution obtained
 separately and used only as a host toolchain: GCC/binutils, make, Kbuild
-tools, QEMU/OVMF, xorriso, mtools, dosfstools, Python, GDB. None of these
-packages, the Ubuntu rootfs, or any host `/usr` files are copied into the
-ISO. The compiled kernel binary and the compiled NEXORA init are outputs of
-the toolchain, not reuse of distribution code.
+tools, QEMU/OVMF, fakeroot, e2fsprogs, xorriso, mtools, dosfstools,
+sbsigntool (`sbsign`/`sbverify`), `virt-fw-vars`
+(`python3-virt-firmware`), OpenSSL, Python, GDB. None of these packages, the
+Ubuntu rootfs, or any host `/usr` files are copied into the ISO or the
+root filesystem image. OVMF is loaded by QEMU at test time and is not part of
+the ISO. The compiled kernel binary, initramfs, system binaries, ext4 root
+image and signed EFI stub are outputs of the toolchain, not reuse of
+distribution code.
 
-The freestanding init uses raw Linux x86_64 system call numbers and ABI
-facts; no libc headers or runtime from the host are linked.
+The freestanding init, system manager and services use raw Linux x86_64
+system call numbers and ABI facts; no libc headers or runtime from the host
+are linked.
 
 ## Third-party components in the image
 
-Phase 1 ISO contents:
+Phase 2 signed ISO contents (`build/nexora.iso`, ~97 MB):
 
 | Component | Origin | License |
 | --- | --- | --- |
-| Linux 6.18.70 kernel (`bzImage` as `EFI/BOOT/BOOTX64.EFI`) | kernel.org upstream | GPL-2.0-only |
-| `nexora-init` + NEXORA initramfs overlay | NEXORA project | Project license TBD |
+| Linux 6.18.70 kernel (`bzImage` as `EFI/BOOT/BOOTX64.EFI`, signed with NEXORA development db key) | kernel.org upstream | GPL-2.0-only |
+| `nexora-init` stage 1 + minimal initramfs overlay | NEXORA project | Project license TBD |
+| `nexora-rootfs.ext4` containing `nexora-init` system manager + three services + rootfs overlay | NEXORA project | Project license TBD |
 | FAT16 EFI image, El Torito structures, ISO metadata | generated by build scripts (mtools/xorriso) | generated data |
+| `NEXORA.txt` | NEXORA project | Project license TBD |
+
+Not in the ISO: Secure Boot private keys/certificates (generated into the
+WSL cache `~/.cache/nexora-os/build/secureboot-keys/`), OVMF variable store
+(per-run temp file), OVMF firmware. `build/nexora-unsigned.iso` is a
+negative-test artifact containing the unsigned kernel EFI stub; it is not a
+release image.
 
 No Windows binaries, macOS binaries, `.exe`/`.dmg` artifacts, existing
 distribution rootfs files, proprietary blobs, or third-party firmware are
-included. OVMF is used only by QEMU at test time and is not part of the ISO.
+included in the ISO.
 
 ## Project license
 

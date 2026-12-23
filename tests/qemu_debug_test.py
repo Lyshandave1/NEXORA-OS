@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Automated GDB debug verification for NEXORA OS Phase 1 (M1).
+"""Automated GDB debug verification for NEXORA OS Phase 2 (M2).
 
-Starts the M1 ISO under QEMU/OVMF with the QEMU gdbstub enabled and the
-virtual CPU paused at reset, connects GDB with the unstripped kernel
-vmlinux, sets hardware breakpoints on start_kernel and kernel_init, and
-verifies that the running kernel reaches both symbols at the addresses
-recorded in build/kernel/System.map.
+Starts the signed M2 ISO under QEMU/OVMF with Secure Boot enabled (NEXORA
+development PK/KEK/db enrolled) and a persistent-rootfs copy attached, with
+the QEMU gdbstub enabled and the virtual CPU paused at reset. Connects GDB
+with the unstripped kernel vmlinux, sets hardware breakpoints on
+start_kernel and kernel_init, and verifies that the running kernel reaches
+both symbols at the addresses recorded in build/kernel/System.map.
 
 The kernel is built without KASLR (CONFIG_RANDOMIZE_BASE is not set), so
 symbol addresses are deterministic; the script fails if that changes.
@@ -31,6 +32,12 @@ ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
 SYSMAP_DEFAULT = ARTIFACT_DIR / "kernel" / "System.map"
 CONFIG_DEFAULT = ARTIFACT_DIR / "kernel" / "config"
 VMLINUX_DEFAULT = ARTIFACT_DIR / "kernel" / "vmlinux"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+
+PK_GUID = "4e45584f-5241-0001-0001-000000000001"
+KEK_GUID = "4e45584f-5241-0002-0002-000000000002"
+DB_GUID = "4e45584f-5241-0003-0003-000000000003"
 
 BREAKPOINT_TARGETS = ["start_kernel", "kernel_init"]
 
@@ -39,29 +46,48 @@ def log(message: str) -> None:
     print(f"[nexora-debug] {message}", flush=True)
 
 
-def detect_ovmf() -> tuple[str, str, str | None]:
-    pflash_candidates = [
-        ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
-        ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
-        ("/usr/share/ovmf/OVMF_CODE_4M.fd", "/usr/share/ovmf/OVMF_VARS_4M.fd"),
-        ("/usr/share/ovmf/OVMF_CODE.fd", "/usr/share/ovmf/OVMF_VARS.fd"),
-        ("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),
-        ("/usr/share/edk2/x64/OVMF_CODE.fd", "/usr/share/edk2/x64/OVMF_VARS.fd"),
+def detect_ovmf_secboot() -> tuple[str, str]:
+    pairs = [
+        ("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        ("/usr/share/OVMF/OVMF_CODE_4M.ms.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        ("/usr/share/ovmf/OVMF_CODE_4M.secboot.fd", "/usr/share/ovmf/OVMF_VARS_4M.fd"),
+        ("/usr/share/ovmf/OVMF_CODE_4M.ms.fd", "/usr/share/ovmf/OVMF_VARS_4M.fd"),
+        ("/usr/share/OVMF/OVMF_CODE.secboot.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
+        ("/usr/share/ovmf/OVMF_CODE.secboot.fd", "/usr/share/ovmf/OVMF_VARS.fd"),
+        ("/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),
+        ("/usr/share/edk2/x64/OVMF_CODE.secboot.fd", "/usr/share/edk2/x64/OVMF_VARS.fd"),
     ]
-    for code, variables in pflash_candidates:
+    for code, variables in pairs:
         if Path(code).is_file() and Path(variables).is_file():
-            return ("pflash", code, variables)
+            return code, variables
+    raise RuntimeError("Secure Boot OVMF firmware not found; install the 'ovmf' package")
 
-    for combined in (
-        "/usr/share/ovmf/OVMF.fd",
-        "/usr/share/OVMF/OVMF.fd",
-        "/usr/share/qemu/OVMF.fd",
-        "/usr/share/edk2/x64/OVMF.fd",
-    ):
-        if Path(combined).is_file():
-            return ("bios", combined, None)
 
-    raise RuntimeError("OVMF firmware not found; install the 'ovmf' package")
+def make_secureboot_vars(vars_path: Path, vars_template: Path, keys_dir: Path) -> None:
+    virt_fw_vars = shutil.which("virt-fw-vars")
+    if not virt_fw_vars:
+        raise RuntimeError("virt-fw-vars not found; run scripts/setup-wsl.sh")
+    for name in ("pk.crt", "kek.crt", "db.crt"):
+        if not (keys_dir / name).is_file():
+            raise RuntimeError(f"Secure Boot key missing: {keys_dir / name} (run: make keys)")
+    run = subprocess.run(
+        [
+            virt_fw_vars,
+            "--input", str(vars_template),
+            "--output", str(vars_path),
+            "--set-pk", PK_GUID, str(keys_dir / "pk.crt"),
+            "--add-kek", KEK_GUID, str(keys_dir / "kek.crt"),
+            "--add-db", DB_GUID, str(keys_dir / "db.crt"),
+            "--secure-boot",
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    if run.returncode != 0 or not vars_path.is_file():
+        raise RuntimeError(f"virt-fw-vars failed to build Secure Boot vars:\n{run.stdout}")
 
 
 def qemu_executable() -> str:
@@ -171,12 +197,20 @@ def main() -> int:
     parser.add_argument("--vmlinux", type=Path, default=VMLINUX_DEFAULT)
     parser.add_argument("--system-map", type=Path, default=SYSMAP_DEFAULT)
     parser.add_argument("--config", type=Path, default=CONFIG_DEFAULT)
+    parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
+    parser.add_argument("--keys-dir", type=Path,
+                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
     parser.add_argument("--memory", type=int, default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     parser.add_argument("--gdb-timeout", type=float, default=float(os.environ.get("NEXORA_DEBUG_TIMEOUT", "120")))
     args = parser.parse_args()
 
-    for label, path in (("ISO", args.iso), ("vmlinux", args.vmlinux), ("System.map", args.system_map)):
+    for label, path in (
+        ("ISO", args.iso),
+        ("vmlinux", args.vmlinux),
+        ("System.map", args.system_map),
+        ("rootfs", args.rootfs),
+    ):
         if not path.is_file():
             log(f"FAIL: {label} not found: {path}")
             return 2
@@ -188,7 +222,7 @@ def main() -> int:
 
     qemu = qemu_executable()
     gdb = gdb_executable()
-    ovmf_kind, ovmf_code, ovmf_vars_template = detect_ovmf()
+    ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
 
     result_dir = ARTIFACT_DIR / "artifacts"
     result_dir.mkdir(parents=True, exist_ok=True)
@@ -196,29 +230,24 @@ def main() -> int:
     qemu_log_path = temp_dir / "qemu.log"
     serial_path = temp_dir / "serial.log"
     gdb_commands = temp_dir / "nexora.gdb"
-    gdb_output = temp_dir / "gdb.log"
     port = free_tcp_port()
+
+    vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
+    make_secureboot_vars(vars_fd, Path(ovmf_vars_template), args.keys_dir.resolve())
+    rootfs_copy = temp_dir / "rootfs.ext4"
+    shutil.copyfile(args.rootfs, rootfs_copy)
 
     cmd: list[str] = [
         qemu,
-        "-name", "NEXORA OS Phase 1 debug test",
+        "-name", "NEXORA OS Phase 2 debug test",
         "-machine", "q35",
         *accel_args(),
         "-m", str(args.memory),
         "-smp", str(args.cpus),
-    ]
-    if ovmf_kind == "pflash":
-        assert ovmf_vars_template is not None
-        vars_copy = temp_dir / "OVMF_VARS.fd"
-        shutil.copyfile(ovmf_vars_template, vars_copy)
-        cmd += [
-            "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
-            "-drive", f"if=pflash,format=raw,file={vars_copy}",
-        ]
-    else:
-        cmd += ["-bios", ovmf_code]
-
-    cmd += [
+        "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
+        "-drive", f"if=pflash,format=raw,file={vars_fd}",
+        "-drive", f"file={rootfs_copy},if=none,id=nexora-root,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=nexora-root",
         "-vga", "std",
         "-nic", "none",
         "-cdrom", str(args.iso),
@@ -243,7 +272,7 @@ def main() -> int:
         str(args.vmlinux.resolve()),
     ]
 
-    log(f"Starting QEMU paused with gdbstub on 127.0.0.1:{port} (OVMF {ovmf_kind}, {args.memory} MB RAM, {args.cpus} vCPU)")
+    log(f"Starting QEMU paused with gdbstub on 127.0.0.1:{port} (Secure Boot OVMF, {args.memory} MB RAM, {args.cpus} vCPU)")
     proc: subprocess.Popen[bytes] | None = None
     gdb_out = ""
     gdb_failed: str | None = None
@@ -300,12 +329,12 @@ def main() -> int:
 
         passed = not failure_reasons
 
-        write_text(result_dir / "m1-debug-gdb.log", gdb_out)
-        write_text(result_dir / "m1-debug-serial.log", serial_text)
+        write_text(result_dir / "m2-debug-gdb.log", gdb_out)
+        write_text(result_dir / "m2-debug-serial.log", serial_text)
         qemu_log_text = qemu_log_path.read_text(encoding="utf-8", errors="replace") if qemu_log_path.exists() else ""
-        write_text(result_dir / "m1-debug-qemu.log", qemu_log_text)
+        write_text(result_dir / "m2-debug-qemu.log", qemu_log_text)
         summary = {
-            "test": "NEXORA OS Phase 1 M1 GDB debug",
+            "test": "NEXORA OS Phase 2 M2 GDB debug (Secure Boot OVMF)",
             "passed": passed,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso),
@@ -321,7 +350,7 @@ def main() -> int:
             },
             "failure_reasons": failure_reasons,
         }
-        write_text(result_dir / "m1-debug-test.json", json.dumps(summary, indent=2) + "\n")
+        write_text(result_dir / "m2-debug-test.json", json.dumps(summary, indent=2) + "\n")
 
         log("")
         log("GDB output:")
@@ -329,8 +358,8 @@ def main() -> int:
         for line in gdb_out.splitlines():
             log(f"  {line}")
         log("-" * 60)
-        log(f"Evidence: {result_dir / 'm1-debug-gdb.log'}")
-        log(f"          {result_dir / 'm1-debug-test.json'}")
+        log(f"Evidence: {result_dir / 'm2-debug-gdb.log'}")
+        log(f"          {result_dir / 'm2-debug-test.json'}")
 
         if passed:
             log(f"PASS: GDB breakpoints verified in {elapsed:.1f}s")

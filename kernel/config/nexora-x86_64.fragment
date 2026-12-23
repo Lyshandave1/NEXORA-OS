@@ -47,6 +47,18 @@ CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_FONTS=y
 CONFIG_FONT_8x16=y
 
+# Block layer, virtio-blk and persistent ext4 root (Phase 2)
+CONFIG_BLOCK=y
+CONFIG_BLK_DEV=y
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_EXT4_FS=y
+
+# UEFI variables for Secure Boot state reporting (Phase 2)
+CONFIG_EFIVAR_FS=y
+
 # Baseline hardening for the Phase 1 bring-up kernel.
 # No loadable modules (CONFIG_MODULES is intentionally left unset) so the
 # Phase 1 image is a single verified kernel with no module loading surface.
@@ -60,3 +72,12 @@ CONFIG_SECURITY=y
 CONFIG_SECURITY_DMESG_RESTRICT=y
 CONFIG_SECURITY_YAMA=y
 # CONFIG_DEVMEM is not set (no /dev/mem; stricter than STRICT_DEVMEM)
+
+# Lockdown LSM (Phase 2): always-on integrity lockdown via kernel config.
+# SECURITYFS exposes the state as /sys/kernel/security/lockdown, which the
+# system manager mounts and the boot report reads. Linux 6.18 no longer has
+# a separate EFI Secure Boot auto-lockdown Kconfig switch, so integrity
+# lockdown is enforced unconditionally by configuration instead.
+CONFIG_SECURITYFS=y
+CONFIG_SECURITY_LOCKDOWN_LSM=y
+CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y

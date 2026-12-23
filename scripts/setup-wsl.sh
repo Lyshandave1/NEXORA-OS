@@ -23,6 +23,8 @@ export DEBIAN_FRONTEND=noninteractive
     cpio \
     curl \
     dosfstools \
+    e2fsprogs \
+    fakeroot \
     flex \
     gdb \
     git \
@@ -31,11 +33,14 @@ export DEBIAN_FRONTEND=noninteractive
     libncurses-dev \
     libssl-dev \
     mtools \
+    openssl \
     ovmf \
     python3 \
+    python3-virt-firmware \
     qemu-system-gui \
     qemu-system-x86 \
     qemu-utils \
+    sbsigntool \
     tar \
     xz-utils \
     xorriso

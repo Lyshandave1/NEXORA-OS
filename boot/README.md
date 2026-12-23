@@ -1,6 +1,23 @@
-# boot/ (placeholder)
+# boot/ - NEXORA boot chain (Phase 2 status)
 
-Planned for Phase 2+: NEXORA boot chain - signed unified kernel image
-assembly, Secure Boot key/signing workflow, and boot verification. No
-implementation exists in Phase 1; the kernel's EFI stub boots directly from
-the El Torito image.
+The Phase 2 boot chain is currently implemented by the build scripts rather
+than a separate source tree:
+
+- `kernel/source.lock` pins upstream Linux 6.18.70 (SHA-256 verified).
+- The kernel EFI stub image (`bzImage` with embedded NEXORA stage 1
+  initramfs and fixed built-in command line) is the only boot executable;
+  there is no third-party bootloader.
+- `scripts/build-keys.sh` / `ensure_secureboot_keys` generate the NEXORA
+  development PK, KEK and db key set in the WSL cache.
+- `scripts/build-iso.sh` signs the kernel EFI image with the NEXORA db key
+  using `sbsign`, verifies it with `sbverify`, and places it as
+  `EFI/BOOT/BOOTX64.EFI` in the El Torito FAT16 UEFI image. It also builds an
+  unsigned companion ISO used only for the Secure Boot negative test.
+- QEMU/OVMF Secure Boot variable stores are created per run with
+  `virt-fw-vars`, enrolling the NEXORA PK/KEK/db and enabling Secure Boot.
+
+Still planned for later phases: a fully structured PE/COFF unified kernel
+image with separate command line/initramfs/signature sections, production key
+custody and enrollment (including MOK/Microsoft UEFI CA options), installer
+key enrollment, and physical-hardware validation. Development keys are for
+test images only.

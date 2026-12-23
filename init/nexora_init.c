@@ -1,310 +1,182 @@
 /*
- * NEXORA OS - nexora-init
+ * NEXORA OS - Phase 2 stage 1 init (initramfs PID 1)
  *
- * Minimal first userspace process (PID 1) for the Phase 1 boot milestone.
- * This is NEXORA-owned code. It is freestanding: it uses only raw Linux
- * x86_64 system calls and links against no C library.
+ * Own freestanding init that runs from the kernel's embedded initramfs:
+ *   1. mounts devtmpfs, procfs and sysfs
+ *   2. locates the NEXORA root device (default /dev/vda, override with
+ *      nexora.root=<device> on the kernel command line)
+ *   3. mounts the persistent ext4 root filesystem on /newroot
+ *   4. moves the pseudo-filesystems and switch-roots into it
+ *   5. executes /sbin/nexora-init (the NEXORA system manager) as PID 1
  *
- * Responsibilities in Phase 1:
- *   - mount devtmpfs, procfs and sysfs
- *   - print the NEXORA boot banner to the EFI framebuffer console and serial
- *   - remain alive and idle
- *
- * Future phases replace this bring-up init with the NEXORA service manager
- * and session pipeline.
+ * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include <stddef.h>
-#include <stdint.h>
+#include "nexora_user.h"
 
-typedef unsigned long nexora_ulong;
+#define PREFIX "nexora-init[stage1]"
 
-#define SYS_read 0
-#define SYS_write 1
-#define SYS_open 2
-#define SYS_close 3
-#define SYS_nanosleep 35
-#define SYS_mount 165
-#define SYS_uname 63
-#define SYS_exit 60
-
-#define O_RDONLY 0
-#define O_WRONLY 1
-#define O_NOCTTY 0400
-#define O_CLOEXEC 02000000
-
-#define MS_NOSUID 2
-#define MS_NODEV 4
-#define MS_NOEXEC 8
-
-#define EINTR 4
-
-#define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
-
-struct nexora_utsname {
-    char sysname[65];
-    char nodename[65];
-    char release[65];
-    char version[65];
-    char machine[65];
-    char domainname[65];
-};
-
-struct nexora_timespec {
-    long tv_sec;
-    long tv_nsec;
-};
-
-static long nexora_syscall6(long nr, long a1, long a2, long a3,
-                            long a4, long a5, long a6)
+static void log_line(const struct nx_console *con, const char *message)
 {
-    register long r10 __asm__("r10") = a4;
-    register long r8 __asm__("r8") = a5;
-    register long r9 __asm__("r9") = a6;
-    long ret;
-
-    __asm__ __volatile__("syscall"
-                         : "=a"(ret)
-                         : "a"(nr), "D"(a1), "S"(a2), "d"(a3),
-                           "r"(r10), "r"(r8), "r"(r9)
-                         : "rcx", "r11", "memory", "cc");
-    return ret;
+    nx_console_write(con, PREFIX ": ");
+    nx_console_write(con, message);
+    nx_console_write(con, "\n");
 }
 
-static long nexora_syscall1(long nr, long a1)
+static void log_failure(const struct nx_console *con, const char *what,
+                        long code)
 {
-    return nexora_syscall6(nr, a1, 0, 0, 0, 0, 0);
-}
+    char message[256];
+    nx_ulong pos = 0;
 
-static long nexora_syscall2(long nr, long a1, long a2)
-{
-    return nexora_syscall6(nr, a1, a2, 0, 0, 0, 0);
-}
-
-static long nexora_syscall3(long nr, long a1, long a2, long a3)
-{
-    return nexora_syscall6(nr, a1, a2, a3, 0, 0, 0);
-}
-
-static long nexora_syscall5(long nr, long a1, long a2, long a3,
-                            long a4, long a5)
-{
-    return nexora_syscall6(nr, a1, a2, a3, a4, a5, 0);
-}
-
-static nexora_ulong nexora_strlen(const char *s)
-{
-    nexora_ulong len = 0;
-
-    while (s[len] != '\0')
-        len++;
-    return len;
-}
-
-static nexora_ulong nexora_strnlen(const char *s, nexora_ulong max)
-{
-    nexora_ulong len = 0;
-
-    while (len < max && s[len] != '\0')
-        len++;
-    return len;
-}
-
-static long nexora_write_all(int fd, const char *buf, nexora_ulong len)
-{
-    nexora_ulong written = 0;
-
-    if (fd < 0)
-        return -1;
-
-    while (written < len) {
-        long ret = nexora_syscall3(SYS_write, fd,
-                                   (long)(buf + written),
-                                   (long)(len - written));
-        if (ret == -EINTR)
-            continue;
-        if (ret <= 0)
-            return -1;
-        written += (nexora_ulong)ret;
+    nx_append(message, sizeof(message), &pos, what);
+    if (code != 0) {
+        nx_append(message, sizeof(message), &pos, " (error -");
+        nx_append_ulong(message, sizeof(message), &pos,
+                        code < 0 ? (unsigned long)(-code) : (unsigned long)code);
+        nx_append(message, sizeof(message), &pos, ")");
     }
-    return 0;
+    log_line(con, message);
 }
 
-static void nexora_puts(int fd, const char *s)
+static void parse_root_cmdline(char *root, nx_ulong cap)
 {
-    if (fd >= 0)
-        (void)nexora_write_all(fd, s, nexora_strlen(s));
-}
+    char cmdline[1024];
+    char *p = cmdline;
 
-static void nexora_put_field(int fd, const char *label,
-                             const char *value, nexora_ulong max)
-{
-    nexora_puts(fd, label);
-    if (fd >= 0)
-        (void)nexora_write_all(fd, value, nexora_strnlen(value, max));
-}
-
-static int nexora_open(const char *path, int flags)
-{
-    long ret = nexora_syscall3(SYS_open, (long)path, flags, 0);
-
-    if (ret < 0)
-        return -1;
-    return (int)ret;
-}
-
-static void nexora_close(int fd)
-{
-    if (fd >= 0)
-        (void)nexora_syscall1(SYS_close, fd);
-}
-
-static nexora_ulong nexora_read_file(const char *path, char *buf,
-                                         nexora_ulong cap)
-{
-    int fd;
-    nexora_ulong total = 0;
-
-    if (cap == 0)
-        return 0;
-
-    buf[0] = '\0';
-    fd = nexora_open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0)
-        return 0;
-
-    while (total < cap - 1) {
-        long ret = nexora_syscall3(SYS_read, fd, (long)(buf + total),
-                                   (long)(cap - 1 - total));
-        if (ret == -EINTR)
-            continue;
-        if (ret <= 0)
-            break;
-        total += (nexora_ulong)ret;
-    }
-
-    nexora_close(fd);
-    buf[total] = '\0';
-    return total;
-}
-
-static void nexora_mount(const char *source, const char *target,
-                         const char *fstype, unsigned long flags)
-{
-    (void)nexora_syscall5(SYS_mount, (long)source, (long)target,
-                          (long)fstype, (long)flags, 0);
-}
-
-/*
- * Clone one of the rootfs files into the console output. The first newline
- * is supplied by nexora-release; this only adds a separating blank line.
- */
-static const char nexora_fallback_release[] =
-    "NEXORA OS\n"
-    "Independent Linux-based Operating System\n";
-
-static void nexora_banner(int fd, int clear_screen,
-                          const char *release, nexora_ulong release_len,
-                          const struct nexora_utsname *uts)
-{
-    if (fd < 0)
+    if (nx_read_file("/proc/cmdline", cmdline, sizeof(cmdline)) == 0)
         return;
 
-    /* ANSI clear works on the framebuffer virtual terminal. */
-    if (clear_screen)
-        (void)nexora_write_all(fd, "\033[2J\033[H", 7);
+    while (*p != '\0') {
+        char *start;
+        char saved;
 
-    if (release_len > 0)
-        (void)nexora_write_all(fd, release, release_len);
-    else
-        (void)nexora_write_all(fd, nexora_fallback_release,
-                               nexora_strlen(nexora_fallback_release));
-
-    nexora_puts(fd, "\nStarting NEXORA userspace...\n");
-
-    if (uts != NULL) {
-        nexora_put_field(fd, "Kernel: ", uts->sysname,
-                         ARRAY_LEN(uts->sysname));
-        (void)nexora_write_all(fd, " ", 1);
-        (void)nexora_write_all(fd, uts->release,
-                               nexora_strnlen(uts->release,
-                                              ARRAY_LEN(uts->release)));
-        (void)nexora_write_all(fd, " ", 1);
-        (void)nexora_write_all(fd, uts->machine,
-                               nexora_strnlen(uts->machine,
-                                              ARRAY_LEN(uts->machine)));
-        (void)nexora_write_all(fd, "\n", 1);
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
+            p++;
+        if (*p == '\0')
+            break;
+        start = p;
+        while (*p != '\0' && *p != ' ' && *p != '\t' &&
+               *p != '\n' && *p != '\r')
+            p++;
+        saved = *p;
+        *p = '\0';
+        if (nx_startswith(start, "nexora.root="))
+            (void)nx_strlcpy(root, start + 12, cap);
+        if (saved == '\0')
+            break;
+        *p = saved;
     }
-
-    nexora_puts(fd, "Init: nexora-init (PID 1)\n");
-    nexora_puts(fd, "\nNEXORA SYSTEM READY\n");
 }
 
-__attribute__((noreturn)) static void nexora_idle_forever(void)
+static int wait_for_device(const char *path, unsigned long timeout_ms)
 {
-    const struct nexora_timespec one_hour = { 3600, 0 };
+    unsigned long waited = 0;
 
-    for (;;)
-        (void)nexora_syscall2(SYS_nanosleep, (long)&one_hour, 0);
+    for (;;) {
+        int fd = nx_open(path, NX_O_RDONLY | NX_O_CLOEXEC);
+
+        if (fd >= 0) {
+            nx_close(fd);
+            return 0;
+        }
+        if (waited >= timeout_ms)
+            return -1;
+        nx_sleep_ms(100);
+        waited += 100;
+    }
+}
+
+static void move_mount(const struct nx_console *con, const char *source,
+                       const char *target)
+{
+    long ret = nx_mount(source, target, NULL, NX_MS_MOVE, NULL);
+
+    if (ret < 0) {
+        log_failure(con, "failed to move mount into new root", ret);
+        nx_fatal(PREFIX, "switch_root failed");
+    }
 }
 
 __attribute__((noreturn, used)) void _start(void)
 {
-    struct nexora_utsname uts;
-    char release[1024];
-    nexora_ulong release_len = 0;
-    int have_uts = 0;
-    int serial_fd;
-    int display_fd;
-    int console_fd = -1;
+    struct nx_console con;
+    char root[256];
+    char message[256];
+    nx_ulong pos;
+    long ret;
+    char *const argv[] = { "/sbin/nexora-init", NULL };
+    char *const envp[] = {
+        "PATH=/sbin:/usr/sbin:/bin:/usr/bin",
+        "HOME=/",
+        "TERM=linux",
+        NULL
+    };
 
-    /*
-     * Bring up the minimum pseudo-filesystems. These may already be mounted
-     * by the kernel (DEVTMPFS_MOUNT); a second mount simply returns EBUSY.
-     */
-    nexora_mount("devtmpfs", "/dev", "devtmpfs", 0);
-    nexora_mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-    nexora_mount("sysfs", "/sys", "sysfs", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+    /* Minimal pseudo-filesystems needed to find the root device and console.
+     * Mount them before opening the console devices, since /dev in the
+     * initramfs is empty until devtmpfs is mounted. */
+    nx_mount("devtmpfs", "/dev", "devtmpfs", 0, NULL);
+    nx_mount("proc", "/proc", "proc",
+             NX_MS_NOSUID | NX_MS_NODEV | NX_MS_NOEXEC, NULL);
+    nx_mount("sysfs", "/sys", "sysfs",
+             NX_MS_NOSUID | NX_MS_NODEV | NX_MS_NOEXEC, NULL);
+    nx_console_init(&con);
 
-    serial_fd = nexora_open("/dev/ttyS0",
-                            O_WRONLY | O_NOCTTY | O_CLOEXEC);
-    display_fd = nexora_open("/dev/tty0",
-                             O_WRONLY | O_NOCTTY | O_CLOEXEC);
+    log_line(&con, "starting NEXORA OS stage 1 initramfs");
 
-    release_len = nexora_read_file("/etc/nexora-release", release,
-                                   ARRAY_LEN(release));
+    (void)nx_strlcpy(root, "/dev/vda", sizeof(root));
+    parse_root_cmdline(root, sizeof(root));
 
-    if (nexora_syscall1(SYS_uname, (long)&uts) == 0)
-        have_uts = 1;
+    pos = 0;
+    nx_append(message, sizeof(message), &pos, "waiting for root device ");
+    nx_append(message, sizeof(message), &pos, root);
+    log_line(&con, message);
 
-    /*
-     * If neither named console opened, fall back to /dev/console so the
-     * failure is visible on whatever console the kernel exposes.
-     */
-    if (serial_fd < 0 && display_fd < 0)
-        console_fd = nexora_open("/dev/console",
-                                 O_WRONLY | O_NOCTTY | O_CLOEXEC);
-
-    if (console_fd >= 0) {
-        nexora_banner(console_fd, 0, release, release_len,
-                      have_uts ? &uts : NULL);
-        nexora_idle_forever();
+    if (wait_for_device(root, 5000) != 0) {
+        log_failure(&con, "root device not found", 0);
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: root device missing");
     }
 
-    /* Framebuffer console: clear any remaining early kernel text first. */
-    nexora_banner(display_fd, 1, release, release_len,
-                  have_uts ? &uts : NULL);
+    ret = nx_mount(root, "/newroot", "ext4", 0, NULL);
+    if (ret < 0) {
+        log_failure(&con, "failed to mount ext4 root", ret);
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: root mount");
+    }
 
-    /* Serial console: keep it clean for automated log verification. */
-    nexora_banner(serial_fd, 0, release, release_len,
-                  have_uts ? &uts : NULL);
+    pos = 0;
+    nx_append(message, sizeof(message), &pos, "mounted ext4 root ");
+    nx_append(message, sizeof(message), &pos, root);
+    log_line(&con, message);
 
-    nexora_idle_forever();
-}
+    move_mount(&con, "/dev", "/newroot/dev");
+    move_mount(&con, "/proc", "/newroot/proc");
+    move_mount(&con, "/sys", "/newroot/sys");
 
-__attribute__((noreturn)) void _nexora_exit(long code)
-{
-    (void)nexora_syscall1(SYS_exit, code);
-    for (;;)
-        __asm__ __volatile__("hlt");
+    ret = nx_syscall1(NX_SYS_chdir, (long)"/newroot");
+    if (ret < 0) {
+        log_failure(&con, "chdir /newroot failed", ret);
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chdir");
+    }
+
+    /* Pivot: move the new root mount over the initramfs root. */
+    ret = nx_mount(".", "/", NULL, NX_MS_MOVE, NULL);
+    if (ret < 0) {
+        log_failure(&con, "moving new root to / failed", ret);
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: switch_root");
+    }
+
+    ret = nx_syscall1(NX_SYS_chroot, (long)".");
+    if (ret < 0) {
+        log_failure(&con, "chroot failed", ret);
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chroot");
+    }
+    if (nx_syscall1(NX_SYS_chdir, (long)"/") < 0)
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chdir /");
+
+    log_line(&con, "switching to /sbin/nexora-init (system manager)");
+
+    ret = nx_execve(argv[0], argv, envp);
+    log_failure(&con, "exec /sbin/nexora-init failed", ret);
+    nx_fatal(PREFIX, "NEXORA BOOT FAILED: exec system manager");
 }
