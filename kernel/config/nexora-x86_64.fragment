@@ -81,3 +81,15 @@ CONFIG_SECURITY_YAMA=y
 CONFIG_SECURITYFS=y
 CONFIG_SECURITY_LOCKDOWN_LSM=y
 CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
+
+# Phase 3 userland sandbox policy foundation: seccomp-BPF syscall filters
+# and Landlock filesystem access control (both unprivileged, no_new_privs).
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_SECURITY_LANDLOCK=y
+
+# Default-deny network (Phase 3): the kernel is built with no network stack
+# at all (CONFIG_NET is unset), no socket families and no network drivers.
+# This is stricter than a runtime firewall; the network policy service is
+# deferred until a future phase actually adds networking.
+# CONFIG_NET is not set

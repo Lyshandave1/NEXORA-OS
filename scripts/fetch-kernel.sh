@@ -22,13 +22,14 @@ if [[ -f "$stamp" && -d "$NEXORA_KERNEL_DIR" ]]; then
 fi
 
 verify_tarball() {
-    [[ -f "$tarball" ]] || return 1
+    local file="${1:-$tarball}"
+    [[ -f "$file" ]] || return 1
     local actual
-    actual="$(sha256sum -- "$tarball" | awk '{print $1}')"
+    actual="$(sha256sum -- "$file" | awk '{print $1}')"
     [[ "$actual" == "$NEXORA_LINUX_SHA256" ]]
 }
 
-if verify_tarball; then
+if verify_tarball "$tarball"; then
     log "Using verified kernel tarball: $tarball"
 else
     if [[ -f "$tarball" ]]; then
@@ -39,7 +40,7 @@ else
     require_command awk
     curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 \
         --output "$tarball.part" "$NEXORA_LINUX_URL"
-    if ! verify_tarball; then
+    if ! verify_tarball "$tarball.part"; then
         actual="$(sha256sum -- "$tarball.part" | awk '{print $1}')"
         rm -f -- "$tarball.part"
         die "kernel tarball checksum mismatch: expected $NEXORA_LINUX_SHA256, got $actual"

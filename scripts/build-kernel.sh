@@ -86,6 +86,10 @@ check_config CONFIG_EFIVAR_FS y
 check_config CONFIG_SECURITYFS y
 check_config CONFIG_SECURITY_LOCKDOWN_LSM y
 check_config CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY y
+check_config CONFIG_SECCOMP y
+check_config CONFIG_SECCOMP_FILTER y
+check_config CONFIG_SECURITY_LANDLOCK y
+check_config CONFIG_NET n
 
 if ! grep -q '^CONFIG_INITRAMFS_SOURCE="' "$NEXORA_KERNEL_OUT/.config"; then
     die "initramfs source was not embedded into the kernel configuration"

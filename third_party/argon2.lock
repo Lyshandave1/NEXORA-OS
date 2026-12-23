@@ -1,0 +1,8 @@
+# Pinned third-party Argon2id primitive (vetted reference implementation).
+# Used only through its public C API for NEXORA authentication/wrapping.
+# NEXORA does not implement its own Argon2 or other cryptography.
+NEXORA_ARGON2_VERSION="20190702"
+NEXORA_ARGON2_TARBALL="phc-winner-argon2-20190702.tar.gz"
+NEXORA_ARGON2_URL="https://github.com/P-H-C/phc-winner-argon2/archive/refs/tags/20190702.tar.gz"
+NEXORA_ARGON2_SHA256="daf972a89577f8772602bf2eb38b6a3dd3d922bf5724d45e7f9589b5e830442c"
+NEXORA_ARGON2_LICENSE="CC0-1.0 OR Apache-2.0"

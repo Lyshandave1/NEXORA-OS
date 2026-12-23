@@ -10,6 +10,11 @@ BUILD_DIR="${NEXORA_BUILD_DIR:-$HOME/.cache/nexora-os/build}"
 
 # shellcheck source=../kernel/source.lock
 source "$REPO_ROOT/kernel/source.lock"
+# shellcheck source=../third_party/argon2.lock
+source "$REPO_ROOT/third_party/argon2.lock"
+
+NEXORA_ARGON2_DIR="$BUILD_DIR/third_party/phc-winner-argon2-$NEXORA_ARGON2_VERSION"
+NEXORA_ARGON2_OBJ_DIR="$BUILD_DIR/argon2-obj"
 
 NEXORA_KERNEL_DIR="$BUILD_DIR/src/linux-$NEXORA_LINUX_VERSION"
 NEXORA_KERNEL_OUT="$BUILD_DIR/kernel-out"
@@ -47,6 +52,7 @@ require_command() {
 # audit it: no dynamic loader, no undefined symbols, ELF64 x86_64.
 compile_freestanding() {
     local src="$1" out="$2"
+    shift 2
 
     gcc \
         -std=gnu11 \
@@ -70,8 +76,9 @@ compile_freestanding() {
         -Wl,--build-id=none \
         -Wl,-e,_start \
         -I "$REPO_ROOT/system/include" \
+        -I "$NEXORA_ARGON2_DIR/include" \
         -o "$out" \
-        "$src"
+        "$src" "$@"
 
     if nm -u -- "$out" | grep -q .; then
         nm -u -- "$out" >&2

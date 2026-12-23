@@ -24,26 +24,45 @@ typedef unsigned long nx_ulong;
 #define NX_SYS_write 1
 #define NX_SYS_open 2
 #define NX_SYS_close 3
-#define NX_SYS_sync 162
+#define NX_SYS_lseek 8
+#define NX_SYS_mmap 9
+#define NX_SYS_munmap 11
+#define NX_SYS_ioctl 16
+#define NX_SYS_access 21
 #define NX_SYS_nanosleep 35
 #define NX_SYS_getpid 39
+#define NX_SYS_socket 41
+#define NX_SYS_connect 42
+#define NX_SYS_accept 43
+#define NX_SYS_bind 49
 #define NX_SYS_fork 57
 #define NX_SYS_execve 59
 #define NX_SYS_exit 60
 #define NX_SYS_wait4 61
 #define NX_SYS_uname 63
-#define NX_SYS_getppid 110
+#define NX_SYS_fsync 74
 #define NX_SYS_chdir 80
 #define NX_SYS_rename 82
 #define NX_SYS_mkdir 83
+#define NX_SYS_rmdir 84
 #define NX_SYS_unlink 87
-#define NX_SYS_sethostname 170
+#define NX_SYS_getuid 102
+#define NX_SYS_geteuid 107
+#define NX_SYS_getppid 110
+#define NX_SYS_prctl 157
 #define NX_SYS_chroot 161
+#define NX_SYS_sync 162
 #define NX_SYS_mount 165
 #define NX_SYS_umount2 166
 #define NX_SYS_reboot 169
-#define NX_SYS_getuid 102
-#define NX_SYS_geteuid 107
+#define NX_SYS_sethostname 170
+#define NX_SYS_getdents64 217
+#define NX_SYS_unshare 272
+#define NX_SYS_seccomp 317
+#define NX_SYS_getrandom 318
+#define NX_SYS_landlock_create_ruleset 444
+#define NX_SYS_landlock_add_rule 445
+#define NX_SYS_landlock_restrict_self 446
 
 /* open flags */
 #define NX_O_RDONLY 0
@@ -54,6 +73,36 @@ typedef unsigned long nx_ulong;
 #define NX_O_APPEND 02000
 #define NX_O_NOCTTY 0400
 #define NX_O_CLOEXEC 02000000
+#define NX_O_DIRECTORY 0200000
+
+/* memory mapping */
+#define NX_PROT_READ 1
+#define NX_PROT_WRITE 2
+#define NX_MAP_PRIVATE 0x02
+#define NX_MAP_ANONYMOUS 0x20
+
+/* ioctl */
+#define NX_TCGETS 0x5401
+#define NX_TCSETS 0x5402
+#define NX_ECHO 0x0008
+
+/* namespace / prctl / seccomp constants */
+#define NX_CLONE_NEWNS 0x00020000
+#define NX_CLONE_NEWUTS 0x04000000
+#define NX_CLONE_NEWIPC 0x08000000
+#define NX_CLONE_NEWUSER 0x10000000
+#define NX_CLONE_NEWPID 0x20000000
+#define NX_PR_SET_NO_NEW_PRIVS 38
+#define NX_PR_SET_DUMPABLE 4
+#define NX_SECCOMP_SET_MODE_FILTER 1
+#define NX_SECCOMP_RET_ALLOW 0x7fff0000U
+#define NX_SECCOMP_RET_ERRNO 0x00050000U
+#define NX_EPERM 1
+#define NX_ENOENT 2
+#define NX_EACCES 13
+#define NX_EEXIST 17
+#define NX_EINVAL 22
+#define NX_ENOSYS 38
 
 /* mount flags */
 #define NX_MS_RDONLY 1
@@ -531,6 +580,198 @@ __attribute__((noreturn)) static inline void nx_fatal(const char *prefix,
                           (long)NX_REBOOT_MAGIC2, (long)NX_REBOOT_POWER_OFF,
                           0);
         nx_sleep_ms(1000);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 3 runtime helpers                                             */
+/* ------------------------------------------------------------------ */
+
+static inline long nx_mmap_anon(nx_ulong length)
+{
+    return nx_syscall6(NX_SYS_mmap, 0, (long)length,
+                       NX_PROT_READ | NX_PROT_WRITE,
+                       NX_MAP_PRIVATE | NX_MAP_ANONYMOUS, -1, 0);
+}
+
+static inline long nx_munmap(void *addr, nx_ulong length)
+{
+    return nx_syscall2(NX_SYS_munmap, (long)addr, (long)length);
+}
+
+static inline long nx_getrandom(void *buf, nx_ulong len)
+{
+    return nx_syscall3(NX_SYS_getrandom, (long)buf, (long)len, 0);
+}
+
+static inline int nx_is_dir(const char *path)
+{
+    int fd = nx_open(path, NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
+
+    if (fd < 0)
+        return 0;
+    nx_close(fd);
+    return 1;
+}
+
+static inline int nx_path_exists(const char *path)
+{
+    int fd = nx_open(path, NX_O_RDONLY | NX_O_CLOEXEC);
+
+    if (fd < 0)
+        return 0;
+    nx_close(fd);
+    return 1;
+}
+
+static inline int nx_rename(const char *oldpath, const char *newpath)
+{
+    return nx_syscall2(NX_SYS_rename, (long)oldpath, (long)newpath) < 0 ? -1 : 0;
+}
+
+static inline int nx_unlink(const char *path)
+{
+    return nx_syscall1(NX_SYS_unlink, (long)path) < 0 ? -1 : 0;
+}
+
+static inline int nx_rmdir(const char *path)
+{
+    return nx_syscall1(NX_SYS_rmdir, (long)path) < 0 ? -1 : 0;
+}
+
+static inline int nx_mkdir(const char *path, int mode)
+{
+    long ret = nx_syscall2(NX_SYS_mkdir, (long)path, mode);
+
+    if (ret == -NX_EEXIST && nx_is_dir(path))
+        return 0;
+    return ret < 0 ? -1 : 0;
+}
+
+static inline int nx_mkdir_p(const char *path)
+{
+    char buf[512];
+    nx_ulong len = nx_strlcpy(buf, path, sizeof(buf));
+    nx_ulong i;
+
+    if (len == 0 || len >= sizeof(buf))
+        return -1;
+    for (i = 1; i <= len; i++) {
+        if (buf[i] == '/' || buf[i] == '\0') {
+            char saved = buf[i];
+
+            buf[i] = '\0';
+            if (nx_mkdir(buf, 0755) != 0)
+                return -1;
+            buf[i] = saved;
+        }
+    }
+    return 0;
+}
+
+static inline int nx_write_file_atomic(const char *path, const char *data,
+                                       nx_ulong len, int mode)
+{
+    char tmp[560];
+    nx_ulong pos = 0;
+
+    nx_append(tmp, sizeof(tmp), &pos, path);
+    nx_append(tmp, sizeof(tmp), &pos, ".tmp");
+    if (nx_write_file(tmp, data, len, mode) != 0)
+        return -1;
+    if (nx_rename(tmp, path) != 0) {
+        (void)nx_unlink(tmp);
+        return -1;
+    }
+    return 0;
+}
+
+struct nx_termios {
+    unsigned int iflag;
+    unsigned int oflag;
+    unsigned int cflag;
+    unsigned int lflag;
+    unsigned char line;
+    unsigned char cc[19];
+};
+
+static inline int nx_tty_set_echo(int fd, int enable)
+{
+    struct nx_termios t;
+
+    if (nx_syscall3(NX_SYS_ioctl, fd, NX_TCGETS, (long)&t) < 0)
+        return -1;
+    if (enable)
+        t.lflag |= NX_ECHO;
+    else
+        t.lflag &= ~NX_ECHO;
+    if (nx_syscall3(NX_SYS_ioctl, fd, NX_TCSETS, (long)&t) < 0)
+        return -1;
+    return 0;
+}
+
+/*
+ * Read a line from a file descriptor byte by byte until newline/EOF.
+ * Returns the number of characters stored (without newline), or -1 on EOF
+ * without input. CR/LF are stripped. Backspace is handled for interactive
+ * use; echo is left to the tty line discipline.
+ */
+static inline long nx_read_line(int fd, char *buf, nx_ulong cap, int *eof)
+{
+    nx_ulong len = 0;
+
+    *eof = 0;
+    if (cap == 0)
+        return -1;
+    for (;;) {
+        char c;
+        long r = nx_syscall3(NX_SYS_read, fd, (long)&c, 1);
+
+        if (r == -NX_EINTR)
+            continue;
+        if (r <= 0) {
+            *eof = 1;
+            break;
+        }
+        if (c == '\n' || c == '\r')
+            break;
+        if (c == '\b' || c == 0x7f) {
+            if (len > 0)
+                len--;
+            continue;
+        }
+        if (len + 1 < cap)
+            buf[len++] = c;
+    }
+    buf[len] = '\0';
+    return (long)len;
+}
+
+static inline int nx_read_line_wait(int fd, char *buf, nx_ulong cap)
+{
+    for (;;) {
+        int eof = 0;
+        long r = nx_read_line(fd, buf, cap, &eof);
+
+        if (r >= 0)
+            return (int)r;
+        if (eof)
+            nx_sleep_ms(20);
+    }
+}
+
+static inline void nx_append_hex(char *dst, nx_ulong cap, nx_ulong *pos,
+                                 unsigned long value, int digits)
+{
+    static const char hex[] = "0123456789abcdef";
+    int i;
+
+    for (i = digits - 1; i >= 0; i--) {
+        char c[2];
+
+        c[0] = hex[(value >> (i * 4)) & 0xf];
+        c[1] = '\0';
+        nx_append(dst, cap, pos, c);
     }
 }
 
