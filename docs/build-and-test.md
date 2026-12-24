@@ -1,16 +1,18 @@
-# Building and testing NEXORA OS (Phase 3)
+# Building and testing NEXORA OS (Phase 4)
 
-All Phase 3 commands are designed for an Ubuntu 24.04 WSL2 distribution on
+All Phase 4 commands are designed for an Ubuntu 24.04 WSL2 distribution on
 Windows. The repository can live on the Windows drive (paths with spaces are
-supported); kernel source, Argon2 source/objects, objects and development keys
-are cached inside the WSL ext4 filesystem at `~/.cache/nexora-os/build`.
+supported); kernel source, Argon2/TweetNaCl source/objects, objects and
+development keys are cached inside the WSL ext4 filesystem at
+`~/.cache/nexora-os/build`.
 
 The WSL distribution is build/test tooling only. Nothing from the Ubuntu
 rootfs is copied into the ISO or root filesystem image; the images contain
 only the pinned upstream Linux kernel, its embedded NEXORA stage 1 initramfs,
-the compiled NEXORA system/userland binaries + rootfs overlay + generated
-`.nxp` package, the pinned PHC Argon2 reference objects linked into NEXORA
-binaries, and generated boot/root structures.
+the compiled NEXORA system/userland binaries + rootfs overlay + signed `.nxp`
+packages + signed update bundle + update public key, the pinned PHC Argon2
+reference objects linked into NEXORA binaries, the pinned TweetNaCl object
+linked into package/update tools, and generated boot/root structures.
 
 ## 1. One-time environment setup
 
@@ -43,17 +45,18 @@ Environment summary:
   cache  : /home/<user>/.cache/nexora-os/build
   output : /mnt/c/.../NEXORA OS/build
   keys   : /home/<user>/.cache/nexora-os/build/secureboot-keys
+  update keys : /home/<user>/.cache/nexora-os/build/update-keys
   KVM    : not available (QEMU will use TCG software emulation)  # or available
 
-Phase 3 build environment: OK
+Phase 4 build environment: OK
 ```
 
 ### KVM (optional)
 
 If `/dev/kvm` exists but your user is not in the `kvm` group, QEMU falls back
-to TCG software emulation. The tests pass either way (about 29 s for the full
-boot test and 4 s for the debug test in TCG on the verification machine).
-To try KVM:
+to TCG software emulation. The tests pass either way (about 20 s for the Secure
+Boot boot test, 8-10 s for the interactive M3/M4 tests and 4 s for the debug
+test in TCG on the verification machine). To try KVM:
 
 ```bash
 sudo usermod -aG kvm "$USER"
@@ -140,7 +143,7 @@ Note: when the tracked config exists, the build always uses it; the fragment
 is only a seed for regeneration. Keep both in sync by regenerating from the
 fragment as above.
 
-### 2.2 Secure Boot development keys
+### 2.2 Secure Boot and update development keys
 
 ```bash
 make keys
@@ -154,18 +157,30 @@ are **development keys**; production custody/enrollment is a later milestone.
 To regenerate keys, remove the key directory (or `scripts/clean.sh --all`)
 and rebuild the ISO.
 
-### 2.3 System binaries, packages and persistent root filesystem
+`scripts/build-update-keys.sh` (invoked by `ensure_update_keys` in
+`scripts/lib.sh` during rootfs/ISO builds) generates a development Ed25519
+signing key once via `openssl genpkey -algorithm ED25519` in
+`~/.cache/nexora-os/build/update-keys/update.key` (mode 0600) and writes the
+raw 32-byte public key hex to `update.pub` (staged as
+`/etc/nexora/update.pub`). The private key is never committed or copied into
+the ISO; host signing uses OpenSSL 3 deterministic Ed25519 and guest
+verification uses pinned TweetNaCl `crypto_sign_open`.
+
+### 2.3 System binaries, packages, apps, updates and persistent root filesystem
 
 ```bash
-make system      # builds Argon2 objects + all freestanding binaries
-make packages    # builds deterministic .nxp demo package (also run by rootfs)
+make system      # builds Argon2+TweetNaCl objects + all freestanding binaries
+make packages    # builds signed .nxp demo package (also run by rootfs)
+make apps        # builds SDK sample app packages (welcome 1.0 and 1.1)
+make updates     # builds signed NXUPD1 update bundle + tampered fixtures
 make rootfs
 ```
 
 `scripts/build-system.sh` first runs `scripts/build-argon2.sh` (pinned PHC
 Argon2 `20190702` -> `argon2.o`, `core.o`, `ref.o`, `blake2b.o` in the WSL
-cache), then compiles ten freestanding ELF64 binaries with no libc (audited for
-no dynamic loader / no undefined symbols):
+cache) and `scripts/build-tweetnacl.sh` (pinned TweetNaCl `20140427` ->
+`tweetnacl.o`, public domain), then compiles twelve freestanding ELF64
+binaries with no libc (audited for no dynamic loader / no undefined symbols):
 
 - `nexora-init` (~11 KB) - system manager PID 1 after switch-root
 - `nexora-boot-report` (~10 KB) - oneshot boot report
@@ -173,26 +188,45 @@ no dynamic loader / no undefined symbols):
 - `nexora-restart-probe` (~9 KB) - daemon restart probe
 - `nexora-passwd` (~25 KB) - Argon2id PHC hash/verify helper
 - `nexora-login` (~25 KB) - Argon2id serial login daemon (`/sbin/nexora-login`)
-- `nexora-sh` (~11 KB) - base CLI/interactive shell
+- `nexora-sh` (~10 KB) - base CLI/interactive shell
 - `nexora-sandbox` (~10 KB) - Landlock + seccomp launcher
 - `nexora-probe` (~9 KB) - sandbox/network probe used by tests
-- `nexora-pkg` (~16 KB) - `.nxp` verify/install/list package manager
+- `nexora-pkg` (~23 KB) - signed `NXPKG2` verify/install/list package manager
+- `nexora-app` (~10 KB) - per-app profile sandbox runtime
+- `nexora-update` (~28 KB) - signed `NXUPD1` atomic update/rollback tool
 
 `scripts/build-packages.sh` runs `scripts/build-packages.py`, producing
-`build/packages/nexora-hello-1.0.nxp` (221 bytes, BLAKE2b-256
-`5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`) and
-`manifest.json`.
+`build/packages/nexora-hello-1.0.nxp` (285 bytes, signed `NXPKG2`, BLAKE2b-256
+payload digest `5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`),
+`build/updates/nexora-hello-1.1.nxp` and `manifest.json`.
+
+`scripts/build-apps.sh` runs the SDK (`tools/nexora-sdk/build_app.py`) for
+`applications/welcome/app.json` (1.0 -> `build/apps/nexora-app-welcome-1.0.nxp`,
+10028 bytes) and `app-1.1.json` (1.1 -> staged package used by the update
+bundle). Each app package embeds the freestanding binary
+`/usr/libexec/nexora-apps/welcome`, the root-owned profile
+`/etc/nexora/apps/welcome.conf` and `/usr/share/nexora/apps/welcome/message.txt`.
+
+`scripts/build-updates.sh` runs `scripts/build-updates.py`, producing the
+signed update bundle `build/updates/nexora-update-1.1.nxu` (10589 bytes,
+version 1.1, containing signed `nexora-app-welcome-1.1.nxp` and
+`nexora-hello-1.1.nxp`), plus byte-tampered negative fixtures
+`nexora-update-1.1-tampered.nxu` and `nexora-hello-1.0-tampered.nxp`.
 
 `scripts/build-rootfs.sh` stages `rootfs/` (including `users.conf` generated at
-build time with `nexora-passwd` Argon2id hashes, and probe fixtures), all
-binaries, and the `.nxp` package under `/var/lib/nexora/packages/`, normalizes
-ownership inside `fakeroot` (root:root except `/home/nexora` 1000:1000; `/root`
-0700, `/etc/nexora/users.conf` 0600, `/tmp` 1777), creates
+build time with `nexora-passwd` Argon2id hashes, probe fixtures and the app
+profile directory), all binaries (`nexora-app`, `nexora-update`), signed
+packages under `/var/lib/nexora/packages/` (`nexora-hello-1.0.nxp`,
+`nexora-app-welcome-1.0.nxp`), the signed update bundle and negative fixtures
+under `/var/lib/nexora/updates/`, and `update.pub` as
+`/etc/nexora/update.pub`. It normalizes ownership inside `fakeroot`
+(root:root except `/home/nexora` 1000:1000; `/root` 0700,
+`/etc/nexora/users.conf` 0600, `/tmp` 1777), creates
 `build/nexora-rootfs.ext4` (64 MB, ext4, label `NEXORA_ROOT`, fixed UUID),
 verifies it with `e2fsck -fn`, and writes `nexora-rootfs.ext4.sha256`. The root
 image contains no host libraries, Ubuntu userland or distribution packages.
 
-### 2.3a Phase 3 development accounts (verification only)
+### 2.3a Development accounts and keys (verification only)
 
 `users.conf` format is `<name>:<uid>:<gid>:<home>:<PHC Argon2id string>`.
 The image contains two **development** accounts with fixed salts and
@@ -203,9 +237,10 @@ The image contains two **development** accounts with fixed salts and
 | `root` | `nexora-dev` | 0 / 0 | `/root` |
 | `nexora` | `nexora-user` | 1000 / 1000 | `/home/nexora` |
 
-These credentials are public in the repository/build output and must not be
-used outside QEMU verification; the deferred installer is intended to enroll
-unique credentials per machine.
+These credentials and the development update signing key are public/local-only
+fixtures in the repository/build output/cache and must not be used outside QEMU
+verification; the deferred installer is intended to enroll unique credentials
+and production key custody.
 
 ### 2.4 ISO
 
@@ -215,20 +250,22 @@ make iso
 
 This requires the kernel, rootfs and keys and produces:
 
-- `build/nexora.iso` (~101 MB / 96 MiB) + `.sha256` - Secure Boot signed image
+- `build/nexora.iso` (101,042,176 bytes, ~101 MB / 96 MiB) + `.sha256` - Secure
+  Boot signed image
   - internal 32 MB FAT16 EFI image `boot/efi.img` carrying
     `EFI/BOOT/BOOTX64.EFI` = the Linux kernel EFI stub signed with the NEXORA
     development `db` key (`sbsign`, verified with `sbverify`);
   - `/nexora/rootfs.ext4` - persistent root filesystem image;
   - `/NEXORA.txt` - image notes;
   - El Torito no-emulation boot, hybrid GPT, volume ID `NEXORA_OS`.
-- `build/nexora-unsigned.iso` (~101 MB / 96 MiB) + `.sha256` - same layout with the
+- `build/nexora-unsigned.iso` (same size) + `.sha256` - same layout with the
   unsigned kernel EFI stub, volume ID `NEXORA_OS_UNSIGNED`; used only for the
   Secure Boot negative test.
 
 There is no third-party bootloader: the kernel EFI stub is the UEFI
 executable. Kernel builds embed a build timestamp, so each rebuild produces a
-different `bzImage`/ISO hash even with unchanged sources.
+different `bzImage`/ISO hash even with unchanged sources. `.nxp`/`.nxu`
+artifacts are deterministic for a given development update signing key.
 
 ## 3. Automated tests
 
@@ -238,24 +275,40 @@ make test
 
 Runs, in order:
 
-1. `tests/package_test.py` (`make test-package`) - host reproducibility test
-   for `.nxp` packages.
-2. `tests/qemu_boot_test.py` - Phase 2 Secure Boot boot/regression test.
-3. `tests/qemu_userland_test.py` (`make test-userland`) - Phase 3 interactive
+1. `tests/package_test.py` (`make test-package`) - signed NXPKG2 package
+   reproducibility/signature/tamper test.
+2. `tests/update_test.py` (`make test-update`) - signed NXUPD1 update bundle
+   reproducibility/signature/tamper/wrong-key test.
+3. `tests/qemu_boot_test.py` - Phase 2 Secure Boot boot/regression test.
+4. `tests/qemu_userland_test.py` (`make test-userland`) - Phase 3 interactive
    login/shell/sandbox/package/network test over the QEMU serial console.
+5. `tests/qemu_m4_test.py` (`make test-m4`) - Phase 4 interactive signed
+   package/app/update/rollback test over the QEMU serial console.
 
-### 3.1 Package reproducibility test
+### 3.1 Signed package reproducibility test
 
 `tests/package_test.py` builds the demo package twice into isolated temp
 directories with `scripts/build-packages.py`, requires byte-identical package
-and manifest output, compares against `build/packages/`, parses the `NXPKG1`
-header and entries, verifies the BLAKE2b-256 payload digest against the
-manifest and sorted path order, and flips one payload byte to prove the digest
-check detects tampering. Evidence: `build/artifacts/m3-package-test.json`.
-Verified result: `nexora-hello-1.0.nxp` 221 bytes, BLAKE2b-256
+and manifest output, compares against `build/packages/`, parses the 64-byte
+Ed25519 signature prefix + `NXPKG2` body, verifies the signature with
+`openssl pkeyutl` against the development update public key, validates the
+BLAKE2b-256 payload digest and sorted path order, and flips one payload byte to
+prove digest/signature checks detect tampering. Evidence:
+`build/artifacts/m4-package-test.json`. Verified result: `nexora-hello-1.0.nxp`
+285 bytes, signature verified, BLAKE2b-256
 `5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`, PASS.
 
-### 3.2 Phase 2 Secure Boot boot test
+### 3.2 Signed update bundle test
+
+`tests/update_test.py` builds the app packages, hello 1.1 and
+`nexora-update-1.1.nxu` twice, checks deterministic output and tracked
+artifacts, verifies the bundle Ed25519 signature and each embedded package's
+signature/digest and filename with OpenSSL and the development public key, and
+confirms tampered bundle/package contents and a wrong key are rejected.
+Evidence: `build/artifacts/m4-update-test.json`. Verified result: bundle 10589
+bytes, `NXUPD1` version 1.1, two signed packages, PASS.
+
+### 3.3 Phase 2 Secure Boot boot test
 
 `tests/qemu_boot_test.py`:
 
@@ -322,7 +375,7 @@ Verified result on 2026-12-23 (TCG):
 [nexora-test] Boot 2 key lines:
 [nexora-test]   NEXORA-BOOT-REPORT: boot-count=2
 [nexora-test]   NEXORA-BOOT-REPORT: secure-boot=1
-[nexora-test]   NEXORA-BOOT-REPORT: lockdown=integrity
+[nexora-test] NEXORA-BOOT-REPORT: lockdown=integrity
 [nexora-test] Secure Boot negative (unsigned ISO) firmware output:
 [nexora-test]   BdsDxe: failed to load Boot0001 ... : Access Denied
 [nexora-test] Framebuffer: 1280x800, nonblack pixels=26873, bright pixels=26873
@@ -335,7 +388,7 @@ Useful environment overrides: `NEXORA_TEST_MEM` (default 2048),
 `NEXORA_BUILD_DIR` (default `~/.cache/nexora-os/build`), `NEXORA_KEY_DIR`
 (default `~/.cache/nexora-os/build/secureboot-keys`).
 
-### 3.3 Phase 3 interactive userland test
+### 3.4 Phase 3 interactive userland test
 
 `tests/qemu_userland_test.py` (`make test-userland`, also part of `make test`)
 boots the signed ISO under Secure Boot OVMF with a private rootfs copy,
@@ -352,9 +405,9 @@ console as a user would and verifies:
 - root shell built-ins `id`, `uname`, `pwd`, `help`, `echo`, `cd` and external
   `mkdir`/`ls`;
 - `nexora-pkg list` empty, `nexora-pkg verify /var/lib/nexora/packages/nexora-hello-1.0.nxp`
-  (digest `5362e991...`), `install` (extracts two files, updates DB),
-  idempotent re-install (`already installed`), `cat` of extracted payload as
-  root and as the unprivileged account;
+  (digest `5362e991...`, signed=ed25519), `install` (extracts two files,
+  updates DB), idempotent re-install (`already installed`), `cat` of extracted
+  payload as root and as the unprivileged account;
 - unsandboxed `nexora-probe`: allowed and denied fixtures readable, socket
   blocked with `EPERM` (errno=1) from the PID-1-inherited filter;
 - `nexora-sandbox --ro /usr/bin/nexora-probe --ro /etc/nexora/probe-allowed --
@@ -379,13 +432,52 @@ Evidence written to `build/artifacts/`:
 | `m3-package-test.json` | Package reproducibility/digest/tamper results |
 | `m3-qemu.log` | QEMU stdout/stderr |
 
-Verified result on 2026-12-24 (TCG): PASS in 8.5 s. Environment overrides:
+Verified result on 2026-12-24 (TCG): PASS in ~9 s. Environment overrides:
 `NEXORA_M3_TIMEOUT` (default 180), `NEXORA_M3_MARKER_TIMEOUT` (default 30),
 `NEXORA_TEST_MEM` (default 2048), `NEXORA_ACCEL`, `NEXORA_ARTIFACT_DIR`,
 `NEXORA_KEY_DIR`.
 
+### 3.5 Phase 4 signed update and application test
+
+`tests/qemu_m4_test.py` (`make test-m4`, also part of `make test`) boots the
+signed ISO under Secure Boot OVMF with a private rootfs copy and drives the
+serial console to verify:
+
+- signed package verification (`signed=ed25519`) for `nexora-hello-1.0.nxp`
+  and `nexora-app-welcome-1.0.nxp`, and rejection of the staged tampered
+  package with `reason=signature`;
+- `nexora-pkg install` of hello 1.0 and welcome 1.0, signing/public key and
+  payload files present;
+- `nexora-app run welcome` as root and as uid 1000: launcher logs
+  `NEXORA-APP: policy applied app=welcome landlock_abi=7 seccomp=1 ro=2 rw=1`,
+  the app logs `NEXORA-WELCOME: version=1.0 ... denied=ok socket=blocked
+  state=written`, `users.conf` is denied, sockets blocked, per-user state
+  written under `~/.local/share/welcome/state.txt`;
+- tampered update bundle rejected with `signature verification failed` and no
+  changes, then `nexora-update apply /var/lib/nexora/updates/nexora-update-1.1.nxu`
+  succeeds (`version=1.1 packages=2 files=6 rollback=available`), hello and
+  welcome are 1.1, package copies/DB/state exist;
+- `nexora-update rollback` restores 1.0 files, removes new 1.1 package copies
+  and changelog, and restores the DB/state (`rolled back files=10`);
+- uid 1000 cannot apply or roll back (`requires root (uid=1000)`);
+- unprivileged `nexora-app run welcome` still works (state written for uid
+  1000); passwords never appear in the serial transcript.
+
+Evidence written to `build/artifacts/`:
+
+| File | Content |
+| --- | --- |
+| `m4-qemu-test.json` | Pass/fail, timing, checks, image hashes, failure reasons |
+| `m4-userland-serial.log` | Full interactive serial transcript |
+| `m4-qemu.log` | QEMU stdout/stderr |
+
+Environment overrides: `NEXORA_M4_TIMEOUT`, `NEXORA_M4_MARKER_TIMEOUT`,
+`NEXORA_TEST_MEM` (default 2048), `NEXORA_ACCEL`, `NEXORA_ARTIFACT_DIR`,
+`NEXORA_KEY_DIR`.
+
 Note: `make test` as a whole passed on 2026-12-24 with package test PASS,
-M2 boot test PASS in 28.3 s, and M3 userland test PASS in 8.5 s (TCG).
+update test PASS, M2 boot test PASS, M3 userland test PASS and M4 update/app
+test PASS (TCG).
 
 ## 4. GDB debug verification
 
@@ -433,7 +525,7 @@ always derive them from the current `System.map`):
 [nexora-debug] PASS: GDB breakpoints verified in 3.7s
 ```
 
-(From the 2026-12-24 Phase 3 run; symbol addresses change with each kernel
+(From the 2026-12-24 run; symbol addresses change with each kernel
 build/initramfs change, always use the current `System.map`.)
 
 ### Manual interactive GDB session
@@ -495,8 +587,10 @@ At the `nexora login:` prompt use the development accounts from section 2.3a
 Inside the shell try `id`, `whoami`, `pwd`, `uname`, `nexora-pkg
 verify /var/lib/nexora/packages/nexora-hello-1.0.nxp`, `nexora-pkg install
 /var/lib/nexora/packages/nexora-hello-1.0.nxp` (root only), `nexora-pkg list`,
-`nexora-probe`, and `nexora-sandbox --ro /usr/bin/nexora-probe --ro
-/etc/nexora/probe-allowed -- /usr/bin/nexora-probe`.
+`nexora-probe`, `nexora-sandbox --ro /usr/bin/nexora-probe --ro
+/etc/nexora/probe-allowed -- /usr/bin/nexora-probe`, `nexora-app run welcome`,
+and (as root) `nexora-update status|apply|rollback` with
+`/var/lib/nexora/updates/nexora-update-1.1.nxu`.
 
 Environment variables: `NEXORA_DISPLAY` (default `gtk`), `NEXORA_MEM`
 (default `2048`), `NEXORA_CPUS` (default `2`), `NEXORA_SERIAL` (default
@@ -511,8 +605,8 @@ bash scripts/clean.sh --all # also removes ~/.cache/nexora-os/build
 ```
 
 `--all` removes the kernel source/cache, kernel objects, development Secure
-Boot keys and runtime rootfs copy. The next build regenerates keys and
-re-signs the ISO.
+Boot/update keys and runtime rootfs copy. The next build regenerates keys and
+re-signs the ISO/packages/update bundle.
 
 ## Troubleshooting
 
@@ -532,8 +626,10 @@ re-signs the ISO.
 | Test fails with `QEMU exited early` | Inspect `build/artifacts/m2-qemu-boot*.log` and serial logs; check Secure Boot vars, ISO signing and rootfs image |
 | `gdb ... timed out waiting for breakpoints` | Check `m2-debug-serial.log` / `m2-debug-qemu.log`; ensure KASLR is off and signed kernel was loaded (Secure Boot works) |
 | Blank framebuffer screenshot | Ensure `CONFIG_FB_EFI=y`, `CONFIG_FRAMEBUFFER_CONSOLE=y`, `-vga std` in use, and monitor screendump succeeded (test retries up to 3 times) |
-| M3 test times out at login prompt | Check `build/artifacts/m3-userland-serial.log`; confirm `/sbin/nexora-login` is in `services.conf` and `/etc/nexora/users.conf` was generated (rebuild `make rootfs iso`). Argon2id with `m=16384` takes a moment under TCG |
-| M3 `nexora-pkg verify` fails | Ensure `build/packages/nexora-hello-1.0.nxp` was staged (rebuild `make rootfs iso`) and `scripts/build-packages.py` output matches the tracked digest; verify the BLAKE2b object is from the pinned Argon2 tree |
+| M3/M4 test times out at login prompt | Check `build/artifacts/m3-userland-serial.log` / `m4-userland-serial.log`; confirm `/sbin/nexora-login` is in `services.conf` and `/etc/nexora/users.conf` was generated (rebuild `make rootfs iso`). Argon2id with `m=16384` takes a moment under TCG |
+| M3/M4 `nexora-pkg verify` fails | Ensure the package was staged (rebuild `make rootfs iso`) and `update.pub` was staged; tampered fixtures must fail with `reason=signature` |
+| M4 `nexora-app` exits 126 | Profile must exist at `/etc/nexora/apps/<app>.conf` with matching `name=`, valid absolute `exec=` and readable `ro=`/`rw=` paths; check `m4-userland-serial.log` for the failing stage |
+| M4 update apply fails with certificate/signature error | Ensure `build/updates/nexora-update-1.1.nxu` was built with the same development key as `/etc/nexora/update.pub`; remove `~/.cache/nexora-os/build/update-keys` and rebuild only if intentionally rotating the dev key |
 | M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
 | M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
 | Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
@@ -549,9 +645,11 @@ re-signs the ISO.
   development PK/KEK/db enrolled via `virt-fw-vars 24.1.1`.
 - QEMU `q35`, 2048 MB RAM, 2 vCPU, `-vga std`, `-nic none`, TCG
   (`/dev/kvm` not accessible to the `dave` user).
-- Phase 3 userland test: serial console driven over a QEMU Unix socket
+- Phase 3/4 userland tests: serial console driven over a QEMU Unix socket
   (`-serial unix:...,server=on,wait=off`); Landlock ABI reported 7; Argon2
-  objects built from pinned PHC source `20190702`.
+  objects built from pinned PHC source `20190702`; TweetNaCl object built from
+  pinned `20140427` source.
 - All results are from emulated QEMU/OVMF; physical hardware was not tested
-  in Phase 3. FDE/LUKS2 + installer were not implemented due to missing host
-  `cryptsetup` tooling (apt access blocked).
+  in Phase 4. FDE/LUKS2 + installer were not implemented due to missing host
+  `cryptsetup` tooling (apt access blocked) and the kernel config lacking
+  dm-crypt/LUKS2 options.
