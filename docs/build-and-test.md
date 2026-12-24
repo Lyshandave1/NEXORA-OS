@@ -1,15 +1,16 @@
-# Building and testing NEXORA OS (Phase 2)
+# Building and testing NEXORA OS (Phase 3)
 
-All Phase 2 commands are designed for an Ubuntu 24.04 WSL2 distribution on
+All Phase 3 commands are designed for an Ubuntu 24.04 WSL2 distribution on
 Windows. The repository can live on the Windows drive (paths with spaces are
-supported); kernel source, objects and development keys are cached inside the
-WSL ext4 filesystem at `~/.cache/nexora-os/build`.
+supported); kernel source, Argon2 source/objects, objects and development keys
+are cached inside the WSL ext4 filesystem at `~/.cache/nexora-os/build`.
 
 The WSL distribution is build/test tooling only. Nothing from the Ubuntu
 rootfs is copied into the ISO or root filesystem image; the images contain
 only the pinned upstream Linux kernel, its embedded NEXORA stage 1 initramfs,
-the compiled NEXORA system binaries/rootfs overlay, and generated boot/root
-structures.
+the compiled NEXORA system/userland binaries + rootfs overlay + generated
+`.nxp` package, the pinned PHC Argon2 reference objects linked into NEXORA
+binaries, and generated boot/root structures.
 
 ## 1. One-time environment setup
 
@@ -44,7 +45,7 @@ Environment summary:
   keys   : /home/<user>/.cache/nexora-os/build/secureboot-keys
   KVM    : not available (QEMU will use TCG software emulation)  # or available
 
-Phase 2 build environment: OK
+Phase 3 build environment: OK
 ```
 
 ### KVM (optional)
@@ -117,9 +118,19 @@ NEXORA_WRITE_CONFIG=1 make kernel
 `CONFIG_HARDENED_USERCOPY=y`, `CONFIG_FORTIFY_SOURCE=y`,
 `CONFIG_SECURITY=y`, `CONFIG_SECURITY_DMESG_RESTRICT=y`,
 `CONFIG_SECURITY_YAMA=y`, `CONFIG_CPU_MITIGATIONS=y`,
-`CONFIG_STRICT_KERNEL_RWX=y`), builds, and writes the normalized resolved
-config back to `kernel/config/nexora-x86_64.config` with
-`CONFIG_INITRAMFS_SOURCE=""`.
+`CONFIG_STRICT_KERNEL_RWX=y`, `CONFIG_SECCOMP=y`,
+`CONFIG_SECCOMP_FILTER=y`, `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_NET=y`,
+`CONFIG_INET=y`, `CONFIG_IPV6=n`, `CONFIG_MPTCP=n`, `CONFIG_UNIX=n`,
+`CONFIG_PACKET=n`, `CONFIG_NETDEVICES=n`, `CONFIG_VIRTIO_NET=n`), builds, and
+writes the normalized resolved config back to
+`kernel/config/nexora-x86_64.config` with `CONFIG_INITRAMFS_SOURCE=""`.
+
+Note on networking: Linux 6.18's `SECCOMP_FILTER` depends on `NET`, and the
+IPv4 core is a link dependency of the network core, so `CONFIG_NET`/`CONFIG_INET`
+must be enabled for seccomp-BPF. This does not expose a usable network stack
+(no IPv6/UNIX/PACKET protocol families, no network device drivers, no
+`VIRTIO_NET`, QEMU `-nic none`), and PID 1 installs an inherited seccomp filter
+denying all socket/io_uring syscalls before spawning services.
 
 If an option is silently dropped due to a missing dependency, the build stops
 with `ERROR: required kernel option CONFIG_... was not applied` - fix the
@@ -143,27 +154,58 @@ are **development keys**; production custody/enrollment is a later milestone.
 To regenerate keys, remove the key directory (or `scripts/clean.sh --all`)
 and rebuild the ISO.
 
-### 2.3 System binaries and persistent root filesystem
+### 2.3 System binaries, packages and persistent root filesystem
 
 ```bash
-make system
+make system      # builds Argon2 objects + all freestanding binaries
+make packages    # builds deterministic .nxp demo package (also run by rootfs)
 make rootfs
 ```
 
-`scripts/build-system.sh` compiles four freestanding ELF64 binaries with no
-libc (audited for no dynamic loader / no undefined symbols):
+`scripts/build-system.sh` first runs `scripts/build-argon2.sh` (pinned PHC
+Argon2 `20190702` -> `argon2.o`, `core.o`, `ref.o`, `blake2b.o` in the WSL
+cache), then compiles ten freestanding ELF64 binaries with no libc (audited for
+no dynamic loader / no undefined symbols):
 
 - `nexora-init` (~11 KB) - system manager PID 1 after switch-root
 - `nexora-boot-report` (~10 KB) - oneshot boot report
 - `nexora-heartbeat` (~9 KB) - heartbeat daemon
 - `nexora-restart-probe` (~9 KB) - daemon restart probe
+- `nexora-passwd` (~25 KB) - Argon2id PHC hash/verify helper
+- `nexora-login` (~25 KB) - Argon2id serial login daemon (`/sbin/nexora-login`)
+- `nexora-sh` (~11 KB) - base CLI/interactive shell
+- `nexora-sandbox` (~10 KB) - Landlock + seccomp launcher
+- `nexora-probe` (~9 KB) - sandbox/network probe used by tests
+- `nexora-pkg` (~16 KB) - `.nxp` verify/install/list package manager
 
-`scripts/build-rootfs.sh` stages `rootfs/` plus those binaries into the
-`/sbin` and `/usr/libexec` paths, normalizes ownership to root:root inside
-`fakeroot`, creates `build/nexora-rootfs.ext4` (64 MB, ext4, label
-`NEXORA_ROOT`, fixed UUID), verifies it with `e2fsck -fn`, and writes
-`nexora-rootfs.ext4.sha256`. The root image contains no host libraries,
-Ubuntu userland or distribution packages.
+`scripts/build-packages.sh` runs `scripts/build-packages.py`, producing
+`build/packages/nexora-hello-1.0.nxp` (221 bytes, BLAKE2b-256
+`5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`) and
+`manifest.json`.
+
+`scripts/build-rootfs.sh` stages `rootfs/` (including `users.conf` generated at
+build time with `nexora-passwd` Argon2id hashes, and probe fixtures), all
+binaries, and the `.nxp` package under `/var/lib/nexora/packages/`, normalizes
+ownership inside `fakeroot` (root:root except `/home/nexora` 1000:1000; `/root`
+0700, `/etc/nexora/users.conf` 0600, `/tmp` 1777), creates
+`build/nexora-rootfs.ext4` (64 MB, ext4, label `NEXORA_ROOT`, fixed UUID),
+verifies it with `e2fsck -fn`, and writes `nexora-rootfs.ext4.sha256`. The root
+image contains no host libraries, Ubuntu userland or distribution packages.
+
+### 2.3a Phase 3 development accounts (verification only)
+
+`users.conf` format is `<name>:<uid>:<gid>:<home>:<PHC Argon2id string>`.
+The image contains two **development** accounts with fixed salts and
+`m=16384,t=2,p=1`:
+
+| User | Password | uid/gid | Home |
+| --- | --- | --- | --- |
+| `root` | `nexora-dev` | 0 / 0 | `/root` |
+| `nexora` | `nexora-user` | 1000 / 1000 | `/home/nexora` |
+
+These credentials are public in the repository/build output and must not be
+used outside QEMU verification; the deferred installer is intended to enroll
+unique credentials per machine.
 
 ### 2.4 ISO
 
@@ -188,13 +230,34 @@ There is no third-party bootloader: the kernel EFI stub is the UEFI
 executable. Kernel builds embed a build timestamp, so each rebuild produces a
 different `bzImage`/ISO hash even with unchanged sources.
 
-## 3. Automated boot test
+## 3. Automated tests
 
 ```bash
 make test
 ```
 
-Runs `tests/qemu_boot_test.py`:
+Runs, in order:
+
+1. `tests/package_test.py` (`make test-package`) - host reproducibility test
+   for `.nxp` packages.
+2. `tests/qemu_boot_test.py` - Phase 2 Secure Boot boot/regression test.
+3. `tests/qemu_userland_test.py` (`make test-userland`) - Phase 3 interactive
+   login/shell/sandbox/package/network test over the QEMU serial console.
+
+### 3.1 Package reproducibility test
+
+`tests/package_test.py` builds the demo package twice into isolated temp
+directories with `scripts/build-packages.py`, requires byte-identical package
+and manifest output, compares against `build/packages/`, parses the `NXPKG1`
+header and entries, verifies the BLAKE2b-256 payload digest against the
+manifest and sorted path order, and flips one payload byte to prove the digest
+check detects tampering. Evidence: `build/artifacts/m3-package-test.json`.
+Verified result: `nexora-hello-1.0.nxp` 221 bytes, BLAKE2b-256
+`5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`, PASS.
+
+### 3.2 Phase 2 Secure Boot boot test
+
+`tests/qemu_boot_test.py`:
 
 - Locates Secure Boot OVMF (`OVMF_CODE_4M.secboot.fd` +
   `OVMF_VARS_4M.fd` on the verification machine).
@@ -272,6 +335,58 @@ Useful environment overrides: `NEXORA_TEST_MEM` (default 2048),
 `NEXORA_BUILD_DIR` (default `~/.cache/nexora-os/build`), `NEXORA_KEY_DIR`
 (default `~/.cache/nexora-os/build/secureboot-keys`).
 
+### 3.3 Phase 3 interactive userland test
+
+`tests/qemu_userland_test.py` (`make test-userland`, also part of `make test`)
+boots the signed ISO under Secure Boot OVMF with a private rootfs copy,
+2048 MB RAM, 2 vCPU, `-nic none`, and a QEMU serial Unix socket. It drives the
+console as a user would and verifies:
+
+- boot reaches `NEXORA SYSTEM READY`, `NEXORA-LOGIN: ready` and the
+  `nexora login: ` prompt; PID 1 logs
+  `network policy default-deny active (seccomp-BPF, inherited by all userland)`;
+- wrong root password is rejected (`NEXORA-AUTH: login failed user=root`,
+  `Login incorrect`) and correct root password logs in:
+  `NEXORA-AUTH: login ok user=root uid=0 gid=0`,
+  `NEXORA-SH: session user=root uid=0 gid=0 cwd=/root`;
+- root shell built-ins `id`, `uname`, `pwd`, `help`, `echo`, `cd` and external
+  `mkdir`/`ls`;
+- `nexora-pkg list` empty, `nexora-pkg verify /var/lib/nexora/packages/nexora-hello-1.0.nxp`
+  (digest `5362e991...`), `install` (extracts two files, updates DB),
+  idempotent re-install (`already installed`), `cat` of extracted payload as
+  root and as the unprivileged account;
+- unsandboxed `nexora-probe`: allowed and denied fixtures readable, socket
+  blocked with `EPERM` (errno=1) from the PID-1-inherited filter;
+- `nexora-sandbox --ro /usr/bin/nexora-probe --ro /etc/nexora/probe-allowed --
+  /usr/bin/nexora-probe`: policy applied (`landlock_abi=7 seccomp=1`), allowed
+  fixture readable, denied fixture `errno=13` (`EACCES`), socket `errno=1`;
+- `exit` logs `NEXORA-SH: session ended` and PID 1 logs
+  `restarting daemon login`, returning to the login prompt;
+- unprivileged login `nexora` / `nexora-user`: `uid=1000 gid=1000`,
+  `cwd=/home/nexora`, `users.conf` read denied, package install denied
+  (`install requires root (uid=1000)`), payload readable, `mkdir`/`ls` in own
+  home, sandbox probe with uid 1000 and same denied/socket results, `echo`,
+  `exit` and login restart again;
+- passwords (`nexora-dev`, `nexora-user`, `wrong-password`) must not appear in
+  the serial transcript; no panic/error markers.
+
+Evidence written to `build/artifacts/`:
+
+| File | Content |
+| --- | --- |
+| `m3-userland-serial.log` | Full interactive serial transcript |
+| `m3-userland-test.json` | Pass/fail, timing, transcript entries, image hashes, failure reasons |
+| `m3-package-test.json` | Package reproducibility/digest/tamper results |
+| `m3-qemu.log` | QEMU stdout/stderr |
+
+Verified result on 2026-12-24 (TCG): PASS in 8.5 s. Environment overrides:
+`NEXORA_M3_TIMEOUT` (default 180), `NEXORA_M3_MARKER_TIMEOUT` (default 30),
+`NEXORA_TEST_MEM` (default 2048), `NEXORA_ACCEL`, `NEXORA_ARTIFACT_DIR`,
+`NEXORA_KEY_DIR`.
+
+Note: `make test` as a whole passed on 2026-12-24 with package test PASS,
+M2 boot test PASS in 28.3 s, and M3 userland test PASS in 8.5 s (TCG).
+
 ## 4. GDB debug verification
 
 ```bash
@@ -308,15 +423,18 @@ Verified result (symbol addresses depend on the exact kernel/initramfs build;
 always derive them from the current `System.map`):
 
 ```
-[nexora-debug] symbol start_kernel = 0xffffffff81a308e0
-[nexora-debug] symbol kernel_init = 0xffffffff815857b0
-[nexora-debug] Thread 1 hit Breakpoint 1, 0xffffffff81a308e0 in start_kernel ()
-[nexora-debug] NEXORA_BREAK start_kernel rip=0xffffffff81a308e0 expected=0xffffffff81a308e0
-[nexora-debug] Thread 1 hit Breakpoint 2, 0xffffffff815857b0 in kernel_init ()
-[nexora-debug] NEXORA_BREAK kernel_init rip=0xffffffff815857b0 expected=0xffffffff815857b0
+[nexora-debug] symbol start_kernel = 0xffffffff81c8d8e0
+[nexora-debug] symbol kernel_init = 0xffffffff8167b510
+[nexora-debug] Thread 1 hit Breakpoint 1, 0xffffffff81c8d8e0 in start_kernel ()
+[nexora-debug] NEXORA_BREAK start_kernel rip=0xffffffff81c8d8e0 expected=0xffffffff81c8d8e0
+[nexora-debug] Thread 1 hit Breakpoint 2, 0xffffffff8167b510 in kernel_init ()
+[nexora-debug] NEXORA_BREAK kernel_init rip=0xffffffff8167b510 expected=0xffffffff8167b510
 [nexora-debug] NEXORA_DEBUG_OK
-[nexora-debug] PASS: GDB breakpoints verified in 4.0s
+[nexora-debug] PASS: GDB breakpoints verified in 3.7s
 ```
+
+(From the 2026-12-24 Phase 3 run; symbol addresses change with each kernel
+build/initramfs change, always use the current `System.map`.)
 
 ### Manual interactive GDB session
 
@@ -372,6 +490,14 @@ uses `build/nexora.iso`, attaches a persistent runtime rootfs copy at
 window via WSLg if available (serial multiplexed in terminal); otherwise
 serial-only. Quit with `Ctrl-A` then `x`.
 
+At the `nexora login:` prompt use the development accounts from section 2.3a
+(`root`/`nexora-dev` or `nexora`/`nexora-user`); passwords are not echoed.
+Inside the shell try `id`, `whoami`, `pwd`, `uname`, `nexora-pkg
+verify /var/lib/nexora/packages/nexora-hello-1.0.nxp`, `nexora-pkg install
+/var/lib/nexora/packages/nexora-hello-1.0.nxp` (root only), `nexora-pkg list`,
+`nexora-probe`, and `nexora-sandbox --ro /usr/bin/nexora-probe --ro
+/etc/nexora/probe-allowed -- /usr/bin/nexora-probe`.
+
 Environment variables: `NEXORA_DISPLAY` (default `gtk`), `NEXORA_MEM`
 (default `2048`), `NEXORA_CPUS` (default `2`), `NEXORA_SERIAL` (default
 `mon:stdio`), `NEXORA_ACCEL`, `NEXORA_FRESH=1` (reset runtime rootfs copy),
@@ -406,6 +532,11 @@ re-signs the ISO.
 | Test fails with `QEMU exited early` | Inspect `build/artifacts/m2-qemu-boot*.log` and serial logs; check Secure Boot vars, ISO signing and rootfs image |
 | `gdb ... timed out waiting for breakpoints` | Check `m2-debug-serial.log` / `m2-debug-qemu.log`; ensure KASLR is off and signed kernel was loaded (Secure Boot works) |
 | Blank framebuffer screenshot | Ensure `CONFIG_FB_EFI=y`, `CONFIG_FRAMEBUFFER_CONSOLE=y`, `-vga std` in use, and monitor screendump succeeded (test retries up to 3 times) |
+| M3 test times out at login prompt | Check `build/artifacts/m3-userland-serial.log`; confirm `/sbin/nexora-login` is in `services.conf` and `/etc/nexora/users.conf` was generated (rebuild `make rootfs iso`). Argon2id with `m=16384` takes a moment under TCG |
+| M3 `nexora-pkg verify` fails | Ensure `build/packages/nexora-hello-1.0.nxp` was staged (rebuild `make rootfs iso`) and `scripts/build-packages.py` output matches the tracked digest; verify the BLAKE2b object is from the pinned Argon2 tree |
+| M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
+| M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
+| Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
 
 ## Verification environment
 
@@ -418,5 +549,9 @@ re-signs the ISO.
   development PK/KEK/db enrolled via `virt-fw-vars 24.1.1`.
 - QEMU `q35`, 2048 MB RAM, 2 vCPU, `-vga std`, `-nic none`, TCG
   (`/dev/kvm` not accessible to the `dave` user).
+- Phase 3 userland test: serial console driven over a QEMU Unix socket
+  (`-serial unix:...,server=on,wait=off`); Landlock ABI reported 7; Argon2
+  objects built from pinned PHC source `20190702`.
 - All results are from emulated QEMU/OVMF; physical hardware was not tested
-  in Phase 2.
+  in Phase 3. FDE/LUKS2 + installer were not implemented due to missing host
+  `cryptsetup` tooling (apt access blocked).
