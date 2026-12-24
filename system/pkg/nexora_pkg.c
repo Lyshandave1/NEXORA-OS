@@ -1,25 +1,24 @@
 /*
- * NEXORA OS - nexora-pkg (Phase 3)
+ * NEXORA OS - nexora-pkg (Phase 4)
  *
- * Freestanding package manager for the NEXORA .nxp package format.
+ * Freestanding package manager for signed NEXORA .nxp packages.
  *
- * Format (all integers big-endian, deterministic/reproducible):
- *   header (60 bytes):
- *     0  magic[8]        "NXPKG1\n\0"
- *     8  name_len  u16
- *     10 version_len u16
- *     12 arch_len  u16
- *     14 reserved  u16 (0)
- *     16 file_count u32
- *     20 payload_len u64
- *     28 payload_digest[32]  BLAKE2b-256 of payload
- *   followed by name, version, arch bytes
- *   payload: file_count entries sorted by path:
- *     path_len u16, mode u16, data_len u64, path bytes, data bytes
+ * NXPKG2 container (all integers big-endian, deterministic/reproducible):
+ *   64 bytes  Ed25519 signature (RFC 8032) covering the body
+ *   body:
+ *     60-byte header:
+ *       0  magic[8]        "NXPKG2\n\0"
+ *       8  name_len  u16, version_len u16, arch_len u16, reserved u16 (0)
+ *       16 file_count u32
+ *       20 payload_len u64
+ *       28 payload_digest[32]  BLAKE2b-256 of payload
+ *     name, version, arch bytes
+ *     payload: file_count entries sorted by path:
+ *       path_len u16, mode u16, data_len u64, path bytes, data bytes
  *
- * Integrity uses BLAKE2b-256 from the pinned PHC Argon2 reference source
- * (the same vetted upstream tree that provides Argon2id), not custom crypto.
- * Package signing and signed atomic updates are Phase 4 deliverables.
+ * Signature verification uses pinned TweetNaCl (public domain Ed25519),
+ * payload hashing uses the pinned PHC Argon2 tree's BLAKE2b, and the
+ * trusted development public key is /etc/nexora/update.pub.
  *
  * Usage:
  *   nexora-pkg verify <file.nxp>
@@ -27,70 +26,24 @@
  *   nexora-pkg list
  */
 
-#include "nexora_user.h"
-#include <blake2.h>
+#include "nexora_pkgfmt.h"
 
-#define PKG_MAGIC "NXPKG1\n\0"
-#define PKG_MAGIC_LEN 8UL
-#define PKG_HEADER_LEN 60UL
-#define PKG_MAX_SIZE (16UL * 1024UL * 1024UL)
+#define PKG_PUBKEY "/etc/nexora/update.pub"
 #define PKG_DB "/var/lib/nexora/packages.db"
 
-struct nx_pkg_view {
-    const unsigned char *data;
-    nx_ulong size;
-    char name[64];
-    char version[32];
-    char arch[32];
-    const unsigned char *payload;
-    nx_ulong payload_len;
-    unsigned int file_count;
-    unsigned char digest[32];
+struct nx_signed_pkg {
+    unsigned char *file;
+    nx_ulong file_size;
+    unsigned char *body;
+    nx_ulong body_size;
+    struct nx_pkg_view view;
 };
-
-/*
- * Upstream blake2b.o (compiled from the pinned PHC Argon2 tree) references
- * this wipe helper, which normally lives in Argon2's core.o. nexora-pkg
- * links only BLAKE2b, so it provides the same volatile wipe here.
- */
-void clear_internal_memory(void *v, size_t n)
-{
-    volatile unsigned char *p = (volatile unsigned char *)v;
-
-    if (p == NULL)
-        return;
-    while (n-- > 0)
-        *p++ = 0;
-}
 
 __attribute__((noreturn)) static void exit_now(int code)
 {
     (void)nx_syscall1(NX_SYS_exit, code);
     for (;;)
         ;
-}
-
-static unsigned int be16(const unsigned char *p)
-{
-    return ((unsigned int)p[0] << 8) | (unsigned int)p[1];
-}
-
-static unsigned long be32(const unsigned char *p)
-{
-    return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) |
-           ((unsigned long)p[2] << 8) | (unsigned long)p[3];
-}
-
-static unsigned long long be64(const unsigned char *p)
-{
-    return ((unsigned long long)p[0] << 56) |
-           ((unsigned long long)p[1] << 48) |
-           ((unsigned long long)p[2] << 40) |
-           ((unsigned long long)p[3] << 32) |
-           ((unsigned long long)p[4] << 24) |
-           ((unsigned long long)p[5] << 16) |
-           ((unsigned long long)p[6] << 8) |
-           (unsigned long long)p[7];
 }
 
 static void put_hex(const unsigned char *buf, nx_ulong len)
@@ -118,152 +71,87 @@ static void pkg_error(const char *what, const char *path)
     nx_puts_fd(1, "\n");
 }
 
-static int read_whole_file(const char *path, unsigned char **data_out,
-                           nx_ulong *size_out)
+static const char *reason_text(nx_ulong reason)
 {
-    long fd = nx_syscall3(NX_SYS_open, (long)path,
-                          NX_O_RDONLY | NX_O_CLOEXEC, 0);
-    long size;
+    switch ((int)reason) {
+    case -NX_PKG_ERR_SIGNATURE: return "signature";
+    case -NX_PKG_ERR_FORMAT: return "format-or-digest";
+    default: return "io-or-pubkey";
+    }
+}
+
+static void close_signed(struct nx_signed_pkg *sp)
+{
+    if (sp->file != NULL)
+        (void)nx_munmap(sp->file, sp->file_size);
+    if (sp->body != NULL)
+        (void)nx_munmap(sp->body, sp->body_size);
+    (void)memset(sp, 0, sizeof(*sp));
+}
+
+static int open_signed(const char *path, struct nx_signed_pkg *sp,
+                       nx_ulong *reason)
+{
+    unsigned char pk[32];
     long map;
-    nx_ulong done = 0;
+    int ret;
 
-    if (fd < 0)
+    (void)memset(sp, 0, sizeof(*sp));
+    *reason = (nx_ulong)(-NX_PKG_ERR_IO);
+    if (nx_pkg_load_pubkey(PKG_PUBKEY, pk) != 0)
         return -1;
-    size = nx_syscall3(NX_SYS_lseek, fd, 0, 2);
-    if (size <= 0 || (unsigned long)size > PKG_MAX_SIZE ||
-        nx_syscall3(NX_SYS_lseek, fd, 0, 0) != 0) {
-        nx_close((int)fd);
+    if (nx_read_whole_file(path, &sp->file, &sp->file_size,
+                           NX_PKG_MAX_SIZE) != 0)
         return -1;
-    }
-    map = nx_mmap_anon((nx_ulong)size);
-    if (map < 0 && map > -4096) {
-        nx_close((int)fd);
+    if (sp->file_size == 0) {
+        *reason = (nx_ulong)(-NX_PKG_ERR_FORMAT);
         return -1;
     }
-    while (done < (nx_ulong)size) {
-        long r = nx_syscall3(NX_SYS_read, fd, map + (long)done,
-                             (long)((nx_ulong)size - done));
-
-        if (r == -NX_EINTR)
-            continue;
-        if (r <= 0) {
-            (void)nx_munmap((void *)map, (nx_ulong)size);
-            nx_close((int)fd);
-            return -1;
-        }
-        done += (nx_ulong)r;
+    map = nx_mmap_anon(sp->file_size);
+    if (map < 0 && map > -4096)
+        return -1;
+    sp->body = (unsigned char *)map;
+    sp->body_size = sp->file_size;
+    ret = nx_pkg_verify_signed(sp->file, sp->file_size, pk, sp->body,
+                               sp->body_size, &sp->view);
+    if (ret != NX_PKG_OK) {
+        *reason = (nx_ulong)(-ret);
+        return -1;
     }
-    nx_close((int)fd);
-    *data_out = (unsigned char *)map;
-    *size_out = (nx_ulong)size;
     return 0;
 }
 
-static int parse_package(const char *path, struct nx_pkg_view *view)
+static void print_verified(const struct nx_pkg_view *view)
 {
-    unsigned char *data = NULL;
-    nx_ulong size = 0;
-    unsigned int name_len;
-    unsigned int version_len;
-    unsigned int arch_len;
-    unsigned long long payload_len;
-    nx_ulong meta_end;
-    unsigned char actual[32];
-
-    (void)memset(view, 0, sizeof(*view));
-    if (read_whole_file(path, &data, &size) != 0)
-        return -1;
-    view->data = data;
-    view->size = size;
-
-    if (size < PKG_HEADER_LEN ||
-        memcmp(data, PKG_MAGIC, PKG_MAGIC_LEN) != 0)
-        return -1;
-    name_len = be16(data + 8);
-    version_len = be16(data + 10);
-    arch_len = be16(data + 12);
-    view->file_count = (unsigned int)be32(data + 16);
-    payload_len = be64(data + 20);
-    (void)memcpy(view->digest, data + 28, 32);
-
-    if (name_len == 0 || name_len >= sizeof(view->name) ||
-        version_len == 0 || version_len >= sizeof(view->version) ||
-        arch_len == 0 || arch_len >= sizeof(view->arch) ||
-        view->file_count == 0 || view->file_count > 256 ||
-        payload_len < 12ULL * view->file_count ||
-        payload_len > (unsigned long long)size)
-        return -1;
-
-    meta_end = PKG_HEADER_LEN + name_len + version_len + arch_len;
-    if (meta_end > size || (unsigned long long)payload_len != size - meta_end)
-        return -1;
-
-    (void)memcpy(view->name, data + PKG_HEADER_LEN, name_len);
-    view->name[name_len] = '\0';
-    (void)memcpy(view->version, data + PKG_HEADER_LEN + name_len, version_len);
-    view->version[version_len] = '\0';
-    (void)memcpy(view->arch, data + PKG_HEADER_LEN + name_len + version_len,
-                 arch_len);
-    view->arch[arch_len] = '\0';
-
-    view->payload = data + meta_end;
-    view->payload_len = (nx_ulong)payload_len;
-
-    if (blake2b(actual, 32, view->payload, view->payload_len, NULL, 0) != 0)
-        return -1;
-    if (memcmp(actual, view->digest, 32) != 0)
-        return -1;
-    return 0;
-}
-
-static int path_is_safe(const char *path)
-{
-    nx_ulong len = nx_strlen(path);
-    nx_ulong i;
-    int allowed = 0;
-
-    if (len < 6 || path[0] != '/')
-        return 0;
-    if (nx_startswith(path, "/usr/") || nx_startswith(path, "/etc/nexora/"))
-        allowed = 1;
-    if (!allowed)
-        return 0;
-    for (i = 0; i < len; i++) {
-        if (path[i] < 0x20 || path[i] == 0x7f || path[i] == '\\')
-            return 0;
-        if (path[i] == '.' && i + 1 < len && path[i + 1] == '.' &&
-            (i == 0 || path[i - 1] == '/') &&
-            (i + 2 == len || path[i + 2] == '/'))
-            return 0;
-    }
-    return 1;
+    nx_puts_fd(1, "NEXORA-PKG: verify ok name=");
+    nx_puts_fd(1, view->name);
+    nx_puts_fd(1, " version=");
+    nx_puts_fd(1, view->version);
+    nx_puts_fd(1, " arch=");
+    nx_puts_fd(1, view->arch);
+    nx_puts_fd(1, " files=");
+    nx_put_ulong_fd(1, (unsigned long)view->file_count);
+    nx_puts_fd(1, " digest=");
+    put_hex(view->digest, 32);
+    nx_puts_fd(1, " signed=ed25519\n");
 }
 
 static int pkg_verify_only(const char *path)
 {
-    struct nx_pkg_view view;
-    int parsed = parse_package(path, &view);
+    struct nx_signed_pkg sp;
+    nx_ulong reason = 0;
 
-    if (parsed != 0) {
+    if (open_signed(path, &sp, &reason) != 0) {
         nx_puts_fd(1, "NEXORA-PKG: verify failed path=");
         nx_puts_fd(1, path);
+        nx_puts_fd(1, " reason=");
+        nx_puts_fd(1, reason_text(reason));
         nx_puts_fd(1, "\n");
-        if (view.data != NULL)
-            (void)nx_munmap((void *)view.data, view.size);
+        close_signed(&sp);
         return 1;
     }
-    nx_puts_fd(1, "NEXORA-PKG: verify ok name=");
-    nx_puts_fd(1, view.name);
-    nx_puts_fd(1, " version=");
-    nx_puts_fd(1, view.version);
-    nx_puts_fd(1, " arch=");
-    nx_puts_fd(1, view.arch);
-    nx_puts_fd(1, " files=");
-    nx_put_ulong_fd(1, (unsigned long)view.file_count);
-    nx_puts_fd(1, " digest=");
-    put_hex(view.digest, 32);
-    nx_puts_fd(1, "\n");
-    (void)nx_munmap((void *)view.data, view.size);
+    print_verified(&sp.view);
+    close_signed(&sp);
     return 0;
 }
 
@@ -318,7 +206,9 @@ static int db_has_package(const char *db, nx_ulong db_len,
 
 static int pkg_install(const char *path)
 {
-    struct nx_pkg_view view;
+    struct nx_signed_pkg sp;
+    const struct nx_pkg_view *view = &sp.view;
+    nx_ulong reason = 0;
     nx_ulong off = 0;
     unsigned int i;
     nx_ulong j;
@@ -333,37 +223,42 @@ static int pkg_install(const char *path)
         nx_puts_fd(1, ")\n");
         return 1;
     }
-    if (parse_package(path, &view) != 0) {
+    if (open_signed(path, &sp, &reason) != 0) {
         nx_puts_fd(1, "NEXORA-PKG: install failed path=");
         nx_puts_fd(1, path);
-        nx_puts_fd(1, " reason=invalid-or-digest-mismatch\n");
-        if (view.data != NULL)
-            (void)nx_munmap((void *)view.data, view.size);
+        nx_puts_fd(1, " reason=");
+        nx_puts_fd(1, reason_text(reason));
+        nx_puts_fd(1, "\n");
+        close_signed(&sp);
         return 1;
     }
 
     nx_puts_fd(1, "NEXORA-PKG: verify ok name=");
-    nx_puts_fd(1, view.name);
+    nx_puts_fd(1, view->name);
     nx_puts_fd(1, " version=");
-    nx_puts_fd(1, view.version);
+    nx_puts_fd(1, view->version);
+    nx_puts_fd(1, " arch=");
+    nx_puts_fd(1, view->arch);
+    nx_puts_fd(1, " files=");
+    nx_put_ulong_fd(1, (unsigned long)view->file_count);
     nx_puts_fd(1, " digest=");
-    put_hex(view.digest, 32);
-    nx_puts_fd(1, "\n");
+    put_hex(view->digest, 32);
+    nx_puts_fd(1, " signed=ed25519\n");
 
     db_len = nx_read_file(PKG_DB, db, sizeof(db));
     if (db_len == sizeof(db) - 1)
         db_len = 0;
-    if (db_has_package(db, db_len, view.name, view.version)) {
+    if (db_has_package(db, db_len, view->name, view->version)) {
         nx_puts_fd(1, "NEXORA-PKG: already installed name=");
-        nx_puts_fd(1, view.name);
+        nx_puts_fd(1, view->name);
         nx_puts_fd(1, " version=");
-        nx_puts_fd(1, view.version);
+        nx_puts_fd(1, view->version);
         nx_puts_fd(1, "\n");
-        (void)nx_munmap((void *)view.data, view.size);
+        close_signed(&sp);
         return 0;
     }
 
-    for (i = 0; i < view.file_count; i++) {
+    for (i = 0; i < view->file_count; i++) {
         unsigned int path_len;
         unsigned int mode;
         unsigned long long data_len;
@@ -373,22 +268,22 @@ static int pkg_install(const char *path)
         nx_ulong dlen;
         int slash = -1;
 
-        if (view.payload_len - off < 12)
+        if (view->payload_len - off < 12)
             goto corrupt;
-        path_len = be16(view.payload + off);
-        mode = be16(view.payload + off + 2);
-        data_len = be64(view.payload + off + 4);
+        path_len = nx_be16(view->payload + off);
+        mode = nx_be16(view->payload + off + 2);
+        data_len = nx_be64(view->payload + off + 4);
         off += 12;
         if (path_len == 0 || path_len >= sizeof(file_path) ||
-            data_len > view.payload_len - off)
+            data_len > view->payload_len - off)
             goto corrupt;
-        (void)memcpy(file_path, view.payload + off, path_len);
+        (void)memcpy(file_path, view->payload + off, path_len);
         file_path[path_len] = '\0';
         off += path_len;
-        fdata = view.payload + off;
+        fdata = view->payload + off;
         dlen = (nx_ulong)data_len;
         off += dlen;
-        if (!path_is_safe(file_path)) {
+        if (!nx_pkg_path_is_safe(file_path)) {
             pkg_error("unsafe package path", file_path);
             goto fail;
         }
@@ -422,9 +317,9 @@ static int pkg_install(const char *path)
         if (db_len + 1 < sizeof(db))
             db[db_len++] = '\n';
     }
-    nx_append(newline, sizeof(newline), &newline_len, view.name);
+    nx_append(newline, sizeof(newline), &newline_len, view->name);
     nx_append(newline, sizeof(newline), &newline_len, " ");
-    nx_append(newline, sizeof(newline), &newline_len, view.version);
+    nx_append(newline, sizeof(newline), &newline_len, view->version);
     nx_append(newline, sizeof(newline), &newline_len, " ");
     {
         static const char hex[] = "0123456789abcdef";
@@ -432,9 +327,9 @@ static int pkg_install(const char *path)
 
         pair[1] = '\0';
         for (j = 0; j < 32; j++) {
-            pair[0] = hex[(view.digest[j] >> 4) & 0xf];
+            pair[0] = hex[(view->digest[j] >> 4) & 0xf];
             nx_append(newline, sizeof(newline), &newline_len, pair);
-            pair[0] = hex[view.digest[j] & 0xf];
+            pair[0] = hex[view->digest[j] & 0xf];
             nx_append(newline, sizeof(newline), &newline_len, pair);
         }
     }
@@ -451,19 +346,19 @@ static int pkg_install(const char *path)
     }
 
     nx_puts_fd(1, "NEXORA-PKG: installed name=");
-    nx_puts_fd(1, view.name);
+    nx_puts_fd(1, view->name);
     nx_puts_fd(1, " version=");
-    nx_puts_fd(1, view.version);
+    nx_puts_fd(1, view->version);
     nx_puts_fd(1, " files=");
-    nx_put_ulong_fd(1, (unsigned long)view.file_count);
+    nx_put_ulong_fd(1, (unsigned long)view->file_count);
     nx_puts_fd(1, "\n");
-    (void)nx_munmap((void *)view.data, view.size);
+    close_signed(&sp);
     return 0;
 
 corrupt:
     pkg_error("corrupt package payload", path);
 fail:
-    (void)nx_munmap((void *)view.data, view.size);
+    close_signed(&sp);
     return 1;
 }
 
