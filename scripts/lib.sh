@@ -77,6 +77,7 @@ compile_freestanding() {
         -Wl,-e,_start \
         -I "$REPO_ROOT/system/include" \
         -I "$NEXORA_ARGON2_DIR/include" \
+        -I "$NEXORA_ARGON2_DIR/src/blake2" \
         -o "$out" \
         "$src" "$@"
 

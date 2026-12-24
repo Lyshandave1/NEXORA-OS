@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Build the persistent NEXORA-owned root filesystem (Phase 2).
+# Build the persistent NEXORA-owned root filesystem (Phase 3 / M3).
 #
-# The root filesystem contains only NEXORA material: the rootfs/ overlay
-# (/etc/nexora-release, /etc/nexora/services.conf) and the compiled
-# freestanding NEXORA system manager + services. No host distribution files
-# or libraries enter the image. Ownership is normalized to root:root inside a
-# fakeroot session and the filesystem is written as a 64 MB ext4 image.
+# The root filesystem contains only NEXORA material: the rootfs/ overlay,
+# compiled freestanding NEXORA system manager, services and Phase 3 userland
+# (login, shell, sandbox, probe, package manager, passwd helper), the
+# deterministic NEXORA .nxp packages, and the development Argon2id account
+# file generated with the NEXORA passwd helper. No host distribution files or
+# libraries enter the image. Ownership is normalized to root:root (except the
+# unprivileged user home) inside a fakeroot session and the filesystem is
+# written as a 64 MB ext4 image.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -17,8 +20,10 @@ require_command chown
 require_command chmod
 
 bash "$REPO_ROOT/scripts/build-system.sh"
+bash "$REPO_ROOT/scripts/build-packages.sh"
 
 system_dir="${NEXORA_SYSTEM_DIR:-$ARTIFACT_DIR/system}"
+packages_dir="${NEXORA_PACKAGES_DIR:-$ARTIFACT_DIR/packages}"
 stage="$BUILD_DIR/rootfs-stage"
 image="$ARTIFACT_DIR/nexora-rootfs.ext4"
 image_tmp="$image.tmp"
@@ -28,19 +33,25 @@ rootfs_uuid="6e65786f-7261-4f53-0002-000000000002"
 mke2fs_bin="$(command -v mke2fs)"
 
 [[ -s "$system_dir/nexora-init" ]] || die "system binaries missing: $system_dir"
+[[ -s "$system_dir/nexora-login" ]] || die "Phase 3 login binary missing: $system_dir"
 [[ -d "$REPO_ROOT/rootfs" ]] || die "rootfs overlay missing: $REPO_ROOT/rootfs"
 
-log "Staging NEXORA root filesystem overlay + system binaries"
+log "Staging NEXORA root filesystem overlay + system/userland binaries"
 rm -rf -- "$stage"
 mkdir -p -- "$stage"
 cp -a -- "$REPO_ROOT/rootfs/." "$stage/"
 
-for dir in dev proc sys run tmp \
-           etc/nexora sbin usr/libexec var/lib/nexora var/log; do
+for dir in dev proc sys run tmp root home home/nexora \
+           etc/nexora sbin usr/bin usr/libexec \
+           var/lib/nexora var/lib/nexora/packages var/log; do
     mkdir -p -- "$stage/$dir"
 done
 
 install -m 0755 -- "$system_dir/nexora-init" "$stage/sbin/nexora-init"
+install -m 0755 -- "$system_dir/nexora-login" "$stage/sbin/nexora-login"
+for tool in nexora-sh nexora-sandbox nexora-probe nexora-pkg nexora-passwd; do
+    install -m 0755 -- "$system_dir/$tool" "$stage/usr/bin/$tool"
+done
 install -m 0755 -- "$system_dir/nexora-boot-report" \
     "$stage/usr/libexec/nexora-boot-report"
 install -m 0755 -- "$system_dir/nexora-heartbeat" \
@@ -48,22 +59,66 @@ install -m 0755 -- "$system_dir/nexora-heartbeat" \
 install -m 0755 -- "$system_dir/nexora-restart-probe" \
     "$stage/usr/libexec/nexora-restart-probe"
 
+shopt -s nullglob
+packages=("$packages_dir"/*.nxp)
+shopt -u nullglob
+(( ${#packages[@]} > 0 )) || die "no .nxp packages built in $packages_dir"
+for package in "${packages[@]}"; do
+    install -m 0644 -- "$package" "$stage/var/lib/nexora/packages/"
+done
+
+# Generate development Argon2id account records at image build time with the
+# NEXORA freestanding passwd helper. Salts/passwords are development-only and
+# documented in docs/security.md; the deferred installer will enroll unique
+# credentials per machine.
+log "Generating /etc/nexora/users.conf (Argon2id, dev accounts)"
+root_hash="$("$system_dir/nexora-passwd" hash \
+    --salt 4e45584f524100000000000000000001 --m 16384 --t 2 --p 1 nexora-dev)"
+user_hash="$("$system_dir/nexora-passwd" hash \
+    --salt 4e45584f524100000000000000000002 --m 16384 --t 2 --p 1 nexora-user)"
+case "$root_hash" in
+    '$argon2id$v=19$m=16384,t=2,p=1$'*) ;;
+    *) die "nexora-passwd produced an unexpected root hash: $root_hash" ;;
+esac
+case "$user_hash" in
+    '$argon2id$v=19$m=16384,t=2,p=1$'*) ;;
+    *) die "nexora-passwd produced an unexpected user hash: $user_hash" ;;
+esac
+{
+    printf '%s\n' "# NEXORA OS development account database (Phase 3 M3 dev image)"
+    printf '%s\n' "# Format: <name>:<uid>:<gid>:<home>:<PHC Argon2id string>"
+    printf 'root:0:0:/root:%s\n' "$root_hash"
+    printf 'nexora:1000:1000:/home/nexora:%s\n' "$user_hash"
+} >"$stage/etc/nexora/users.conf"
+
 # Normalize overlay permissions leaked from the Windows filesystem.
 find "$stage" -type d -exec chmod 0755 -- {} +
 find "$stage" -type f -exec chmod 0644 -- {} +
 chmod 0755 -- "$stage/sbin/nexora-init" \
+    "$stage/sbin/nexora-login" \
+    "$stage/usr/bin/nexora-sh" \
+    "$stage/usr/bin/nexora-sandbox" \
+    "$stage/usr/bin/nexora-probe" \
+    "$stage/usr/bin/nexora-pkg" \
+    "$stage/usr/bin/nexora-passwd" \
     "$stage/usr/libexec/nexora-boot-report" \
     "$stage/usr/libexec/nexora-heartbeat" \
     "$stage/usr/libexec/nexora-restart-probe"
+chmod 0600 -- "$stage/etc/nexora/users.conf"
+chmod 0700 -- "$stage/root"
 chmod 1777 -- "$stage/tmp"
 
-# The host user is unprivileged; fakeroot lets chown/chmod report root:root
-# ownership and modes to mke2fs when it populates the image from -d.
+# The host user is unprivileged; fakeroot lets chown/chmod report ownership
+# and modes to mke2fs when it populates the image from -d. Only the
+# unprivileged account home is owned by uid/gid 1000; everything else is root.
 {
     printf 'set -euo pipefail\n'
     printf 'chown -R 0:0 -- %q\n' "$stage"
-    printf 'chmod 0755 -- %q %q %q\n' \
-        "$stage" "$stage/run" "$stage/var/lib/nexora"
+    printf 'chown 1000:1000 -- %q\n' "$stage/home/nexora"
+    printf 'chmod 0755 -- %q %q %q %q %q\n' \
+        "$stage" "$stage/run" "$stage/var/lib/nexora" "$stage/home" \
+        "$stage/home/nexora"
+    printf 'chmod 0700 -- %q\n' "$stage/root"
     printf 'chmod 1777 -- %q\n' "$stage/tmp"
     printf 'E2FSPROGS_FAKE_TIME=1767225600 %q -q -F -t ext4 -b 4096 -I 256 \\\n' "$mke2fs_bin"
     printf '  -L NEXORA_ROOT -U %q \\\n' "$rootfs_uuid"
@@ -88,4 +143,4 @@ sha256sum -- "$image" >"$image.sha256"
 
 log "Root filesystem ready: $(du -h "$image" | awk '{print $1}') ($image)"
 log "Root filesystem sha256: $(cut -d' ' -f1 "$image.sha256")"
-log "e2fsck clean; contents: /sbin/nexora-init, /usr/libexec/nexora-{boot-report,heartbeat,restart-probe}, /etc/nexora/services.conf"
+log "e2fsck clean; contains NEXORA PID 1 + services + login/shell/sandbox/pkg + .nxp packages + users.conf"
