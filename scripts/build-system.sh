@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Compile the NEXORA-owned system manager, services and Phase 3 userland.
+# Compile the NEXORA-owned system manager, services and Phase 3/4 userland.
 # Every binary is freestanding (raw syscalls, no libc) and audited by
 # compile_freestanding for ELF64 format, no dynamic loader and no undefined
 # symbols. Argon2id/BLAKE2b come from the pinned PHC Argon2 reference source
-# compiled by build-argon2.sh into the WSL cache.
+# compiled by build-argon2.sh; Ed25519 signature verification comes from the
+# pinned TweetNaCl reference source compiled by build-tweetnacl.sh into the
+# WSL cache (no custom cryptography).
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -15,6 +17,7 @@ out_dir="${NEXORA_SYSTEM_DIR:-$ARTIFACT_DIR/system}"
 mkdir -p -- "$out_dir"
 
 bash "$REPO_ROOT/scripts/build-argon2.sh"
+bash "$REPO_ROOT/scripts/build-tweetnacl.sh"
 
 argon2_objs=(
     "$NEXORA_ARGON2_OBJ_DIR/argon2.o"
@@ -23,6 +26,7 @@ argon2_objs=(
     "$NEXORA_ARGON2_OBJ_DIR/blake2b.o"
     "$REPO_ROOT/system/auth/argon2_shims.c"
 )
+tweetnacl_obj="$NEXORA_TWEETNACL_OBJ_DIR/tweetnacl.o"
 
 log "Compiling NEXORA system manager and services (freestanding, no libc)"
 compile_freestanding "$REPO_ROOT/system/manager/nexora_init.c" \
@@ -34,7 +38,7 @@ compile_freestanding "$REPO_ROOT/system/services/nexora_heartbeat.c" \
 compile_freestanding "$REPO_ROOT/system/services/nexora_restart_probe.c" \
     "$out_dir/nexora-restart-probe"
 
-log "Compiling NEXORA Phase 3 userland (Argon2id auth, shell, sandbox, packages)"
+log "Compiling NEXORA Phase 3/4 userland (auth, shell, sandbox, packages, apps, updates)"
 compile_freestanding "$REPO_ROOT/system/auth/nexora_passwd.c" \
     "$out_dir/nexora-passwd" "${argon2_objs[@]}" -Wl,--gc-sections
 compile_freestanding "$REPO_ROOT/system/auth/nexora_login.c" \
@@ -45,14 +49,19 @@ compile_freestanding "$REPO_ROOT/system/sandbox/nexora_sandbox.c" \
     "$out_dir/nexora-sandbox"
 compile_freestanding "$REPO_ROOT/system/sandbox/nexora_probe.c" \
     "$out_dir/nexora-probe"
+compile_freestanding "$REPO_ROOT/system/apps/nexora_app.c" \
+    "$out_dir/nexora-app"
 compile_freestanding "$REPO_ROOT/system/pkg/nexora_pkg.c" \
     "$out_dir/nexora-pkg" \
-    "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" -Wl,--gc-sections
+    "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" "$tweetnacl_obj" -Wl,--gc-sections
+compile_freestanding "$REPO_ROOT/system/update/nexora_update.c" \
+    "$out_dir/nexora-update" \
+    "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" "$tweetnacl_obj" -Wl,--gc-sections
 
 : >"$out_dir/sizes.txt"
 for name in nexora-init nexora-boot-report nexora-heartbeat nexora-restart-probe \
             nexora-passwd nexora-login nexora-sh nexora-sandbox nexora-probe \
-            nexora-pkg; do
+            nexora-app nexora-pkg nexora-update; do
     bytes="$(stat -c %s -- "$out_dir/$name")"
     printf '%s %s bytes (static ELF64, no undefined symbols)\n' "$name" "$bytes" \
         >>"$out_dir/sizes.txt"
