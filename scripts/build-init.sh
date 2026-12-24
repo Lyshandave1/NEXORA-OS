@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the freestanding NEXORA stage 1 initramfs (Phase 2).
+# Build the freestanding NEXORA stage 1 initramfs (Phase 2/3).
 #
 # The initramfs is intentionally tiny: it only carries /init (stage 1) and
 # the mount-point directories needed to bring up devtmpfs/procfs/sysfs and

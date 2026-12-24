@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate/check the NEXORA development Secure Boot signing keys (Phase 2).
+# Generate/check the NEXORA development Secure Boot signing keys (Phase 2/3).
 # Keys live only in the WSL build cache and are never committed or shipped in
 # the ISO. OVMF variable stores with these keys enrolled are created on demand
 # by make_secureboot_vars (scripts/lib.sh).

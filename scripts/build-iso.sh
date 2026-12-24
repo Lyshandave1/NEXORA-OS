@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Phase 2 NEXORA OS UEFI-bootable ISO.
+# Build the Phase 3 NEXORA OS UEFI-bootable ISO.
 #
 # The ISO carries:
 #   - a FAT16 El Torito UEFI boot image whose EFI/BOOT/BOOTX64.EFI is the
@@ -66,18 +66,23 @@ rm -rf -- "$iso_stage"
 mkdir -p -- "$iso_stage/boot" "$iso_stage/nexora"
 install -m 0644 -- "$rootfs_image" "$iso_stage/nexora/rootfs.ext4"
 cat >"$iso_stage/NEXORA.txt" <<'EOF'
-NEXORA OS - Phase 2 development image
+NEXORA OS - Phase 3 development image
 Independent Linux-based Operating System
 
-This is a Phase 2 (M2) development ISO. It boots a signed pinned Linux
+This is a Phase 3 (M3) development ISO. It boots a signed pinned Linux
 6.18.70 EFI stub image through OVMF Secure Boot into the NEXORA stage 1
 initramfs, switches to the persistent NEXORA ext4 root filesystem and starts
 the NEXORA-owned system manager (nexora-init) with oneshot and supervised
-daemon services.
+daemon services. It adds a text-mode Argon2id login, base shell, Landlock +
+seccomp sandbox launcher, deterministic BLAKE2b-256 .nxp package manager and
+a PID-1-inherited default-deny network policy.
 
 The ISO contains the signed UEFI boot image, the persistent root filesystem
 image (/nexora/rootfs.ext4), and no third-party bootloader or distribution
-rootfs. It is not the final NEXORA OS installer or desktop.
+rootfs. Development accounts (root/nexora-dev, nexora/nexora-user) are for
+verification only. Full-disk encryption (dm-crypt/LUKS2 + Argon2id), the
+installer/partitioning flow and signed atomic updates are not implemented in
+this milestone. It is not the final NEXORA OS installer or desktop.
 EOF
 
 build_iso() {

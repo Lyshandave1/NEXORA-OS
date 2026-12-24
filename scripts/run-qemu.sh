@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boot the NEXORA OS Phase 2 ISO in QEMU with Secure Boot OVMF firmware.
+# Boot the NEXORA OS Phase 3 ISO in QEMU with Secure Boot OVMF firmware.
 # The window uses WSLg when a display is available; otherwise the serial
 # console is shown in the terminal. Quit QEMU with Ctrl-A then x.
 #
@@ -54,7 +54,7 @@ log "Runtime root filesystem: $runtime_rootfs"
 log "Quit QEMU with Ctrl-A then x"
 
 exec qemu-system-x86_64 \
-    -name "NEXORA OS Phase 2" \
+    -name "NEXORA OS Phase 3" \
     -machine q35 \
     "${accel_args[@]}" \
     -m "$memory" \

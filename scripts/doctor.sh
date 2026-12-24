@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify that the WSL2 build/test environment has everything Phase 2 needs.
+# Verify that the WSL2 build/test environment has everything Phase 2/3 needs.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -51,4 +51,4 @@ if [[ "$missing" -ne 0 ]]; then
 fi
 
 echo
-echo "Phase 2 build environment: OK"
+echo "Phase 3 build environment: OK"
