@@ -18,6 +18,7 @@
  */
 
 #include "nexora_user.h"
+#include "nexora_seccomp.h"
 
 #define PREFIX "nexora-init"
 #define SERVICES_CONFIG "/etc/nexora/services.conf"
@@ -79,6 +80,51 @@ static void log_service_status(const char *name, int status, int expected)
     }
     log_msg(message);
     (void)expected;
+}
+
+/* ------------------------------------------------------------------ */
+/* Default-deny network policy (Phase 3)                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Installed once in PID 1 before any service is spawned. The filter is
+ * inherited by every NEXORA userspace process and cannot be removed.
+ * This is the default-deny network policy at the kernel boundary; combined
+ * with no NIC drivers, QEMU -nic none and per-application sandbox stacking,
+ * userland has no way to create or use sockets.
+ */
+static const int denied_network_syscalls[] = {
+    41,  /* socket */
+    42,  /* connect */
+    43,  /* accept */
+    44,  /* sendto */
+    45,  /* recvfrom */
+    46,  /* sendmsg */
+    47,  /* recvmsg */
+    48,  /* shutdown */
+    49,  /* bind */
+    50,  /* listen */
+    53,  /* socketpair */
+    54,  /* setsockopt */
+    55,  /* getsockopt */
+    288, /* accept4 */
+    299, /* recvmmsg */
+    307, /* sendmmsg */
+    425, /* io_uring_setup */
+    426, /* io_uring_enter */
+    427  /* io_uring_register */
+};
+
+static int install_default_deny_network(void)
+{
+    if (nx_seccomp_install_deny(denied_network_syscalls,
+                                (unsigned int)NX_ARRAY_LEN(
+                                    denied_network_syscalls)) != 0) {
+        log_msg("ERROR: cannot install default-deny network seccomp filter");
+        return -1;
+    }
+    log_msg("network policy default-deny active (seccomp-BPF, inherited by all userland)");
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -402,6 +448,10 @@ __attribute__((noreturn, used)) void _start(void)
 
     mount_runtime_filesystems();
     (void)nx_syscall2(NX_SYS_sethostname, (long)"nexora", 6);
+
+    /* Enforce default-deny networking for every process spawned below. */
+    if (install_default_deny_network() != 0)
+        nx_fatal(PREFIX, "NEXORA BOOT FAILED: network policy");
 
     print_banner();
 
