@@ -1,0 +1,22 @@
+{
+  "name": "nexora-app-welcome",
+  "version": "1.0",
+  "app": "welcome",
+  "source": "nexora_welcome.c",
+  "binary": "/usr/libexec/nexora-apps/welcome",
+  "profile": "/etc/nexora/apps/welcome.conf",
+  "ro": [
+    "/usr/libexec/nexora-apps/welcome",
+    "/usr/share/nexora/apps/welcome"
+  ],
+  "rw": [
+    "~/.local/share/welcome"
+  ],
+  "files": [
+    {
+      "path": "/usr/share/nexora/apps/welcome/message.txt",
+      "mode": "0644",
+      "text": "Welcome to NEXORA OS from the signed app package (v1.0).\n"
+    }
+  ]
+}
