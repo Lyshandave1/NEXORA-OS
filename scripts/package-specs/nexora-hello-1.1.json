@@ -1,0 +1,26 @@
+{
+  "packages": [
+    {
+      "name": "nexora-hello",
+      "version": "1.1",
+      "arch": "x86_64",
+      "files": [
+        {
+          "path": "/usr/share/nexora/hello.txt",
+          "mode": "0644",
+          "text": "Hello from the NEXORA package manager (signed update 1.1).\n"
+        },
+        {
+          "path": "/usr/share/nexora/pkg-version.txt",
+          "mode": "0644",
+          "text": "nexora-hello 1.1\n"
+        },
+        {
+          "path": "/usr/share/nexora/changelog.txt",
+          "mode": "0644",
+          "text": "nexora-hello 1.1: delivered by signed atomic update.\n"
+        }
+      ]
+    }
+  ]
+}
