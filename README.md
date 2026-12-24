@@ -40,7 +40,7 @@ OVMF Secure Boot, 2048 MB RAM, 2 vCPU):
 | Default-deny network | PID 1 installs an inherited seccomp-BPF filter denying all socket/io_uring syscalls before spawning services; no NIC drivers, no IPv6/UNIX/PACKET/NETDEVICES, QEMU uses `-nic none`; unsandboxed probe also gets `EPERM` |
 | Package reproducibility test | `nexora-hello-1.0.nxp` 221 bytes, BLAKE2b-256 `5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`, byte-identical rebuilds, tampered byte detected |
 | Interactive userland test | PASS in 8.5 s driving the QEMU serial console end-to-end (login, shell, packages, sandbox, network policy, logout/restart) |
-| ISO | `build/nexora.iso` signed, 97 MB (limit 2 GB); `build/nexora-unsigned.iso` unsigned companion for the Secure Boot negative test; kernel bzImage 3.7 MB |
+| ISO | `build/nexora.iso` signed, 101 MB / 96 MiB (limit 2 GB); `build/nexora-unsigned.iso` unsigned companion for the Secure Boot negative test; kernel bzImage 3.8 MB |
 
 Evidence is written to `build/artifacts/` (git-ignored):
 

@@ -90,7 +90,7 @@ make kernel
    `CONFIG_INITRAMFS_SOURCE` to the cache cpio path, runs `olddefconfig`,
    checks required options, builds `bzImage`, and copies artifacts to
    `build/kernel/`:
-   - `bzImage` (~3.0 MB) and `bzImage.sha256`
+   - `bzImage` (~3.8 MB, 3.6 MiB) and `bzImage.sha256`
    - `System.map`
    - `vmlinux` (unstripped ELF for GDB)
    - `config` (normalized copy)
@@ -215,14 +215,14 @@ make iso
 
 This requires the kernel, rootfs and keys and produces:
 
-- `build/nexora.iso` (~97 MB) + `.sha256` - Secure Boot signed image
+- `build/nexora.iso` (~101 MB / 96 MiB) + `.sha256` - Secure Boot signed image
   - internal 32 MB FAT16 EFI image `boot/efi.img` carrying
     `EFI/BOOT/BOOTX64.EFI` = the Linux kernel EFI stub signed with the NEXORA
     development `db` key (`sbsign`, verified with `sbverify`);
   - `/nexora/rootfs.ext4` - persistent root filesystem image;
   - `/NEXORA.txt` - image notes;
   - El Torito no-emulation boot, hybrid GPT, volume ID `NEXORA_OS`.
-- `build/nexora-unsigned.iso` (~97 MB) + `.sha256` - same layout with the
+- `build/nexora-unsigned.iso` (~101 MB / 96 MiB) + `.sha256` - same layout with the
   unsigned kernel EFI stub, volume ID `NEXORA_OS_UNSIGNED`; used only for the
   Secure Boot negative test.
 

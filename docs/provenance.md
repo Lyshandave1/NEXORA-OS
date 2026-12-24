@@ -81,7 +81,7 @@ are linked.
 
 ## Third-party components in the image
 
-Phase 3 signed ISO contents (`build/nexora.iso`, ~97 MB):
+Phase 3 signed ISO contents (`build/nexora.iso`, ~101 MB / 96 MiB):
 
 | Component | Origin | License |
 | --- | --- | --- |

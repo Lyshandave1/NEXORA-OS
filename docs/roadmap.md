@@ -107,7 +107,7 @@ implemented in this repository.
 
 | Budget | Target | Status |
 | --- | --- | --- |
-| Base ISO size | <= 2 GB | Phase 1: 33 MB; Phase 2/3: 97 MB (includes 64 MB ext4 root image) |
+| Base ISO size | <= 2 GB | Phase 1: 33 MB; Phase 2/3: 101 MB / 96 MiB (includes 64 MB ext4 root image) |
 | Idle RAM (full OS) | <= 512 MB | Not measured with desktop; Phase 3 runs PID 1 + three tiny daemons + freestanding login/shell |
 | Minimum RAM | 2 GB (4 GB recommended) | Boot/debug/M3 tests use 2 GB |
 | Storage | 16 GB min (32 GB recommended) | Root image is 64 MB; installer/partition layout deferred |

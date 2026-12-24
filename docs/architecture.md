@@ -131,7 +131,7 @@ nexora-login (Argon2id) -> drop gid/uid -> nexora-sh -> nexora-pkg / nexora-sand
   required by the `CONFIG_NET`/`CONFIG_INET` build dependency (IPv6, MPTCP,
   UNIX, PACKET off), no network device drivers/NIC support, no GPU drivers
   beyond the EFI framebuffer, no sound, no module loading.
-- Kernel bzImage is ~3.7 MB. Kernel source is unmodified; only configuration
+- Kernel bzImage is ~3.8 MB (3.6 MiB). Kernel source is unmodified; only configuration
   and embedded initramfs differ.
 
 ### Stage 1 initramfs (`init/nexora_init.c`, `scripts/build-init.sh`)
@@ -356,7 +356,7 @@ build/kernel/{bzImage (3 MB), System.map, vmlinux, config, *.sha256}
         |
         |  sbsign with NEXORA dev db key -> signed BOOTX64.EFI
         v
-build/nexora.iso (signed, 97 MB) + build/nexora-unsigned.iso
+build/nexora.iso (signed, 101 MB / 96 MiB) + build/nexora-unsigned.iso
   includes /nexora/rootfs.ext4
         ^
         |
@@ -382,8 +382,8 @@ fast.
 
 | Budget | Target | Phase 3 status |
 | --- | --- | --- |
-| Base ISO size | <= 2 GB | 97 MB (`build/nexora.iso` includes 64 MB rootfs image) |
-| Kernel bzImage | - | 3.7 MB |
+| Base ISO size | <= 2 GB | 101 MB / 96 MiB (`build/nexora.iso` includes 64 MB rootfs image) |
+| Kernel bzImage | - | 3.8 MB (3.6 MiB) |
 | Root filesystem | - | 64 MB ext4 build image (minimal, mostly empty) |
 | Minimum RAM | 2 GB (4 GB recommended) | Tests run with 2048 MB QEMU RAM |
 | Idle RAM | <= 512 MB (full OS) | Not measured with desktop; PID 1 + three tiny daemons + login/shell, all freestanding |
