@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify that the WSL2 build/test environment has everything Phase 2/3 needs.
+# Verify that the WSL2 build/test environment has everything Phase 2/3/4 needs.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -38,6 +38,7 @@ echo "  CPUs   : $(nproc 2>/dev/null || echo '?')"
 echo "  cache  : $BUILD_DIR"
 echo "  output : $ARTIFACT_DIR"
 echo "  keys   : $NEXORA_KEY_DIR"
+echo "  update : ${NEXORA_UPDATE_KEY_DIR}/update.pub (dev Ed25519 signing key; private key never committed)"
 
 if [[ -e /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
     echo "  KVM    : available (faster QEMU tests)"
@@ -51,4 +52,4 @@ if [[ "$missing" -ne 0 ]]; then
 fi
 
 echo
-echo "Phase 3 build environment: OK"
+echo "Phase 4 build environment: OK"
