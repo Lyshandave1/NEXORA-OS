@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Build the persistent NEXORA-owned root filesystem (Phase 3 / M3).
+# Build the persistent NEXORA-owned root filesystem (Phase 3/4 / M4).
 #
 # The root filesystem contains only NEXORA material: the rootfs/ overlay,
-# compiled freestanding NEXORA system manager, services and Phase 3 userland
-# (login, shell, sandbox, probe, package manager, passwd helper), the
-# deterministic NEXORA .nxp packages, and the development Argon2id account
-# file generated with the NEXORA passwd helper. No host distribution files or
-# libraries enter the image. Ownership is normalized to root:root (except the
-# unprivileged user home) inside a fakeroot session and the filesystem is
-# written as a 64 MB ext4 image.
+# compiled freestanding NEXORA system manager, services and Phase 3/4 userland
+# (login, shell, sandbox, probe, package manager, app runtime, update tool,
+# passwd helper), the deterministic signed NEXORA .nxp packages, the signed
+# update bundle with its negative fixtures, the development Ed25519 update
+# public key, and the development Argon2id account file generated with the
+# NEXORA passwd helper. No host distribution files or libraries enter the
+# image. Ownership is normalized to root:root (except the unprivileged user
+# home) inside a fakeroot session and written as a 64 MB ext4 image.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -20,10 +21,13 @@ require_command chown
 require_command chmod
 
 bash "$REPO_ROOT/scripts/build-system.sh"
-bash "$REPO_ROOT/scripts/build-packages.sh"
+bash "$REPO_ROOT/scripts/build-updates.sh"
+ensure_update_keys
 
 system_dir="${NEXORA_SYSTEM_DIR:-$ARTIFACT_DIR/system}"
 packages_dir="${NEXORA_PACKAGES_DIR:-$ARTIFACT_DIR/packages}"
+apps_dir="${NEXORA_APPS_DIR:-$ARTIFACT_DIR/apps}"
+updates_dir="${NEXORA_UPDATES_DIR:-$ARTIFACT_DIR/updates}"
 stage="$BUILD_DIR/rootfs-stage"
 image="$ARTIFACT_DIR/nexora-rootfs.ext4"
 image_tmp="$image.tmp"
@@ -42,14 +46,16 @@ mkdir -p -- "$stage"
 cp -a -- "$REPO_ROOT/rootfs/." "$stage/"
 
 for dir in dev proc sys run tmp root home home/nexora \
-           etc/nexora sbin usr/bin usr/libexec \
-           var/lib/nexora var/lib/nexora/packages var/log; do
+           etc/nexora etc/nexora/apps sbin usr/bin usr/libexec \
+           var/lib/nexora var/lib/nexora/packages \
+           var/lib/nexora/updates var/log; do
     mkdir -p -- "$stage/$dir"
 done
 
 install -m 0755 -- "$system_dir/nexora-init" "$stage/sbin/nexora-init"
 install -m 0755 -- "$system_dir/nexora-login" "$stage/sbin/nexora-login"
-for tool in nexora-sh nexora-sandbox nexora-probe nexora-pkg nexora-passwd; do
+for tool in nexora-sh nexora-sandbox nexora-probe nexora-pkg nexora-app \
+            nexora-update nexora-passwd; do
     install -m 0755 -- "$system_dir/$tool" "$stage/usr/bin/$tool"
 done
 install -m 0755 -- "$system_dir/nexora-boot-report" \
@@ -60,12 +66,19 @@ install -m 0755 -- "$system_dir/nexora-restart-probe" \
     "$stage/usr/libexec/nexora-restart-probe"
 
 shopt -s nullglob
-packages=("$packages_dir"/*.nxp)
+packages=("$packages_dir"/*.nxp "$apps_dir"/*.nxp)
+updates=("$updates_dir"/*)
 shopt -u nullglob
-(( ${#packages[@]} > 0 )) || die "no .nxp packages built in $packages_dir"
+(( ${#packages[@]} > 0 )) || die "no .nxp packages built in $packages_dir or $apps_dir"
+(( ${#updates[@]} > 0 )) || die "no update artifacts built in $updates_dir"
 for package in "${packages[@]}"; do
     install -m 0644 -- "$package" "$stage/var/lib/nexora/packages/"
 done
+for artifact in "${updates[@]}"; do
+    install -m 0644 -- "$artifact" "$stage/var/lib/nexora/updates/"
+done
+install -m 0644 -- "$NEXORA_UPDATE_KEY_DIR/update.pub" \
+    "$stage/etc/nexora/update.pub"
 
 # Generate development Argon2id account records at image build time with the
 # NEXORA freestanding passwd helper. Salts/passwords are development-only and
@@ -100,6 +113,8 @@ chmod 0755 -- "$stage/sbin/nexora-init" \
     "$stage/usr/bin/nexora-sandbox" \
     "$stage/usr/bin/nexora-probe" \
     "$stage/usr/bin/nexora-pkg" \
+    "$stage/usr/bin/nexora-app" \
+    "$stage/usr/bin/nexora-update" \
     "$stage/usr/bin/nexora-passwd" \
     "$stage/usr/libexec/nexora-boot-report" \
     "$stage/usr/libexec/nexora-heartbeat" \
@@ -143,4 +158,4 @@ sha256sum -- "$image" >"$image.sha256"
 
 log "Root filesystem ready: $(du -h "$image" | awk '{print $1}') ($image)"
 log "Root filesystem sha256: $(cut -d' ' -f1 "$image.sha256")"
-log "e2fsck clean; contains NEXORA PID 1 + services + login/shell/sandbox/pkg + .nxp packages + users.conf"
+log "e2fsck clean; contains NEXORA PID 1 + services + login/shell/sandbox/app runtime/pkg/update + signed packages/update bundle + update.pub + users.conf"
