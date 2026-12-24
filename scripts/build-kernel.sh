@@ -51,8 +51,15 @@ check_config() {
     local expected="$2"
     local line
     line="$(grep -E "^${symbol}=" "$NEXORA_KERNEL_OUT/.config" || true)"
-    if [[ "$expected" == "n" ]] && grep -qx "# ${symbol} is not set" "$NEXORA_KERNEL_OUT/.config"; then
-        return 0
+    if [[ "$expected" == "n" ]]; then
+        if grep -qx "# ${symbol} is not set" "$NEXORA_KERNEL_OUT/.config"; then
+            return 0
+        fi
+        # A symbol hidden by unmet dependencies is absent from .config
+        # entirely; that is still a disabled configuration.
+        if [[ -z "$line" ]] && ! grep -qx "# ${symbol} is not set" "$NEXORA_KERNEL_OUT/.config"; then
+            return 0
+        fi
     fi
     if [[ "$line" != "${symbol}=${expected}" ]]; then
         die "required kernel option ${symbol}=${expected} was not applied (got: ${line:-unset})"
@@ -89,7 +96,14 @@ check_config CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY y
 check_config CONFIG_SECCOMP y
 check_config CONFIG_SECCOMP_FILTER y
 check_config CONFIG_SECURITY_LANDLOCK y
-check_config CONFIG_NET n
+check_config CONFIG_NET y
+check_config CONFIG_INET y
+check_config CONFIG_IPV6 n
+check_config CONFIG_MPTCP n
+check_config CONFIG_UNIX n
+check_config CONFIG_PACKET n
+check_config CONFIG_NETDEVICES n
+check_config CONFIG_VIRTIO_NET n
 
 if ! grep -q '^CONFIG_INITRAMFS_SOURCE="' "$NEXORA_KERNEL_OUT/.config"; then
     die "initramfs source was not embedded into the kernel configuration"

@@ -84,12 +84,33 @@ CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
 
 # Phase 3 userland sandbox policy foundation: seccomp-BPF syscall filters
 # and Landlock filesystem access control (both unprivileged, no_new_privs).
+# SECCOMP_FILTER is def_bool y once CONFIG_NET is enabled (kernel Kconfig
+# dependency); see the network configuration below.
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 CONFIG_SECURITY_LANDLOCK=y
 
-# Default-deny network (Phase 3): the kernel is built with no network stack
-# at all (CONFIG_NET is unset), no socket families and no network drivers.
-# This is stricter than a runtime firewall; the network policy service is
-# deferred until a future phase actually adds networking.
-# CONFIG_NET is not set
+# Default-deny network policy (Phase 3):
+# Linux 6.18's seccomp-BPF Kconfig dependency (SECCOMP_FILTER depends on NET)
+# and net/core's build-time dependency on the IPv4 protocol family mean
+# CONFIG_NET + CONFIG_INET must be enabled when seccomp filters are enabled.
+# The IPv4 core is therefore present only as a build dependency; no network
+# protocol families beyond it, no network device drivers and no NICs are
+# enabled. The actual default-deny policy is enforcement, not absence:
+# nexora-init installs a seccomp-BPF filter denying all socket syscalls
+# before spawning any service, so every NEXORA userspace process inherits
+# it irreversibly (no_new_privs). nexora-sandbox stacks the same denial for
+# applications. QEMU test/run invocations also use -nic none.
+CONFIG_NET=y
+CONFIG_INET=y
+# CONFIG_IPV6 is not set
+# CONFIG_MPTCP is not set
+# CONFIG_UNIX is not set
+# CONFIG_PACKET is not set
+# CONFIG_NETLINK_DIAG is not set
+# CONFIG_NETDEVICES is not set
+# CONFIG_WIRELESS is not set
+# CONFIG_ETHERNET is not set
+# CONFIG_PHYLIB is not set
+# CONFIG_NET_VENDOR_INTEL is not set
+# CONFIG_VIRTIO_NET is not set
