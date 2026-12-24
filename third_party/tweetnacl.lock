@@ -1,0 +1,10 @@
+# Pinned TweetNaCl (Ed25519 + SHA-512 reference implementation), 20140427 release.
+# Public domain (https://tweetnacl.cr.yp.to/). Used only for Ed25519 signature
+# verification inside NEXORA package/update tools; NEXORA implements no
+# cryptography of its own.
+NEXORA_TWEETNACL_VERSION=20140427
+NEXORA_TWEETNACL_URL_C="https://tweetnacl.cr.yp.to/20140427/tweetnacl.c"
+NEXORA_TWEETNACL_URL_H="https://tweetnacl.cr.yp.to/20140427/tweetnacl.h"
+NEXORA_TWEETNACL_SHA256_C="02e65bc3013ff2168983365e55906bc783c4c7e0a60d8100f17bb303a17175c4"
+NEXORA_TWEETNACL_SHA256_H="43f29ad721d9927b747b0100ab4160c119e7bb180c7c98a66e4bf79d31244287"
+NEXORA_TWEETNACL_LICENSE="Public domain"
