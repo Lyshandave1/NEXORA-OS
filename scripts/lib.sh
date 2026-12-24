@@ -12,9 +12,14 @@ BUILD_DIR="${NEXORA_BUILD_DIR:-$HOME/.cache/nexora-os/build}"
 source "$REPO_ROOT/kernel/source.lock"
 # shellcheck source=../third_party/argon2.lock
 source "$REPO_ROOT/third_party/argon2.lock"
+# shellcheck source=../third_party/tweetnacl.lock
+source "$REPO_ROOT/third_party/tweetnacl.lock"
 
 NEXORA_ARGON2_DIR="$BUILD_DIR/third_party/phc-winner-argon2-$NEXORA_ARGON2_VERSION"
 NEXORA_ARGON2_OBJ_DIR="$BUILD_DIR/argon2-obj"
+NEXORA_TWEETNACL_DIR="$BUILD_DIR/third_party/tweetnacl-$NEXORA_TWEETNACL_VERSION"
+NEXORA_TWEETNACL_OBJ_DIR="$BUILD_DIR/tweetnacl-obj"
+NEXORA_UPDATE_KEY_DIR="${NEXORA_UPDATE_KEY_DIR:-$BUILD_DIR/update-keys}"
 
 NEXORA_KERNEL_DIR="$BUILD_DIR/src/linux-$NEXORA_LINUX_VERSION"
 NEXORA_KERNEL_OUT="$BUILD_DIR/kernel-out"
@@ -78,6 +83,7 @@ compile_freestanding() {
         -I "$REPO_ROOT/system/include" \
         -I "$NEXORA_ARGON2_DIR/include" \
         -I "$NEXORA_ARGON2_DIR/src/blake2" \
+        -I "$NEXORA_TWEETNACL_DIR" \
         -o "$out" \
         "$src" "$@"
 
@@ -245,6 +251,44 @@ ensure_secureboot_keys() {
     chmod 0644 -- "$NEXORA_KEY_DIR"/*.crt
     umask "$old_umask"
     log "Secure Boot development keys created (RSA-3072, SHA-256, valid 3650 days)"
+}
+
+# Generate (once) the NEXORA development Ed25519 update signing key in the WSL
+# build cache. The private key is never committed or shipped; the public key
+# (64 hex chars + newline) is staged into the rootfs as
+# /etc/nexora/update.pub. Development key only; production key custody is a
+# later hardening phase.
+ensure_update_keys() {
+    require_command openssl
+    require_command xxd
+    local key="$NEXORA_UPDATE_KEY_DIR/update.key"
+    local pub="$NEXORA_UPDATE_KEY_DIR/update.pub.pem"
+    local raw="$NEXORA_UPDATE_KEY_DIR/update.pub"
+    local old_umask
+
+    if [[ -s "$key" && -s "$pub" && -s "$raw" ]] \
+       && grep -Eq '^[0-9a-f]{64}$' "$raw"; then
+        return 0
+    fi
+    mkdir -p -- "$NEXORA_UPDATE_KEY_DIR"
+    log "Generating NEXORA development Ed25519 update signing key in $NEXORA_UPDATE_KEY_DIR"
+    old_umask="$(umask)"
+    umask 077
+    rm -f -- "$key" "$pub" "$raw" "$raw.tmp"
+    openssl genpkey -algorithm ed25519 -out "$key" >/dev/null 2>&1 \
+        || die "failed to generate Ed25519 update key"
+    openssl pkey -in "$key" -pubout -out "$pub" >/dev/null 2>&1 \
+        || die "failed to derive Ed25519 update public key"
+    # SubjectPublicKeyInfo DER for Ed25519 ends with the raw 32-byte key.
+    openssl pkey -in "$key" -pubout -outform DER 2>/dev/null \
+        | tail -c 32 | xxd -p -c 64 >"$raw.tmp" \
+        || die "failed to encode Ed25519 update public key"
+    printf '\n' >>"$raw.tmp"
+    mv -- "$raw.tmp" "$raw"
+    chmod 0600 -- "$key"
+    chmod 0644 -- "$pub" "$raw"
+    umask "$old_umask"
+    log "Update signing development key created (Ed25519, RFC 8032, deterministic signatures)"
 }
 
 # Create a writable OVMF variable store with the NEXORA PK/KEK/db enrolled
