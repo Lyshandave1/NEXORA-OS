@@ -205,7 +205,8 @@ static int nx_argon2id_encode(char *dst, nx_ulong cap, unsigned int m_kib,
     return pos < cap ? 0 : -1;
 }
 
-static int nx_argon2id_hash(const char *password, const unsigned char *salt,
+static int __attribute__((unused))
+nx_argon2id_hash(const char *password, const unsigned char *salt,
                             nx_ulong salt_len, unsigned int m_kib,
                             unsigned int t_cost, unsigned int parallelism,
                             char *phc, nx_ulong phc_cap)
