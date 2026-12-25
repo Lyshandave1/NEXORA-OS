@@ -109,12 +109,29 @@ packages, no USB/SATA/NVMe/MMC/input/ACPI/audio drivers beyond the minimal
 kernel core, EFI framebuffer, serial, virtio-blk and ext4. `CONFIG_MODULES` is
 unset, so all built-in code is in the single signed kernel image.
 
-Hardware enablement is planned as roadmap Phase 6. Before shipping optional
+Hardware enablement is planned as roadmap Phase 6A (installer/first-boot
+sign-in) and Phase 6B (physical hardware drivers, physical USB installer and
+per-model validation). Before shipping optional
 Wi-Fi/GPU firmware or driver blobs, their licenses and redistribution terms
 must be reviewed and recorded here; any new kernel drivers remain upstream
 Linux (GPL-2.0-only) and userspace stays NEXORA freestanding. No physical
 laptop compatibility is claimed in Phase 5, and no 100% compatibility across
 laptop brands/USB ports is guaranteed.
+
+## Planned Brave browser (not present in Phase 5)
+
+No browser source or binary is included in the Phase 5 image. **Brave is the
+planned target browser** (roadmap Phase 7, not started); it is Chromium-based
+third-party software and is **not installed, built, packaged or verified**.
+If Brave is integrated later, its exact upstream source/version, SHA-256
+pins, build recipe and update-signing path must be recorded here before it
+enters an image, along with license/notice review for Brave, Chromium and all
+bundled third-party components (including MPL-2.0 and Chromium's third-party
+licenses). Integration must not copy host distribution libraries/binaries into
+NEXORA and must preserve the freestanding NEXORA userspace boundary where
+possible; any runtime port or compatibility layer must be documented as
+NEXORA/approved third-party component provenance. No browser license or
+provenance claim is made for Phase 5.
 
 ## Third-party components in the image
 
