@@ -101,6 +101,21 @@ The freestanding init, system manager and services use raw Linux x86_64
 system call numbers and ABI facts; no libc headers or runtime from the host
 are linked.
 
+## Physical hardware and drivers
+
+NEXORA OS Phase 5 is verified only under QEMU/OVMF. The current image has no
+third-party firmware blobs: no Wi-Fi/Bluetooth firmware, no GPU microcode
+packages, no USB/SATA/NVMe/MMC/input/ACPI/audio drivers beyond the minimal
+kernel core, EFI framebuffer, serial, virtio-blk and ext4. `CONFIG_MODULES` is
+unset, so all built-in code is in the single signed kernel image.
+
+Hardware enablement is planned as roadmap Phase 6. Before shipping optional
+Wi-Fi/GPU firmware or driver blobs, their licenses and redistribution terms
+must be reviewed and recorded here; any new kernel drivers remain upstream
+Linux (GPL-2.0-only) and userspace stays NEXORA freestanding. No physical
+laptop compatibility is claimed in Phase 5, and no 100% compatibility across
+laptop brands/USB ports is guaranteed.
+
 ## Third-party components in the image
 
 Phase 5 signed ISO contents (`build/nexora.iso`, 101,042,176 bytes / ~96 MiB):
