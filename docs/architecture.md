@@ -623,20 +623,44 @@ brands or ports; per-model physical testing is required.
 | Loadable kernel modules | Not supported | `CONFIG_MODULES` unset; current image has no module loading surface |
 | Installer / partitioning | Not implemented | 64 MB ext4 image embedded in ISO; no real-disk layout or USB installer |
 
-Hardware enablement (USB, storage, input, ACPI, display/GPU, optional audio
-and Wi-Fi/Bluetooth with firmware licensing review, module strategy, installer
-and per-model physical validation) is planned as **Phase 6** in
-[roadmap.md](roadmap.md). Adding drivers must preserve the existing default-deny
-network and freestanding-userspace conventions, and Secure Boot/Secure Boot
+Installer/first-boot sign-in and hardware enablement (USB, storage, input,
+ACPI, display/GPU, optional audio and Wi-Fi/Bluetooth with firmware licensing
+review, module strategy, real-disk/USB installer, Secure Boot production
+enrollment and per-model physical validation) are planned in
+[roadmap.md](roadmap.md):
+- **Phase 6A** — installer program in the ISO, GPT ESP + ext4 layout, copy
+  signed kernel/rootfs to disk, UEFI boot entry, install-time username/Argon2id
+  account setup, reboot from installed disk to splash → graphical login →
+  desktop, automated QEMU install-boot-sign-in test.
+- **Phase 6B** — physical hardware drivers, physical USB installer and a named
+  reference-laptop acceptance gate, followed by per-model physical validation.
+- **Phase 7** — applications and browser ecosystem: **Brave** is the planned
+  target browser (not installed) and would be the first large third-party
+  Chromium-based component; it needs a runtime/porting architecture for the
+  freestanding userland, signed packaging/updates, a Landlock/seccomp sandbox
+  profile, explicit per-app network policy preserving default-deny, input/
+  audio/rendering prerequisites, telemetry-off defaults and complete
+  provenance/license review. No browser is present in the Phase 5 image.
+
+No physical install/sign-in flow or Brave integration is implemented or
+claimed yet. Adding drivers or a browser must preserve the existing
+default-deny network and freestanding-userspace conventions, and Secure Boot
 key enrollment must move beyond development keys.
 
 ## Known limitations of Phase 5
 
-- **Not laptop-compatible yet:** no USB, SATA/AHCI, NVMe, MMC, GPU/DRM,
-  keyboard/touchpad/evdev, ACPI battery/power, audio or Wi-Fi drivers are
-  enabled; USB ports do not work. Physical-hardware compatibility cannot be
-  guaranteed across all brands without per-model testing; see
-  [roadmap.md](roadmap.md) Phase 6.
+- **Not laptop-compatible yet:** no installer/first-boot sign-in flow on real
+  disks (Phase 6A), and no USB, SATA/AHCI, NVMe, MMC, GPU/DRM,
+  keyboard/touchpad/evdev, ACPI battery/power, audio or Wi-Fi drivers (Phase
+  6B) are enabled; USB ports do not work. Physical-hardware compatibility
+  cannot be guaranteed across all brands without per-model testing; see
+  [roadmap.md](roadmap.md) Phase 6A/6B.
+- **No browser or third-party desktop software:** Brave is the planned target
+  browser (roadmap Phase 7, not started), but is not installed, packaged or
+  verified. The Phase 5 image has no libc/dynamic loader, network stack,
+  audio, keyboard/mouse input or GPU/DRM driver, so browser integration needs
+  an approved runtime/sandbox/signing architecture, provenance/license review
+  and budget validation first.
 - Desktop UI exists for QEMU/OVMF at 1280x720 with a freestanding CPU software
   renderer; there is no GPU acceleration, no physical-hardware validation and
   no keyboard/mouse/evdev input stack. Interaction is line-oriented over the
