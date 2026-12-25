@@ -19,7 +19,9 @@ sample app from earlier phases.
 > are explicitly deferred (see below). The desktop runs as uid 1000 in QEMU
 > with a CPU software renderer; its interaction is line-oriented over the
 > serial console (no keyboard/mouse/evdev stack yet), and the built-in desktop
-> apps are in-process views rather than externally sandboxed GUI apps. The
+> apps are in-process views rather than externally sandboxed GUI apps. No
+> browser or third-party software is installed; **Brave is the planned target
+> browser** (roadmap Phase 7, not yet integrated). The
 > cryptographic update signing key is a **development key** only. The OEM UEFI
 > firmware logo shown before NEXORA starts is controlled by the machine
 > firmware, not by the OS.
@@ -38,7 +40,7 @@ OVMF Secure Boot, 2048 MB RAM, 2 vCPU, VGA EDID 1280x720):
 | M5 QEMU test (`tests/qemu_m5_test.py`) | PASS in 16.3 s: splash + login + error screenshots, correct desktop login (`session=desktop`), five app views, close window, theme switch, unknown command, quit → login service restart and pixel-identical second login screen; 11 PNG screenshots at 1280x720 (921,600 nonblack pixels each, 68-84 sampled colours), distinct frame hashes, teal/violet accent pixel checks, passwords absent from serial/evidence |
 | Benchmarks / budgets | Desktop ready 11.07 s after boot start under TCG; 18 render timings max 81 ms (budget 1000 ms); idle memory 48,776 kB (~47.6 MiB) used of 2,009,152 kB at desktop ready (budget <= 512 MB); signed ISO 101,042,176 bytes (~101 MB / 96 MiB; budget <= 2 GB) |
 | Regression | `make test` PASS: package/update host tests, M2 Secure Boot boot test, M3 userland, M4 update/app, M5 desktop (TCG); `make debug` PASS with GDB breakpoints on the shell-session rootfs variant |
-| Deferred | FDE (dm-crypt/LUKS2 + Argon2id), installer/partitioning, production key custody, physical hardware, laptop/USB/storage/input/GPU drivers, keyboard/mouse/evdev input stack, GPU acceleration, externally sandboxed GUI apps, full UKI, A/B slots (tracked in roadmap Phase 6) |
+| Deferred | Installer/partitioning/first-boot sign-in (Phase 6A), FDE (dm-crypt/LUKS2 + Argon2id), physical hardware/laptop drivers (Phase 6B), production key custody, keyboard/mouse/evdev and GPU acceleration, externally sandboxed GUI apps, Brave browser target and third-party software (Phase 7, not installed), full UKI, A/B slots |
 
 Evidence is written to `build/artifacts/` (git-ignored):
 
@@ -117,13 +119,36 @@ for the basic EFI framebuffer and `CONFIG_SERIAL_8250=y` for serial, but:
   the ISO and attached as virtio-blk in QEMU. Laptop firmware also does not
   trust the development Secure Boot keys.
 
-Driver/hardware enablement is tracked as **Phase 6 (planned)** in
+Driver/hardware enablement is tracked as **Phase 6B (planned)** in
 [docs/roadmap.md](docs/roadmap.md): USB controllers/HID/mass storage,
 SATA/AHCI/NVMe/MMC, PCIe, evdev input, ACPI power/thermal, GPU/DRM,
-module/firmware policy, real-disk installer/USB boot and per-model physical
-laptop validation. Realistic compatibility requires testing each laptop model;
-a blanket guarantee across every brand/port is not possible without physical
-hardware.
+module/firmware policy, Secure Boot production/MOK enrollment, FDE/LUKS2,
+physical USB installer and per-model physical laptop validation, after
+**Phase 6A** installer/first-boot sign-in. Realistic compatibility requires
+testing each laptop model; a blanket guarantee across every brand/port is not
+possible without physical hardware.
+
+## Installed software (Phase 5 image)
+
+The image contains NEXORA freestanding binaries (`nexora-init`, `nexora-login`,
+`nexora-sh`, `nexora-sandbox`, `nexora-probe`, `nexora-pkg`, `nexora-app`,
+`nexora-update`, `nexora-passwd`, `nexora-desktop`, `nexora-splash`,
+`nexora-boot-report`, `nexora-heartbeat`, `nexora-restart-probe`), the built-in
+desktop views compiled into `nexora-desktop` (Welcome, Files, Terminal,
+Settings, About), and preloaded signed NEXORA artifacts
+(`nexora-hello-1.0.nxp`, `nexora-app-welcome-1.0.nxp`, `nexora-update-1.1.nxu`
+plus tampered fixtures). See [docs/roadmap.md](docs/roadmap.md) for the exact
+software inventory.
+
+**No web browser or third-party desktop software is installed** — there is no
+Brave, Chrome, Firefox, Chromium, Electron, apt, dpkg, pacman, flatpak or
+snap, and no host distribution libraries. **Brave is the planned target
+browser** for NEXORA OS, tracked as roadmap **Phase 7** (not started): it
+needs a runtime/porting architecture for the freestanding userspace, a sandbox
+profile, signed packaging/updates, input/audio/rendering support, explicit
+per-app network policy and provenance/license review before it can be tested
+or claimed. See the "Browser plan: Brave" section in
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Quick start (WSL2)
 
