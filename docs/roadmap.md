@@ -254,6 +254,35 @@ or audio stack, Wi-Fi/Ethernet network stack. The planned browser target is
 **Brave** (see the browser plan below and Phase 7); it is not implemented or
 verified yet.
 
+## Languages and build tooling
+
+Phase 5 uses the following languages/tooling. **Shipped NEXORA code is
+freestanding C only**; Bash, Python and Make are host-side build/test tooling
+inside WSL2 and are not part of the boot image.
+
+| Language / format | Used for | Role in Phase 5 |
+| --- | --- | --- |
+| **C** (freestanding GNU C, GCC 13.3) | NEXORA stage 1 init, PID 1 manager, Argon2id login/auth, `nexora-sh`, `nexora-sandbox`/`nexora-probe`, `nexora-pkg`, `nexora-app`, `nexora-update`, `nexora-passwd`, `nexora-desktop`/`nexora-splash` and services, SDK sample app/helpers | **Shipped** — static freestanding ELF binaries built with `-ffreestanding -nostdlib -static -no-pie`; no libc/dynamic loader/undefined symbols; raw syscall wrappers |
+| **Upstream C and x86_64 assembly** | Pinned Linux 6.18.70 kernel (`kernel/source.lock`, built with upstream Kbuild; includes upstream architecture assembly) | **Shipped** — single signed kernel EFI stub image; no NEXORA-owned assembly files |
+| **Upstream C libraries** | Pinned Argon2/BLAKE2b (`phc-winner-argon2`) and TweetNaCl Ed25519 sources linked as upstream objects | **Shipped** — linked into NEXORA binaries; provenance/license recorded in `docs/provenance.md` |
+| **GNU Bash** | Fetch/verify, build, signing, rootfs/ISO generation, QEMU helpers (`scripts/*.sh`, `tools/nexora-sdk/build-app.sh`) | **Host only** — WSL2 build tooling, not in ISO/rootfs |
+| **Python 3** | Host package/update builders (`scripts/build-packages.py`, `scripts/build-updates.py`, `scripts/nxp_format.py`), SDK app builder (`tools/nexora-sdk/build_app.py`), automated tests/QEMU harness (`tests/*.py`) | **Host only** — build/test tooling; not in ISO/rootfs |
+| **GNU Make** | Top-level build/test entry points (`Makefile`) | **Host only** — WSL2 build/test tooling; not in ISO/rootfs |
+| **Markdown** | Repository documentation (`README.md`, `docs/`, component READMEs) | **Repository docs only** (`NEXORA.txt` is the shipped text notice) |
+| **JSON, shell/config/lock formats** | Package/update manifests and test evidence (`*.json`), kernel config/fragment, lock pins, rootfs config (`*.conf`) | Manifests/config/fixtures as staged; data formats, not programming languages |
+
+**Explicit non-usage in Phase 5:** no Rust, Go, C++, JavaScript/TypeScript,
+Electron, Qt/GTK, or Python/Bash userland is shipped in the NEXORA image;
+`nexora-sh` is a NEXORA freestanding C shell, not Bash. Host Python/Bash/Make
+exist only in the development environment (WSL2) and are not runtime
+dependencies of the OS.
+
+**Future phases:** NEXORA code in Phases 6A/6B/8/9 is expected to continue in
+freestanding C with upstream-kernel C/assembly and host Bash/Python/Make
+tooling. Brave/Chromium integration (Phase 7, not started) would introduce
+upstream C++/web-technology components only under a future approved
+build/provenance/sandbox plan; no browser code or toolchain is present now.
+
 ## Browser plan: Brave (target, not implemented)
 
 **Target/default browser for NEXORA OS: Brave.** It is **not installed,
