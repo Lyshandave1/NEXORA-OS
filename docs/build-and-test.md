@@ -522,7 +522,7 @@ always derive them from the current `System.map`):
 [nexora-debug] Thread 1 hit Breakpoint 2, 0xffffffff8167b510 in kernel_init ()
 [nexora-debug] NEXORA_BREAK kernel_init rip=0xffffffff8167b510 expected=0xffffffff8167b510
 [nexora-debug] NEXORA_DEBUG_OK
-[nexora-debug] PASS: GDB breakpoints verified in 3.7s
+[nexora-debug] PASS: GDB breakpoints verified in 7.1s
 ```
 
 (From the 2026-12-24 run; symbol addresses change with each kernel

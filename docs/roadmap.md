@@ -95,12 +95,12 @@ milestones implemented in this repository.
 - `tests/update_test.py`: PASS - `nexora-update-1.1.nxu` 10589 bytes,
   version 1.1, 2 embedded signed packages, byte-identical rebuilds,
   tampered bundle/package and wrong-key verification rejected.
-- `tests/qemu_m4_test.py`: PASS in 7.5 s - signed package verification,
+- `tests/qemu_m4_test.py`: PASS in 7.9 s - signed package verification,
   tampered package (reason=signature) and bundle rejection, installs,
   sandboxed welcome 1.0 (root + uid 1000), update apply 1.1, app 1.1,
   rollback restoring 1.0 files/DB and removing 1.1 artifacts.
-- `make test` regression: M2 PASS 20.7 s, M3 PASS 9.1 s, M4 PASS 7.5 s;
-  `make debug` PASS 3.9 s.
+- `make test` regression: M2 PASS 28.4 s, M3 PASS 8.5 s, M4 PASS 7.9 s;
+  `make debug` PASS 7.1 s.
 
 ## Deferred beyond Phase 4
 
