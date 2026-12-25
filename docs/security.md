@@ -1,7 +1,7 @@
 # Security requirements and status
 
 Security is a hard requirement for NEXORA OS. This page records the product
-requirements and honestly separates what Phases 2-4 actually implement from
+requirements and honestly separates what Phases 2-5 actually implement from
 what is deferred to later phases.
 
 ## Product requirements
@@ -20,19 +20,19 @@ what is deferred to later phases.
 
 ## Status by requirement
 
-| Requirement | Current status (Phase 4 / M4) | Planned direction |
+| Requirement | Current status (Phase 5 / M5) | Planned direction |
 | --- | --- | --- |
 | Signed boot / UKI | **Partial.** The pinned Linux 6.18.70 EFI stub image (with fixed built-in command line and embedded stage 1 initramfs) is signed with the NEXORA development `db` key using `sbsign` and verified with `sbverify` at build time. This is not yet a separately structured PE/COFF UKI with distinct cmdline/initrd/signature sections | Later phase: full UKI assembly, production key custody, recovery/rollback boot policy |
 | Secure Boot | **Partial (verified in QEMU/OVMF).** OVMF Secure Boot firmware gets a per-run variable store enrolling NEXORA development PK/KEK/db; the signed ISO boots and reports `secure-boot=1`, while the unsigned companion ISO is rejected with `Access Denied`. No production key custody, MOK/Microsoft UEFI CA enrollment, installer key enrollment or dbx lifecycle exists yet | Later phase: production enrollment flow and hardware validation |
 | Full-disk encryption | **Not implemented (deferred).** The persistent root filesystem is still an unencrypted 64 MB ext4 image. Host verification tooling has no `cryptsetup` (apt access blocked) and the kernel config does not enable dm-crypt/LUKS2, so the LUKS2 unlock flow was not implemented or verified | Later phase: dm-crypt/LUKS2 root with Argon2id (standard kernel crypto only), implemented and tested with real tooling |
-| Argon2id authentication | **Implemented and verified (QEMU).** Freestanding `/sbin/nexora-login` verifies PHC Argon2id strings from `/etc/nexora/users.conf` (0600, root-owned) using the pinned upstream `phc-winner-argon2` reference `20190702` linked into the binary. Defaults `m=16384 KiB, t=2, p=1`, 16-byte salt, 32-byte tag, `$argon2id$v=19$...`; wrong password rejected, correct accepted, no echo on serial; gid/uid drop before shell | Installer-enrolled per-machine credentials, production account management, idle lock/re-auth policy |
+| Argon2id authentication | **Implemented and verified (QEMU).** Freestanding `/sbin/nexora-login` verifies PHC Argon2id strings from `/etc/nexora/users.conf` (0600, root-owned) using the pinned upstream `phc-winner-argon2` reference `20190702` linked into the binary. Defaults `m=16384 KiB, t=2, p=1`, 16-byte salt, 32-byte tag, `$argon2id$v=19$...`; wrong password rejected, correct accepted, no echo on serial; gid/uid drop before shell. Phase 5 adds a graphical login screen on `/dev/fb0` (selected by root-owned `/etc/nexora/session.conf`), with the framebuffer passed as fd 3 to the uid 1000 desktop | Installer-enrolled per-machine credentials, production account management, idle lock/re-auth policy |
 | Application sandboxing | **Implemented with per-app profiles and verified (QEMU).** `/usr/bin/nexora-sandbox` applies Landlock (ABI 7) + stacked seccomp-BPF to arbitrary commands. `/usr/bin/nexora-app` reads root-owned `/etc/nexora/apps/<app>.conf` (`name`, `exec`, repeatable `ro`/`rw`, `~/` expanded to `HOME`), creates `rw` directories, applies Landlock + seccomp deny list with `PR_SET_NO_NEW_PRIVS`, fails closed (exit 126) before exec, and then execs the app. Sample SDK app `welcome` verified as root and uid 1000: policy applied, message readable, `users.conf` read denied (`EACCES`), socket denied (`EPERM`), per-user state written | Later: IPC/broker mediation, resource limits, richer profile policy and GUI integration |
 | Signed atomic updates | **Implemented with rollback and verified (QEMU).** `NXPKG2` packages carry a 64-byte Ed25519 (RFC 8032) signature prefix over the deterministic package body plus BLAKE2b-256 payload digest; `NXUPD1` bundles carry an Ed25519 signature over embedded signed packages. Guest verification uses pinned TweetNaCl `20140427` + pinned upstream BLAKE2b. Root-only `/usr/bin/nexora-update apply` verifies everything, backs up all targets + writes a journal, then atomically writes package store copies, payload files, package DB and version state; failures roll back; `rollback` restores previous files and removes new ones; tampered bundle/package rejected before changes | Later: production key custody/revocation, A/B system slots, boot-failure auto-revert, anti-rollback/freshness metadata, network delivery, production channel signing |
 | Default-deny networking | **Implemented as runtime policy + minimal kernel surface.** Kernel enables `CONFIG_NET=y` and `CONFIG_INET=y` only because Linux 6.18 seccomp-BPF filtering and the network core build depend on them; IPv6, UNIX, PACKET, NETDEVICES, NIC drivers and `VIRTIO_NET` are disabled and QEMU uses `-nic none`. PID 1 installs an inherited seccomp-BPF filter denying socket/io_uring syscalls before spawning any service; unsandboxed, sandboxed and app-runtime processes receive `EPERM` | Keep default-deny as the invariant when real network support is added in a later phase; per-service/app allowlists only |
 | No telemetry | **Satisfied.** No telemetry code, no network-enabled services; all sockets are denied by inherited seccomp and no network devices exist | Maintain as a permanent invariant |
 | No custom cryptography | **Satisfied.** NEXORA implements no cryptography. Standard primitives only: upstream Linux, pinned PHC Argon2 reference (Argon2id + BLAKE2b), pinned TweetNaCl (Ed25519 verification), OpenSSL for development signing/host verification, `sbsign`/`sbverify`, OVMF, kernel Landlock/seccomp | Maintain: never home-grown algorithms |
 
-## Phase 4 security baseline (implemented)
+## Security baseline (implemented through Phase 5)
 
 - **Signed packages (`NXPKG2`, `system/include/nexora_pkgfmt.h`,
   `system/pkg/nexora_pkg.c`).** Package blob = 64-byte Ed25519 signature
@@ -118,7 +118,15 @@ what is deferred to later phases.
   fetch) compiled freestanding; no libc, no host crypto library. Compares the
   computed tag to the decoded PHC tag with a length-checked loop and wipes the
   password/account buffers. The login service is started by PID 1 from the
-  root-owned `/etc/nexora/services.conf` and restarted if it exits.
+  root-owned `/etc/nexora/services.conf` and restarted if it exits. Phase 5
+  adds a graphical login screen on `/dev/fb0` selected by the root-owned
+  `/etc/nexora/session.conf`: the login process opens the framebuffer while
+  root, renders each auth stage, then drops gid/uid and execs the uid 1000
+  desktop with only the framebuffer fd inherited as fd 3; the unprivileged
+  desktop never opens `/dev/fb0`. Wrong passwords are rejected with a rendered
+  error frame and never echoed on serial; `NEXORA-AUTH: login ok ...` records
+  `session=desktop|shell`. The M5 test asserts passwords are absent from its
+  serial transcript and JSON evidence.
 - **Development accounts only.** `/etc/nexora/users.conf` is generated at
   image build time by `nexora-passwd` and contains `root` (uid 0, gid 0,
   `/root`, password `nexora-dev`) and `nexora` (uid 1000, gid 1000,
@@ -128,15 +136,20 @@ what is deferred to later phases.
   root-owned mode 0600, and the unprivileged account cannot read it (verified).
 - **Password input handling.** The tty echo flag is cleared before printing
   the `Password: ` prompt and restored afterwards; passwords are never echoed to
-  the serial console (asserted by the M3/M4 tests). A wrong password logs
-  `NEXORA-AUTH: login failed user=...` and throttles before re-prompting.
+  the serial console (asserted by the M3/M4/M5 tests). A wrong password logs
+  `NEXORA-AUTH: login failed user=...` and throttles before re-prompting. The
+  graphical login path uses the same prompts/echo handling and renders only the
+  auth stage, not the password.
 - **Privilege separation.** After authentication `nexora-login` drops gid then
-  uid (`setgid`/`setuid`) before exec'ing `/usr/bin/nexora-sh`; the root
-  account gets uid/gid 0 and `/root`, the unprivileged account uid/gid 1000
-  and `/home/nexora` (owned 1000:1000). Package installation and update
+  uid (`setgid`/`setuid`) before exec'ing `/usr/bin/nexora-sh` (or
+  `/usr/bin/nexora-desktop` for the desktop session, with the root-opened
+  framebuffer passed as fd 3 via cleared `FD_CLOEXEC`); the root account gets
+  uid/gid 0 and `/root`, the unprivileged account uid/gid 1000 and
+  `/home/nexora` (owned 1000:1000). Package installation and update
   apply/rollback check effective uid 0; non-root attempts fail with
   `install requires root (uid=1000)` / `apply requires root (uid=1000)`
-  (verified).
+  (verified). The Phase 5 desktop runs as uid 1000 and uses only the inherited
+  framebuffer fd; `/dev/fb0` is not granted to the unprivileged account.
 - **Shared sandbox helpers.** `system/include/nexora_landlock.h` handles
   Landlock ABI negotiation (ABI 1-7 rights), ruleset creation, per-path
   `ro`/`rw` rules and `landlock_restrict_self`; `system/include/nexora_seccomp.h`
@@ -150,7 +163,8 @@ what is deferred to later phases.
   `nexora-app`/`nexora-sandbox` stack their own filters on top. Defense in
   depth: no NIC drivers, no `VIRTIO_NET`, no IPv6/UNIX/PACKET protocol
   families, no NETDEVICES, and QEMU runs with `-nic none`.
-- **Freestanding audited userspace.** All Phase 3/4 binaries are compiled with
+- **Freestanding audited userspace.** All Phase 3/4/5 binaries (including
+  splash/desktop and the software renderer) are compiled with
   `-ffreestanding -nostdlib -static -no-pie -fno-pie -fno-stack-protector
   -fno-builtin -mno-red-zone`; scripts audit each ELF for no dynamic loader
   and no undefined symbols. No host libc or distribution libraries enter the
@@ -160,7 +174,10 @@ what is deferred to later phases.
 - **Kernel baseline additions.** `CONFIG_SECCOMP=y`,
   `CONFIG_SECCOMP_FILTER=y`, `CONFIG_SECURITY_LANDLOCK=y`; `CONFIG_NET=y` +
   `CONFIG_INET=y` with IPv6/MPTCP/UNIX/PACKET/NETDEVICES/NIC drivers off, as
-  described above. Existing Phase 2 hardening (forced integrity lockdown, no
+  described above. Phase 5 enables `CONFIG_FB_DEVICE=y` (alongside
+  `CONFIG_FB_EFI=y`/`CONFIG_SYSFB=y`) so `/dev/fb0` exists for the root-run
+  splash/login; no DRM/KMS, input/evdev or GPU drivers are enabled. Existing
+  Phase 2 hardening (forced integrity lockdown, no
   modules, no `/dev/mem`, strict RWX, CPU mitigations, stack protector,
   hardened usercopy, FORTIFY, init-on-alloc, Yama, fixed cmdline, KASLR off)
   is unchanged.
@@ -172,7 +189,13 @@ what is deferred to later phases.
 
 ## Explicit gaps and non-claims
 
-- Phase 4 is a **development milestone, not a security-hardened release**.
+- Phase 5 is a **development milestone, not a security-hardened release**.
+- **Desktop input and GUI app sandboxing are not production-ready**: the
+  graphical desktop is driven by line-oriented serial commands (no
+  keyboard/mouse/evdev stack), built-in apps are in-process compositor views
+  rather than externally sandboxed GUI processes, and no GPU/DRM acceleration
+  exists. Desktop idle-memory/render benchmarks are from QEMU/OVMF TCG only,
+  not physical hardware.
 - **FDE (dm-crypt/LUKS2 + Argon2id) is not implemented**; the ext4 root
   filesystem is stored unencrypted in the ISO and on the attached virtio-blk
   disk. This was deferred because the verification host has no `cryptsetup`
@@ -247,4 +270,7 @@ what is deferred to later phases.
   errors. The M3/M4 QEMU tests assert passwords are absent from the serial
   transcript and fail on unexpected panic/error text; M4 also asserts
   tampered packages/bundles are rejected and rolled-back 1.1 artifacts are
-  absent.
+  absent. The M5 desktop test asserts passwords are absent from the serial
+  transcript and JSON evidence, checks teal/violet accent pixels and
+  pixel-identical login screens, and fails on `NEXORA-GUI: error` or
+  `NEXORA-DESKTOP: error` markers.
