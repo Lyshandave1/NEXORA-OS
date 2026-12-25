@@ -710,6 +710,9 @@ re-signs the ISO/packages/update bundle.
 | M5 timeout waiting for `NEXORA-GUI: screen stage=credentials` | Check `m5-desktop-serial.log` and `m5-qemu.log`; ensure EDID requested 1280x720, `/dev/fb0` exists, and the default rootfs has `session.conf=desktop` (shell variant intentionally skips graphical login) |
 | M5 screenshot mismatch / `second login screen is not pixel-identical` | Software rendering is deterministic; check for leftover console output overwriting the framebuffer after oneshots or a changed desktop/login draw path |
 | M3/M4 test runs in desktop mode or times out | Those tests must use `build/nexora-rootfs-shell.ext4`; the boot test uses the default desktop rootfs and its screenshot is the graphical login |
+| Laptop USB keyboard/mouse/flash drive does not work | Expected in Phase 5: `CONFIG_USB_SUPPORT` is unset and no xHCI/EHCI/UHCI, USB HID or USB storage drivers are enabled; hardware enablement is roadmap Phase 6 |
+| Laptop does not see internal disk / cannot boot from USB installer | Expected: only virtio-blk root `/dev/vda` is supported; no SATA/AHCI, NVMe, MMC drivers, real-disk installer or physical Secure Boot key enrollment yet (roadmap Phase 6) |
+| Desktop not usable on physical laptop | Expected: only EFI framebuffer + serial input are enabled; no evdev keyboard/touchpad, GPU/DRM, backlight or ACPI power drivers |
 | M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
 | M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
 | Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
@@ -732,6 +735,14 @@ re-signs the ISO/packages/update bundle.
 - Phase 5 desktop test: same Secure Boot OVMF setup with VGA EDID
   1280x720, serial console and QEMU monitor screendump; CPU software rendering;
   idle memory from `/proc/meminfo`; all 11 screenshots 1280x720 PNG evidence.
+- **Physical laptops and peripheral ports are not tested.** Phase 5 QEMU uses
+  emulated virtio-blk, VGA/EDID and serial only; no USB, SATA/AHCI, NVMe, MMC,
+  evdev keyboard/touchpad, ACPI battery/power, GPU/DRM, audio or Wi-Fi/Bluetooth
+  drivers are enabled (`CONFIG_USB_SUPPORT`, `CONFIG_DRM`, `CONFIG_MODULES`
+  etc. are unset), and there is no real-disk/USB installer. Do not expect USB
+  ports to work on physical laptops. Hardware enablement and a per-model
+  laptop test matrix are planned in roadmap Phase 6; no 100% compatibility
+  across all laptop brands is claimed.
 - All results are from emulated QEMU/OVMF; physical hardware was not tested
   in Phase 5. FDE/LUKS2 + installer were not implemented due to missing host
   `cryptsetup` tooling (apt access blocked) and the kernel config lacking

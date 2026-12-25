@@ -190,6 +190,18 @@ what is deferred to later phases.
 ## Explicit gaps and non-claims
 
 - Phase 5 is a **development milestone, not a security-hardened release**.
+- **No production Secure Boot key custody**: physical laptops will not trust
+  the development db key; production enrollment/MOK/dbx lifecycle is deferred
+  and needed before real-hardware deployment.
+- **Physical-hardware and peripheral security is unvalidated:** NEXORA OS runs
+  only under QEMU/OVMF. No USB, SATA/AHCI, NVMe, MMC, PCIe device assignment,
+  GPU/DRM, ACPI power/thermal, audio or Wi-Fi/Bluetooth drivers are enabled;
+  `CONFIG_MODULES` is unset. USB ports do not work in this phase, and there is
+  no installer or production Secure Boot key enrollment for physical laptops.
+  Adding these drivers later (roadmap Phase 6) expands the kernel attack
+  surface and requires firmware/licensing review for optional Wi-Fi/GPU
+  firmware; per-model physical testing is required before claiming support.
+  There is no 100% compatibility guarantee across laptop brands/ports.
 - **Desktop input and GUI app sandboxing are not production-ready**: the
   graphical desktop is driven by line-oriented serial commands (no
   keyboard/mouse/evdev stack), built-in apps are in-process compositor views
@@ -274,3 +286,8 @@ what is deferred to later phases.
   transcript and JSON evidence, checks teal/violet accent pixels and
   pixel-identical login screens, and fails on `NEXORA-GUI: error` or
   `NEXORA-DESKTOP: error` markers.
+- Hardware drivers and physical-laptop support are **not** part of the Phase 5
+  test evidence: QEMU tests use emulated virtio-blk, VGA/EDID and serial only.
+  No USB, SATA/NVMe, input/evdev, ACPI battery/power, GPU/DRM, audio or Wi-Fi
+  driver is enabled; roadmap Phase 6 covers hardware enablement and per-model
+  physical validation without a 100% all-laptop guarantee.

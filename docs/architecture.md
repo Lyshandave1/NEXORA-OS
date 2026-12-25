@@ -604,8 +604,39 @@ validation and production key custody remain later work.
 | `applications/` | Additional NEXORA applications beyond the `welcome` sample and desktop built-in views; SDK expansion and richer sandbox profiles |
 | `tools/` | Additional developer tooling, image builders and host utilities beyond the Phase 4 SDK |
 
+## Hardware and driver support (Phase 5)
+
+NEXORA OS is validated only on **QEMU/OVMF emulated x86_64 hardware**. It is
+not yet laptop-ready and does not claim 100% compatibility with all laptop
+brands or ports; per-model physical testing is required.
+
+| Hardware / port | Phase 5 status | Kernel config / notes |
+| --- | --- | --- |
+| UEFI boot / Secure Boot | QEMU/OVMF only | Signed kernel EFI stub; development keys not enrolled on physical laptops |
+| Root storage | `virtio-blk` (`/dev/vda`) only | `CONFIG_VIRTIO_BLK=y`; `CONFIG_ATA`, SATA/AHCI, `CONFIG_BLK_DEV_NVME`, `CONFIG_SCSI`, `CONFIG_MMC` not enabled |
+| USB ports / USB boot | Not supported | `CONFIG_USB_SUPPORT` unset; no xHCI/EHCI/UHCI, USB HID or USB mass storage |
+| Keyboard / touchpad / mouse | Not supported | `CONFIG_INPUT_EVDEV`, keyboard, mouse, touchscreen and `CONFIG_HID_SUPPORT` unset; serial console drives the UI |
+| Display / GPU | Basic EFI framebuffer only | `CONFIG_FB_EFI=y` + fbdev software renderer; `CONFIG_DRM` unset (no GPU, backlight or rotation drivers) |
+| ACPI / power / thermal | Minimal ACPI core only | Battery, AC, power button, thermal and watchdog unset |
+| Audio | Not supported | `CONFIG_SOUND`/`CONFIG_SND` unset |
+| Network / Wi-Fi / Bluetooth | Disabled by design | `CONFIG_NETDEVICES`/WLAN/NIC drivers unset; default-deny network policy |
+| Loadable kernel modules | Not supported | `CONFIG_MODULES` unset; current image has no module loading surface |
+| Installer / partitioning | Not implemented | 64 MB ext4 image embedded in ISO; no real-disk layout or USB installer |
+
+Hardware enablement (USB, storage, input, ACPI, display/GPU, optional audio
+and Wi-Fi/Bluetooth with firmware licensing review, module strategy, installer
+and per-model physical validation) is planned as **Phase 6** in
+[roadmap.md](roadmap.md). Adding drivers must preserve the existing default-deny
+network and freestanding-userspace conventions, and Secure Boot/Secure Boot
+key enrollment must move beyond development keys.
+
 ## Known limitations of Phase 5
 
+- **Not laptop-compatible yet:** no USB, SATA/AHCI, NVMe, MMC, GPU/DRM,
+  keyboard/touchpad/evdev, ACPI battery/power, audio or Wi-Fi drivers are
+  enabled; USB ports do not work. Physical-hardware compatibility cannot be
+  guaranteed across all brands without per-model testing; see
+  [roadmap.md](roadmap.md) Phase 6.
 - Desktop UI exists for QEMU/OVMF at 1280x720 with a freestanding CPU software
   renderer; there is no GPU acceleration, no physical-hardware validation and
   no keyboard/mouse/evdev input stack. Interaction is line-oriented over the
