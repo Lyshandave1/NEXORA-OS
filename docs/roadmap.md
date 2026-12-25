@@ -7,17 +7,78 @@ hardware validation, FDE/LUKS2, the installer, production key custody,
 Settings/Appearance, Wi-Fi/Bluetooth and the planned Brave browser/third-party
 software integration remain deferred.
 
-Planned phases after Phase 5:
+The long-term quality bar for the finished OS—fully working features, security
+by default, lightweight performance, broad hardware compatibility including
+GPU-less/CPU-rendered systems, and a polished macOS-inspired original UI—is
+defined in "Product goals and acceptance bar" below. These are roadmap targets,
+not claims about the current Phase 5 image.
 
+Planned phases and cross-phase quality bar after Phase 5:
+
+- **Cross-phase quality bar** - 100% working/secured/optimized shipped
+  features, CPU-only software-rendering compatibility, broad x86_64 UEFI
+  hardware coverage and original macOS-inspired UI polish
 - **Phase 6A** - installer and first-boot sign-in (QEMU acceptance first)
-- **Phase 6B** - physical hardware enablement, real-laptop install/sign-in flow
-  and per-model validation
+- **Phase 6B** - physical hardware enablement, real-laptop install/sign-in flow,
+  GPU-less/integrated-graphics support and per-model validation
 - **Phase 7** - applications, browser and software ecosystem (target browser:
   **Brave**)
-- **Phase 8** - Settings hub, Appearance, desktop completeness and everyday
-  built-in apps
+- **Phase 8** - Settings hub, Appearance, macOS-inspired UI polish, desktop
+  completeness and everyday built-in apps
 - **Phase 9** - connectivity: Wi-Fi, Bluetooth, Ethernet/network settings and
   secure network policy
+
+## Product goals and acceptance bar (targets, not Phase 5 claims)
+
+The finished NEXORA OS is intended to be fully functional, secure by default,
+lightweight and optimized, broadly compatible, and visually polished. Phase 5
+is a QEMU-only development milestone and does not meet these targets yet.
+
+- **100% working functionality (definition of done):** every shipped menu,
+  button, setting, app, installer step, update/rollback path, recovery action
+  and network action must be implemented end-to-end with automated QEMU tests
+  and physical-hardware evidence where applicable. No placeholder controls,
+  dead buttons, fake toggles or "coming soon" items in a shipped feature; every
+  setting persists across reboot; errors are explicit and recoverable.
+- **Security by default:** all hard security requirements are enforced, not
+  optional toggles: signed boot/UKI with Secure Boot production key path,
+  FDE/LUKS2 + Argon2id, Argon2id login/accounts, least-privilege services,
+  Landlock + seccomp sandbox for external apps, signed reproducible packages
+  and signed atomic updates with rollback/anti-rollback, default-deny firewall
+  with explicit per-app network rules, no telemetry, no custom cryptography,
+  secrets never plaintext-logged, and a working screen lock/secure session.
+  Security exceptions must be documented and tested, never silently bypassed.
+- **Optimized and lightweight:** stay responsive on a dual-core x86_64 system
+  with 2 GB RAM (4 GB recommended) and 1280×720 rendering; idle RAM ≤ 512 MB,
+  ISO ≤ 2 GB, minimal background services, fast boot/login/app launch, and
+  measured frame/update times. CPU-only software rendering is a first-class
+  path; animations must be lightweight and degrade gracefully on slow systems
+  (reduced-motion option).
+- **Compatibility target (honest scope):** target maximum practical
+  compatibility across the supported x86_64 UEFI hardware class—laptops,
+  desktops, mini-PCs and VMs—including systems with integrated CPU graphics
+  only, systems with no GPU acceleration, and software-rendered framebuffers.
+  Integrated-only graphics (Intel/AMD CPU iGPU) and pure CPU software rendering
+  must work for the desktop; a machine with literally no display adapter cannot
+  display a GUI and must fall back to serial/headless mode. "100% compatible
+  with every PC" cannot be guaranteed without testing each machine; 100% means
+  100% of the documented, tested support matrix, with unsupported models
+  reported honestly. 32-bit x86, ARM and legacy-BIOS-only ports are separate
+  projects unless explicitly added.
+- **macOS-inspired, original UI/UX:** elegant, calm, polished desktop inspired
+  by macOS principles (clear top bar, dock/launcher, unified Settings,
+  consistent spacing/typography/iconography, rounded window chrome, subtle
+  depth and motion, light/dark and accent themes, refined lock/login/installer
+  flows). The design must remain original NEXORA work: no Apple code, fonts,
+  icons, wallpapers, sounds, trademarks or macOS apps are copied or emulated;
+  it must run well with software rendering and scale from 1280×720 upward.
+- **Graceful degradation:** when hardware is absent or unsupported (no GPU
+  acceleration, no audio device, no Wi-Fi/Bluetooth, no battery, no touchpad),
+  the system and UI stay usable, expose clear unavailable/disabled states and
+  never hang or crash; serial/headless access remains available.
+- **Evidence before claims:** each checkbox is marked done only after tests
+  pass and measured evidence is recorded; documented non-claims stay in place
+  until physical-hardware or feature-specific evidence exists.
 
 ## Progress checklist
 
@@ -68,13 +129,14 @@ Planned phases after Phase 5:
   - [ ] Storage drivers: SATA/AHCI, NVMe, MMC/SD; PCIe ECAM/MSI and device discovery for physical laptops
   - [ ] Input stack: `evdev`, keyboard, touchpad/mouse, HID; desktop keyboard/mouse interaction (no longer serial-only)
   - [ ] ACPI power/platform: battery, AC adapter, power button, thermal, lid/suspend policy
-  - [ ] Display: GPU/DRM drivers, backlight, rotation/panel quirks; EFI framebuffer fallback; 1280x720 software-renderer desktop on real panels
+  - [ ] Display and CPU-only graphics: GPU/DRM drivers where available, backlight, rotation/panel quirks; integrated-only graphics (Intel/AMD iGPU), EFI/VGA framebuffer fallback and pure CPU software rendering with no GPU requirement; 1280x720+ desktop on real panels; detect a machine with no display adapter and fall back to serial/headless mode
   - [ ] Driver packaging policy: built-in vs loadable modules, optional audio and Wi-Fi/Bluetooth with firmware provenance/licensing review
   - [ ] Secure Boot production key custody/enrollment (MOK/db or explicit test-key enrollment path) and FDE/LUKS2 + Argon2id for real disks
   - [ ] Physical USB installer image built from the Phase 6A installer and tested on real hardware
   - [ ] **Physical-hardware acceptance gate on a named reference laptop:** boot USB installer under UEFI, install to internal disk, reboot from internal disk, reach splash → graphical login → desktop, sign in with a real keyboard/touchpad, test USB ports/storage, and record model/firmware/known issues
-  - [ ] Per-model physical laptop test matrix (QEMU controller tests plus real hardware runs); explicit supported-model list and known-issue notes
-  - [ ] **Honest compatibility goal:** validate specific laptop models one by one; 100% compatibility across every laptop brand/port cannot be guaranteed without physical hardware testing
+  - [ ] **GPU-less / CPU-only graphics acceptance gate:** boot, login and use the desktop on a physical system with integrated CPU graphics only and with software rendering only (no GPU acceleration); verify serial/headless fallback when no display adapter exists; record frame times and RAM usage against the lightweight budgets
+  - [ ] Per-model physical laptop/desktop/mini-PC test matrix (QEMU controller tests plus real hardware runs); explicit supported-model list, known-issue notes and public hardware compatibility matrix
+  - [ ] **Compatibility goal (honest scope):** target 100% compatibility across the documented, tested x86_64 UEFI support matrix—including integrated-graphics-only, discrete-GPU, CPU-software-rendered and no-display headless systems; validate hardware model by model and do not claim 100% for untested machines or unsupported platforms (32-bit x86, ARM, legacy-BIOS-only)
 - [ ] **Phase 7 - Applications, browser and software ecosystem** - planned (not started)
   - [ ] **Target browser: Brave** (not installed or verified yet) - define and approve the integration architecture for a Chromium-based browser on NEXORA; the current image has no libc/dynamic loader, network stack, audio, keyboard/mouse input or GPU driver, and host distro binaries/libraries are not allowed in NEXORA images
   - [ ] Package Brave as a signed NEXORA application/update with a dedicated Landlock + seccomp sandbox profile and explicit provenance/license notices (Brave/Chromium and bundled third-party components); verify reproducible build/source pinning and update-signing path
@@ -86,6 +148,7 @@ Planned phases after Phase 5:
 - [ ] **Phase 8 - Settings, Appearance and desktop completeness** - planned (not started)
   - [ ] **Functional Settings app/hub** replacing the Phase 5 read-only Settings view: searchable categories, persistent user/system settings, permission-aware writes, keyboard/mouse navigation and reset-to-defaults
   - [ ] **Appearance settings:** light/dark/system mode; accent colors; teal/violet/custom themes; wallpaper picker and lock/login screen styling; font family/text size; icon and cursor themes; panel/dock position, size, auto-hide and layout; window decorations, corner radius, transparency and animation toggles; high-contrast mode; live preview and per-user persistence
+  - [ ] **macOS-inspired original UI/UX polish and design system:** refined NEXORA design language inspired by macOS principles—clear top bar, dock/launcher, unified Settings, consistent spacing/typography/iconography, rounded window chrome, subtle depth and motion, polished login/lock/installer/update flows; original NEXORA icons/art/fonts only (no Apple code, fonts, icons, wallpapers, sounds, trademarks or macOS apps); must render well with the CPU software renderer, scale from 1280×720 upward and provide a reduced-motion/low-end mode
   - [ ] **Desktop shell and window management:** launcher/app search, quick-settings/status area, notification center with Do Not Disturb, clipboard history, workspaces/virtual desktops, window move/resize/minimize/maximize/snap/tile, Alt-Tab app switcher, lock screen/screensaver, and graphical logout/restart/shutdown
   - [ ] **Accounts and session:** user/account management UI (Argon2id password change, lock/switch/logout, first-boot enrolled account integration), session options and secure auto-login toggle (default off)
   - [ ] **Input and devices:** keyboard layout/repeat rate/shortcuts; mouse speed/acceleration/scroll; touchpad tap/scroll/gestures; touchscreen and tablet settings; device list with safe eject for removable storage (hardware enablement from Phase 6B)
@@ -95,7 +158,8 @@ Planned phases after Phase 5:
   - [ ] **Accessibility:** screen reader, magnifier, high contrast, large text, cursor size, sticky keys, keyboard navigation, reduced motion and color filters
   - [ ] **Everyday system apps:** real file manager over ext4, terminal emulator launching `nexora-sh`, text editor, archive manager, image viewer, media player, calculator, screenshot/screen recorder, system monitor, storage/disk manager, software/update center (signed `nexora-update` apply/rollback UI), backup/restore and factory-reset/recovery UI
   - [ ] **Privacy and security dashboard:** per-app permissions, network permissions/firewall status, sandbox state, telemetry-off status, Secure Boot/FDE/lock state and update status; explicit per-app consent with no background telemetry
-  - [ ] **Phase 8 acceptance tests:** Settings search/persistence/category navigation, Appearance live switch + pixel evidence, window management/notifications/workspaces, accounts/password change, accessibility, each everyday app, update/rollback/recovery UI; run in QEMU first and on physical hardware after Phase 6B
+  - [ ] **Functional completeness and graceful degradation:** every Settings item, toggle, menu, desktop action and built-in app must work end-to-end and persist across reboot; no dead controls or placeholder labels in shipped features; absent hardware (no GPU acceleration, audio, Wi-Fi/Bluetooth, battery, touchpad, etc.) shows clear disabled/unavailable states instead of failing or hanging
+  - [ ] **Phase 8 acceptance tests:** Settings search/persistence/category navigation and every control end-to-end, Appearance live switch + pixel evidence, UI design/polish review with screenshot evidence and dead-control audit, window management/notifications/workspaces, accounts/password change, accessibility, each everyday app, update/rollback/recovery UI, CPU-only/software-rendering performance at 1280×720 (frame timing, idle RAM, reduced-motion mode) and graceful degradation with hardware modules absent; run in QEMU first and on physical hardware after Phase 6B
 - [ ] **Phase 9 - Connectivity: Wi-Fi, Bluetooth and networking** - planned (not started)
   - [ ] **Driver and firmware foundation:** upstream Wi-Fi (`cfg80211`/`mac80211` plus vendor drivers/firmware), Bluetooth (HCI over USB/UART plus firmware) and Ethernet NIC support; license, provenance and redistribution review recorded in `docs/provenance.md` before any firmware/driver blob is added; no host-distro drivers/firmware copied into NEXORA images
   - [ ] **NEXORA network stack and network manager service:** DHCP client, DNS resolver, WPA2/WPA3 supplicant (upstream audited implementation; no custom crypto), interface/route management and explicit user-initiated connections; preserve default-deny networking, per-app network permissions/firewall, no telemetry and no background network without explicit policy
@@ -114,9 +178,9 @@ Planned phases after Phase 5:
 | 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
 | 5 | Desktop experience | Graphical boot splash, graphical Argon2id login, desktop shell/compositor with built-in apps, freestanding CPU software rendering at 1280x720, QEMU startup/render/idle-memory benchmarks, serial-driven interaction for automated tests | ✅ **Done for implemented scope** (2026-12-25); ⬜ physical-hardware validation, keyboard/mouse/evdev input stack, externally sandboxed GUI apps, **FDE/LUKS2 + installer + production key custody deferred** |
 | 6A | Installer and first-boot sign-in | Installer in the ISO: target disk selection, GPT EFI+ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI boot entry, install-time username/Argon2id password setup, reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test | ⬜ **Planned (not started)**; QEMU acceptance first, then feeds the physical USB installer in 6B |
-| 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev keyboard/touchpad, ACPI battery/power/thermal, GPU/DRM display, optional audio/Wi-Fi with firmware provenance review, module policy, Secure Boot production/MOK enrollment, FDE/LUKS2, physical USB installer and named reference-laptop acceptance gate | ⬜ **Planned (not started)**; goal is to test the real install → sign-in → desktop flow on physical hardware; 100% compatibility across all laptop brands/ports is not claimed — validation is per model |
+| 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev keyboard/touchpad, ACPI battery/power/thermal, GPU/DRM display plus integrated-only/CPU-only/framebuffer software-rendering paths, optional audio/Wi-Fi with firmware provenance review, module policy, Secure Boot production/MOK enrollment, FDE/LUKS2, physical USB installer, GPU-less/CPU-only acceptance test and named reference-laptop acceptance gate | ⬜ **Planned (not started)**; target 100% compatibility across the documented, tested x86_64 UEFI support matrix (laptops/desktops/mini-PCs/VMs, integrated-only/CPU-rendered/no-display headless); no blanket claim for untested hardware or unsupported platforms |
 | 7 | Applications, browser and software ecosystem | Planned target browser **Brave** (Chromium-based), signed/sandboxed packaging, explicit per-app network policy, telemetry-off defaults, provenance/license review, input/audio/rendering prerequisites, browser acceptance tests; additional apps after baseline | ⬜ **Planned (not started)**; no browser or third-party software is installed in Phase 5 |
-| 8 | Settings, Appearance and desktop completeness | Functional Settings hub, Appearance (light/dark, accents, wallpapers, fonts, layout, animations), desktop shell/window management (launcher, quick settings, notifications, workspaces, lock screen), accounts/session, input/display/sound/power/date-locale settings, accessibility, everyday system apps, privacy/security dashboard, graphical updates/recovery | ⬜ **Planned (not started)**; Phase 5 Settings is a read-only status view and only teal/violet theme toggle exists |
+| 8 | Settings, Appearance and desktop completeness | Functional Settings hub, Appearance (light/dark, accents, wallpapers, fonts, layout, animations), macOS-inspired original UI/UX polish in the CPU software renderer, desktop shell/window management (launcher, quick settings, notifications, workspaces, lock screen), accounts/session, input/display/sound/power/date-locale settings, accessibility, everyday system apps, privacy/security dashboard, graphical updates/recovery, end-to-end functional completeness and graceful hardware degradation | ⬜ **Planned (not started)**; Phase 5 Settings is a read-only status view and only teal/violet theme toggle exists; no macOS-style polish or dead-control-free completeness yet |
 | 9 | Connectivity: Wi-Fi, Bluetooth and networking | Upstream Wi-Fi/Bluetooth/Ethernet drivers + firmware provenance review, NEXORA network manager/DHCP/DNS/WPA2/WPA3 (no custom crypto), Wi-Fi settings (scan/connect/saved networks/MAC randomization/airplane mode), Bluetooth settings (pairing/trusted devices/audio/input), Ethernet/DNS/proxy options, firewall/per-app network permissions, connectivity acceptance tests | ⬜ **Planned (not started)**; Phase 5 has no Wi-Fi/Bluetooth/network stack, drivers or UI; requires Phase 6B hardware enablement and preserves default-deny/no-telemetry policy |
 
 ## Feature status at a glance (Phase 5 vs planned)
@@ -125,10 +189,14 @@ Planned phases after Phase 5:
 | --- | --- | --- |
 | **Settings** | Only a read-only in-process **Settings view** showing display, logical layout, renderer, theme, compositor and input; no editable settings or persistence | **Phase 8** - functional Settings hub with search, categories, persistent user/system settings and reset |
 | **Appearance** | Only teal/violet theme toggle via serial `t`; no wallpaper picker, light/dark mode, accent/font/icon/panel customization or accessibility theme controls | **Phase 8** - Appearance settings (light/dark/system, accents, wallpaper, fonts, icons, cursor, panel/dock layout, animations, high contrast) |
+| **UI polish / design system** | Basic functional Phase 5 compositor and views; not yet a polished design system or macOS-inspired finish | **Phase 8** - original macOS-inspired polish (top bar, dock, unified Settings, refined typography/icons/window chrome, subtle depth/motion, polished login/lock/installer flows) that runs on CPU software rendering at 1280×720+ |
+| **GPU-less / CPU-only graphics** | Phase 5 uses EFI framebuffer + CPU software renderer only in QEMU; no physical integrated-only/no-GPU validation, no hardware display drivers, and no headless/no-display fallback test | **Phase 6B** - integrated-graphics/CPU-only/framebuffer paths and serial/headless fallback with physical acceptance test; **Phase 8** - lightweight polished UI under CPU-only rendering |
+| **Broad hardware compatibility** | QEMU/OVMF x86_64 only; no physical hardware matrix or support list; no blanket compatibility guarantee | **Phase 6B** - per-model supported x86_64 UEFI matrix (laptops/desktops/mini-PCs/VMs, integrated/CPU-only/headless); target 100% of documented tested matrix, no claim for untested hardware or unsupported platforms (32-bit x86/ARM/legacy-BIOS-only) |
+| **Functional completeness** | Phase 5 is a development desktop with static in-process views and many deferred features; not every menu/setting/app works | **Phases 6A-9** - end-to-end implementation + acceptance evidence; definition of done = no dead controls/placeholders in shipped features, settings persist, absent hardware degrades gracefully |
 | **Wi-Fi** | Not supported: no Wi-Fi driver/firmware, no `cfg80211`/supplicant/network stack, no UI; image boots with `-nic none` and default-deny network | **Phase 6B** drivers/firmware + **Phase 9** Wi-Fi settings/network manager (WPA2/WPA3, scan/connect, saved networks, airplane mode, no custom crypto) |
 | **Bluetooth** | Not supported: no Bluetooth HCI/controller driver/firmware, no pairing stack, no UI | **Phase 6B** drivers/firmware + **Phase 9** Bluetooth settings (pairing, trusted devices, audio/input profiles, airplane mode) |
 | **Sound / audio** | No audio stack or audio settings (`CONFIG_SOUND`/`CONFIG_SND` unset) | **Phase 6B** drivers + **Phase 8** volume/devices/per-app audio settings |
-| **Display / GPU** | Basic EFI framebuffer + CPU software renderer at 1280x720; no resolution/brightness/multi-monitor/GPU controls | **Phase 6B** GPU/DRM + **Phase 8** display settings |
+| **Display / GPU** | Basic EFI framebuffer + CPU software renderer at 1280x720; no hardware GPU/DRM drivers, no physical integrated-only/CPU-only test, no resolution/brightness/multi-monitor controls | **Phase 6B** GPU/DRM when available + integrated-only/CPU-only/framebuffer fallback and headless fallback; **Phase 8** display settings |
 | **Power / battery / thermal** | No battery/AC/thermal/power UI; minimal ACPI core only | **Phase 6B** ACPI drivers + **Phase 8** power/battery/suspend settings |
 | **Keyboard / mouse / touchpad** | Desktop is driven by line-oriented serial commands; no evdev/input drivers or UI settings | **Phase 6B** input stack + **Phase 8** input settings |
 | **Accounts / session** | Fixed development credentials; login/logout only; no account management UI | **Phase 6A** install-time account setup + **Phase 8** account/session management UI |
@@ -474,6 +542,14 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   firmware/license provenance review.
 - **Production account management and installer-enrolled credentials**;
   development credentials are public test fixtures.
+- **Polished macOS-inspired original UI, end-to-end functional completeness and
+  broad hardware compatibility** — planned across Phases 6B/8 and tracked in
+  "Product goals and acceptance bar" above: Phase 5 has only basic in-process
+  views, teal/violet toggle, QEMU-only CPU rendering and no physical
+  integrated-graphics/no-GPU validation; dead-control-free completeness,
+  polished design system, absent-hardware graceful degradation and the
+  documented x86_64 UEFI support matrix must be implemented and proven before
+  any full-product claim.
 - Full structured PE/COFF unified kernel image (UKI) with production key
   custody, A/B system slots, boot-failure auto rollback/recovery and
   anti-rollback freshness.
@@ -502,4 +578,9 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
 | Browser (planned Brave) | Must fit lightweight budgets and 2 GB RAM / 1280x720 target | Not measured: no browser installed in Phase 5; required Phase 7 validation before any claim |
 | Settings/Appearance and everyday apps (planned Phase 8) | Must fit 2 GB RAM / 1280x720 target and <= 2 GB ISO | Not measured: Phase 5 has only read-only Settings/static views and teal/violet toggle; required Phase 8 validation |
 | Connectivity (planned Wi-Fi/Bluetooth, Phase 9) | Must fit 2 GB RAM / ISO <= 2 GB with explicit firmware/driver footprint review | Not measured: no Wi-Fi/Bluetooth drivers, firmware or UI in Phase 5; required Phase 9 validation |
+| GPU requirement | None for desktop: integrated CPU graphics (Intel/AMD iGPU) and pure CPU software rendering at 1280x720+ are required paths; discrete GPU acceleration optional; no-display systems fall back to serial/headless | Phase 5 uses EFI framebuffer + CPU software renderer in QEMU only; physical integrated-only/no-GPU and no-display headless validation required in Phase 6B |
+| UI polish and responsiveness (planned Phase 8) | Original macOS-inspired polish; no dead controls; target ≤33 ms/frame (30 fps) for standard 1280x720 UI interactions with reduced-motion/low-end mode on CPU-only rendering | Phase 5 baseline in QEMU TCG: max observed frame render 81 ms; Phase 8 must optimize and measure on reference dual-core/2 GB RAM and physical integrated/CPU-only systems |
+| Hardware compatibility | Target 100% compatibility across the documented, tested x86_64 UEFI support matrix (laptops, desktops, mini-PCs, VMs; integrated-only, discrete-GPU, CPU-rendered and no-display headless fallback) | Not verified: QEMU/OVMF only in Phase 5; per-model matrix in Phase 6B; no claim for untested hardware or 32-bit x86/ARM/legacy-BIOS-only platforms |
+| Functional completeness | 100% of shipped features work end-to-end and persist; no placeholders/dead controls; explicit errors and recovery | Not met in Phase 5: several views/settings are read-only or deferred and many subsystems are absent; tracked across Phases 6A-9 |
+| Security completeness | 100% of hard security requirements enforced and tested by default | Not complete in Phase 5: FDE/LUKS2, installer, production key custody, GUI app sandbox broker, anti-rollback/A-B slots and settings/connectivity permissions remain deferred (Phases 6A/6B/8/9) |
 | Security | Signed boot, Secure Boot, FDE, Argon2id auth, sandboxing, signed atomic updates, default-deny network, no telemetry, no custom crypto | Phase 5 adds graphical Argon2id login with uid 1000 desktop handoff, root-only framebuffer access, signed boot/Secure Boot dev workflow + integrity lockdown, Landlock/seccomp sandbox with per-app profiles, Ed25519-signed NXPKG2 packages + signed NXUPD1 atomic updates, inherited seccomp default-deny network; **FDE/LUKS2, installer, production key custody and A/B slots deferred**; no telemetry; no custom crypto; tracked in `docs/security.md` |
