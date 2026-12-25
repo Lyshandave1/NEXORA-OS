@@ -75,6 +75,7 @@ check_config CONFIG_DEVTMPFS y
 check_config CONFIG_VT y
 check_config CONFIG_SERIAL_8250_CONSOLE y
 check_config CONFIG_FB_EFI y
+check_config CONFIG_FB_DEVICE y
 check_config CONFIG_FRAMEBUFFER_CONSOLE y
 check_config CONFIG_CMDLINE_BOOL y
 check_config CONFIG_MODULES n
