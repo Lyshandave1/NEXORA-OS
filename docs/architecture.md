@@ -1,4 +1,4 @@
-# NEXORA OS architecture (Phase 4)
+# NEXORA OS architecture (Phase 5)
 
 NEXORA OS is an independent Linux distribution assembled from an unmodified,
 pinned upstream Linux kernel and NEXORA-owned userspace and system software.
@@ -16,10 +16,11 @@ built in this repository.
 - **Upstream Linux, pinned.** NEXORA uses a released kernel.org Linux kernel
   and tracks its resolved configuration in Git.
 - **Own userspace.** The stage 1 initramfs `/init`, the system manager
-  (PID 1 after switch-root), all services and Phase 3/4 userland (login,
+  (PID 1 after switch-root), all services, Phase 3/4 userland (login,
   shell, sandbox, package manager, passwd helper, per-app runtime, update
-  tool) and the sample app are NEXORA source, freestanding, using raw Linux
-  x86_64 system calls and no C library.
+  tool) and the sample app, and the Phase 5 desktop (splash, login UI,
+  compositor, software renderer and built-in apps) are NEXORA source,
+  freestanding, using raw Linux x86_64 system calls and no C library.
 - **Lightweight first.** Target machines include dual-core x86-64 systems with
   2 GB RAM minimum (4 GB recommended), 16 GB storage minimum (32 GB
   recommended), and 1280x720 displays with software rendering.
@@ -27,11 +28,13 @@ built in this repository.
   boot/UKI, Secure Boot support, full-disk encryption (dm-crypt/LUKS2 with
   Argon2id), Argon2id authentication, application sandboxing, signed atomic
   updates, default-deny networking, no telemetry, and no custom cryptography.
-  Phases 2-4 implement a signed Secure Boot path, always-on integrity lockdown,
+  Phases 2-5 implement a signed Secure Boot path, always-on integrity lockdown,
   Argon2id authentication/login, a Landlock+seccomp sandbox with per-app
   profiles, Ed25519-signed reproducible packages, signed atomic update apply/
-  rollback, and a PID-1-inherited default-deny network policy; FDE and the
-  installer remain future work. See [security.md](security.md).
+  rollback, and a PID-1-inherited default-deny network policy, plus a
+  freestanding 1280x720 software-rendered splash/login/desktop experience; FDE,
+  the installer and production key custody remain future work. See
+  [security.md](security.md).
 - **Original UX.** Windows and Apple products are at most high-level
   inspiration for original NEXORA design. NEXORA does not claim `.exe` or
   macOS application compatibility and contains no Windows or Apple code.
@@ -44,20 +47,22 @@ The product boot flow is:
 OEM UEFI firmware (firmware logo)
         |
         v
-NEXORA boot splash         (graphical, planned for Phase 5)
+NEXORA boot splash         (implemented Phase 5: oneshot software-rendered /dev/fb0)
         |
         v
-NEXORA login               (planned for Phase 5 / auth phase)
+NEXORA login               (implemented Phase 5: graphical Argon2id login over serial input)
         |
         v
-NEXORA desktop + apps      (planned for later phases)
+NEXORA desktop + apps      (implemented Phase 5: compositor + built-in in-process apps)
 ```
 
 The first screen on real hardware is the OEM UEFI firmware logo. It is drawn
-by the firmware and is **not controlled by NEXORA OS**.
+by the firmware and is **not controlled by NEXORA OS**. The target boot flow
+above is implemented for QEMU/OVMF with a CPU software renderer; keyboard/mouse
+input, GPU acceleration and physical-hardware validation remain deferred.
 
-Phase 3/4 keeps the same text-mode Secure Boot path underneath that future
-experience and adds Argon2id login, shell, sandbox, signed packages, per-app
+Phase 3-5 runs the same text-mode Secure Boot path underneath that experience
+and adds the desktop, Argon2id login, shell, sandbox, signed packages, per-app
 profiles and signed atomic updates:
 
 ```
@@ -86,16 +91,19 @@ NEXORA system manager: mount /run,/tmp tmpfs + securityfs/efivarfs
 Install inherited default-deny network seccomp-BPF filter (before any child)
         |
         v
-Text banner, oneshot boot-report, daemons heartbeat + restart-probe + login
+Text banner, oneshot boot-report, oneshot splash (fb0), close framebuffer console
         |
         v
-NEXORA SYSTEM READY on framebuffer /dev/tty0 and serial /dev/ttyS0
+Daemons heartbeat + restart-probe + login; NEXORA SYSTEM READY (serial)
         |
         v
 PID 1 supervision loop (wait4 reaping + daemon restart)
         |
         v
-nexora-login (Argon2id) -> drop gid/uid -> nexora-sh
+nexora-login (Argon2id; session.conf=desktop => graphical login on fb0)
+   | desktop session: drop gid/uid 1000 -> nexora-desktop (+fb as fd 3)
+   |   -> splash/login desktop shell, compositor, built-in apps; serial cmds
+   | shell session (or fb open failure): drop gid/uid -> nexora-sh
         |  nexora-pkg (signed NXPKG2 verify/install/list)
         |  nexora-app run <app> (profile -> Landlock + seccomp -> app)
         |  nexora-update apply|rollback|status (root-only signed NXUPD1 txn)
@@ -184,7 +192,10 @@ symbols and packs a deterministic newc cpio archive with normalized modes.
   - `/usr/bin/nexora-app` - per-app profile sandbox runtime (Phase 4);
   - `/usr/bin/nexora-update` - signed `NXUPD1` atomic update/rollback tool
     (Phase 4);
+  - `/usr/bin/nexora-desktop` - Phase 5 desktop shell/software compositor
+    (`nexora_desktop.c`), started as uid 1000 with the framebuffer as fd 3;
   - `/usr/libexec/nexora-boot-report` - oneshot boot report;
+  - `/usr/libexec/nexora-splash` - Phase 5 oneshot graphical boot splash;
   - `/usr/libexec/nexora-heartbeat` - heartbeat daemon;
   - `/usr/libexec/nexora-restart-probe` - supervision restart probe daemon;
 - signed `.nxp` packages under `/var/lib/nexora/packages/`
@@ -204,6 +215,14 @@ a `fakeroot` session; `mke2fs` populates the image from the staged directory;
 or host `/usr` files are copied. The image is attached as a writable
 virtio-blk disk in QEMU; the build artifact itself is never modified by tests
 (tests use a temp copy).
+
+`scripts/build-rootfs.sh` produces two variants from the same binaries:
+- `build/nexora-rootfs.ext4` with `/etc/nexora/session.conf` = `desktop`
+  (the default rootfs carried in the ISO; boots to graphical splash/login and
+  desktop);
+- `build/nexora-rootfs-shell.ext4` with `session.conf` = `shell` (used by the
+  M2 screenshot check, M3/M4 regression tests and Debug GDB test to retain the
+  original text login/shell path).
 
 ### NEXORA freestanding userspace (`system/`)
 
@@ -349,6 +368,57 @@ virtio-blk disk in QEMU; the build artifact itself is never modified by tests
   version=1.1 packages=2 files=6 rollback=available`; rollback logs
   `NEXORA-UPDATE: rolled back files=10` in the test scenario.
 
+### Phase 5 desktop (`system/desktop`, `system/include/nexora_gfx.h`, `nexora_font5x7.h`)
+
+- **Freestanding software renderer (`system/include/nexora_gfx.h`)** - opens
+  `/dev/fb0` with fbdev ioctls (`FBIOGET_VSCREENINFO`,
+  `FBIOGET_FSCREENINFO`), `mmap`s the framebuffer and renders a 1280x720
+  logical canvas centered in the active mode (16/24/32 bpp packing). Helpers
+  cover gradients, rounded-rect fills/outlines, circles, rings, lines and
+  bitmap text. `nx_gfx_open_fd` adopts an inherited framebuffer fd for the
+  unprivileged desktop. `system/include/nexora_font5x7.h` is an original
+  NEXORA 5x7 ASCII glyph table (no third-party font data).
+- **Boot splash (`system/desktop/nexora_splash.c`, oneshot
+  `/usr/libexec/nexora-splash`)** - runs after `boot-report`, renders the
+  gradient wallpaper, brand card/rings, wordmark and progress bar to
+  `/dev/fb0`, holds 2500 ms, logs
+  `NEXORA-SPLASH: rendered width=... height=... bpp=... logical=1280x720
+  render_ms=... hold_ms=2500`, then exits 0.
+- **Graphical login (`system/auth/nexora_login.c`)** - reads the root-owned
+  `/etc/nexora/session.conf` (`desktop` default, `shell` variant). In desktop
+  mode it opens `/dev/fb0` before dropping privileges, draws each stage
+  (`credentials`, `password`, `verifying`, `error`, `granted`) with
+  `NEXORA-GUI: screen stage=... width=... height=... bpp=... logical=1280x720
+  render_ms=...`, and reads line-oriented prompts from the serial console with
+  the existing no-echo handling. On successful Argon2id verification it logs
+  `NEXORA-AUTH: login ok ... session=desktop`, drops gid/uid to the account,
+  clears `FD_CLOEXEC` on the framebuffer fd (fd 3) and execs
+  `/usr/bin/nexora-desktop`; the uid 1000 desktop never opens `/dev/fb0`
+  itself. If the framebuffer cannot be opened it falls back to the text
+  session.
+- **Desktop shell/compositor (`system/desktop/nexora_desktop.c`,
+  `/usr/bin/nexora-desktop`)** - adopts inherited fd 3 (manual root launches
+  may fall back to `/dev/fb0`), renders a top panel, dock, status line and a
+  composited app window; built-in in-process views are Welcome, Files,
+  Terminal, Settings and About with teal/violet themes. It logs
+  `NEXORA-DESKTOP: compositor ready width=... height=... bpp=...
+  logical=1280x720 uid=1000 app=welcome theme=teal frame=1 render_ms=...`,
+  idle memory from `/proc/meminfo`, per-command
+  `NEXORA-DESKTOP: draw frame=... app=... theme=... render_ms=...`, and
+  `NEXORA-DESKTOP: exit frames=...` when quit. Commands are line-oriented on
+  the serial console (`1..5` or app names, `0`/`close`, `t`/`theme`,
+  `q`/`quit`); no kernel keyboard/mouse/evdev input stack is enabled in this
+  phase.
+- **PID 1 service handling** - `services.conf` orders `boot-report` oneshot,
+  `splash` oneshot, then daemons `heartbeat`, `restart-probe`, `login`. After
+  oneshots PID 1 closes its framebuffer console so runtime service/login
+  logging goes to serial only and cannot overwrite the graphical UI; quitting
+  the desktop makes `login` exit and PID 1 restarts it, redrawing the login
+  screen.
+- **Kernel display config** - `CONFIG_FB_DEVICE=y` is required alongside
+  `CONFIG_FB_EFI=y`/`CONFIG_SYSFB=y` so `/dev/fb0` exists; the fragment and
+  `scripts/build-kernel.sh` check enforce it.
+
 ### Signed boot and Secure Boot (`scripts/build-keys.sh`, `scripts/build-iso.sh`, `scripts/lib.sh`)
 
 - Development key set generated once in
@@ -391,9 +461,9 @@ virtio-blk disk in QEMU; the build artifact itself is never modified by tests
 - `scripts/build-update-keys.sh` + `ensure_update_keys` in `scripts/lib.sh` -
   development Ed25519 signing key/public key in the WSL cache.
 - `scripts/build-system.sh` - compiles/audits the manager, services, Argon2id
-  passwd/login, shell, sandbox, probe, package manager, app runtime and
-  update tool (linking pinned Argon2/BLAKE2b/TweetNaCl objects with
-  `--gc-sections`).
+  passwd/login, shell, sandbox, probe, package manager, app runtime, update
+  tool, splash and desktop compositor (linking pinned Argon2/BLAKE2b/TweetNaCl
+  objects with `--gc-sections`).
 - `scripts/nxp_format.py`, `scripts/build-packages.py`,
   `scripts/build-packages.sh` - deterministic signed `NXPKG2` package builder
   + manifest (`build/packages/`); `--spec` JSON mode used by apps/updates.
@@ -405,9 +475,10 @@ virtio-blk disk in QEMU; the build artifact itself is never modified by tests
   (`build/updates/nexora-update-1.1.nxu`) and byte-tampered negative
   fixtures.
 - `scripts/build-rootfs.sh` - runs updates/dependency builds, stages overlay +
-  binaries + signed packages + update bundle/fixtures + `update.pub`,
-  generates dev Argon2id account records with `nexora-passwd`, and builds the
-  64 MB ext4 root image checked with `e2fsck`.
+  binaries (including splash/desktop) + signed packages + update bundle/
+  fixtures + `update.pub`, generates dev Argon2id account records with
+  `nexora-passwd` and `session.conf`, and builds the 64 MB ext4 desktop and
+  shell-session root images checked with `e2fsck`.
 - `scripts/build-kernel.sh` - resolves/uses the tracked config, embeds the
   initramfs, checks required options, builds `bzImage`, copies artifacts to
   `build/kernel/`.
@@ -443,7 +514,15 @@ virtio-blk disk in QEMU; the build artifact itself is never modified by tests
   (hello + welcome 1.1), checks files/DB/state and app 1.1; rolls back and
   checks restored files/DB and removed 1.1 artifacts; verifies uid 1000 cannot
   apply/rollback; writes `m4-qemu-test.json`, `m4-userland-serial.log`,
-  `m4-qemu.log`.
+  `m4-qemu.log`. Uses the `nexora-rootfs-shell.ext4` variant.
+- `tests/qemu_m5_test.py` (`make test-m5`) - boots the default desktop rootfs
+  under Secure Boot OVMF with VGA EDID 1280x720 and drives serial + QEMU
+  monitor `screendump`: verifies splash, graphical login stages, wrong-password
+  error frame, uid 1000 desktop login, five built-in app views, close, theme
+  switch to violet, unknown command, quit/login restart; captures PNGs and
+  checks dimensions/pixel stats/frame hashes/determinism/accent pixels, idle
+  memory, render timings and ISO size; asserts passwords never appear in the
+  transcript or evidence. Writes `m5-*` evidence.
 - `tests/qemu_debug_test.py` - starts the signed ISO under Secure Boot OVMF
   paused with `-S` + gdbstub, drives GDB with `vmlinux`, hardware breakpoints
   on `start_kernel` and `kernel_init`, verifies hit addresses vs `System.map`.
@@ -468,14 +547,16 @@ build/nexora.iso (signed, 101,042,176 bytes / 96 MiB) + build/nexora-unsigned.is
   includes /nexora/rootfs.ext4
         ^
         |
-rootfs/ overlay + system binaries + signed .nxp packages
+rootfs/ overlay + system/desktop binaries + signed .nxp packages
   + signed .nxu update bundle + negative fixtures + update.pub + users.conf
-        -> build/nexora-rootfs.ext4 (64 MB ext4)
+  + session.conf (desktop|shell)
+        -> build/nexora-rootfs.ext4 + build/nexora-rootfs-shell.ext4 (64 MB ext4)
         ^
         |
-system/{manager,services,auth,shell,sandbox,pkg,apps,update}/*.c
+system/{manager,services,auth,shell,sandbox,pkg,apps,update,desktop}/*.c
   + system/include/{nexora_user.h,nexora_argon2.h,nexora_seccomp.h,
-                    nexora_landlock.h,nexora_pkgfmt.h}
+                    nexora_landlock.h,nexora_pkgfmt.h,nexora_gfx.h,
+                    nexora_font5x7.h}
   + SDK tools/nexora-sdk + applications/welcome
   + pinned PHC Argon2 20190702 objects (Argon2id + BLAKE2b)
   + pinned TweetNaCl 20140427 object (Ed25519 verify)
@@ -483,7 +564,8 @@ system/{manager,services,auth,shell,sandbox,pkg,apps,update}/*.c
         v
 QEMU + OVMF Secure Boot (PK/KEK/db enrolled in per-run vars)
   -> signed boot test, unsigned rejection test, GDB debug test,
-     signed package/update host tests, M3 interactive test, M4 update/app test
+     signed package/update host tests, M3 interactive test, M4 update/app test,
+     M5 desktop software-render/screenshot test
 ```
 
 The WSL build cache is kept outside the repository and outside `/mnt/c` to
@@ -492,38 +574,50 @@ fast.
 
 ## Resource budgets
 
-| Budget | Target | Phase 4 status |
+| Budget | Target | Phase 5 status |
 | --- | --- | --- |
 | Base ISO size | <= 2 GB | 101,042,176 bytes (~101 MB / 96 MiB; `build/nexora.iso` includes 64 MB rootfs image) |
 | Kernel bzImage | - | 3,814,400 bytes (3.6 MiB) |
-| Root filesystem | - | 64 MB ext4 build image (minimal, mostly empty) |
+| Root filesystem | - | 64 MB ext4 build image (minimal, mostly empty); desktop and shell-session variants |
 | Minimum RAM | 2 GB (4 GB recommended) | Tests run with 2048 MB QEMU RAM |
-| Idle RAM | <= 512 MB (full OS) | Not measured with desktop; PID 1 + three tiny daemons + login/shell/app runtime/update tool, all freestanding |
+| Idle RAM | <= 512 MB (full OS) | Phase 5 desktop under QEMU/OVMF TCG at 1280x720: `MemTotal` 2,009,152 kB, `MemAvailable` 1,960,376 kB, used 48,776 kB (~47.6 MiB) via `/proc/meminfo` at desktop ready |
 | Storage | 16 GB min (32 GB recommended) full OS | Build rootfs image is 64 MB; installer/partition layout not built yet |
-| Display | 1280x720 software rendering | 1280x800 text framebuffer verified under QEMU stdvga + OVMF |
+| Display | 1280x720 software rendering | Phase 5: 1280x720 logical canvas centered in fb mode, verified under QEMU VGA EDID 1280x720 with freestanding CPU renderer; max observed frame render 81 ms under TCG |
 | CPU baseline | Dual-core x86_64 | QEMU tests use 2 vCPU |
-| Security | signed boot, Secure Boot, FDE, Argon2id auth, sandboxing, signed updates, default-deny network, no telemetry, no custom crypto | Signed boot + Secure Boot dev workflow + integrity lockdown; Argon2id auth/login; Landlock+seccomp sandbox with per-app profiles; Ed25519-signed NXPKG2 packages; signed NXUPD1 atomic update/rollback; inherited seccomp default-deny network; **FDE/LUKS2, installer, production key custody/A-B slots deferred**; no telemetry; no custom crypto |
+| Security | signed boot, Secure Boot, FDE, Argon2id auth, sandboxing, signed updates, default-deny network, no telemetry, no custom crypto | Signed boot + Secure Boot dev workflow + integrity lockdown; graphical Argon2id login with fd-3 handoff to uid 1000 desktop; Landlock+seccomp sandbox with per-app profiles; Ed25519-signed NXPKG2 packages; signed NXUPD1 atomic update/rollback; inherited seccomp default-deny network; **FDE/LUKS2, installer, production key custody/A-B slots deferred**; no telemetry; no custom crypto |
 
-These are product targets for the complete OS. Phase 4 verifies image sizes,
+These are product targets for the complete OS. Phases 1-5 verify image sizes,
 early boot under Secure Boot, persistent rootfs/service supervision, Argon2id
-login/privilege separation, sandbox policy with per-app profiles, signed
-package/update verification and rollback, and default-deny network
-enforcement; full-system memory/storage budgets, FDE, installer and desktop
-rendering are later phases.
+login/privilege separation (text and graphical), sandbox policy with per-app
+profiles, signed package/update verification and rollback, default-deny
+network enforcement, and 1280x720 software-rendered splash/login/desktop with
+idle-memory and frame-time measurements; FDE, installer, physical-hardware
+validation and production key custody remain later work.
 
 ## Deferred / future components (not yet implemented)
 
 | Directory | Planned responsibility |
 | --- | --- |
 | `boot/` | Structured UKI assembly, production key custody/enrollment, installer key enrollment, recovery/rollback boot policy |
-| `system/` | Full-disk encryption (dm-crypt/LUKS2 + Argon2id), installer/partitioning, production credential enrollment, A/B system slots and boot-failure auto-revert, broader sandbox policy, network support only with default-deny policy |
-| `desktop/` | Compositor, shell, graphical boot splash and login UI (planned for Phase 5) |
-| `applications/` | Additional NEXORA applications beyond the `welcome` sample; SDK expansion and richer sandbox profiles |
+| `system/` | Full-disk encryption (dm-crypt/LUKS2 + Argon2id), installer/partitioning, production credential enrollment, A/B system slots and boot-failure auto-revert, broader sandbox policy, keyboard/mouse/evdev input, GPU/DRM acceleration, external sandboxed GUI app runtime, network support only with default-deny policy |
+| `desktop/` | Currently only a pointer; implemented Phase 5 sources live in `system/desktop/`. Future: physical-hardware UI validation, external GUI app integration |
+| `applications/` | Additional NEXORA applications beyond the `welcome` sample and desktop built-in views; SDK expansion and richer sandbox profiles |
 | `tools/` | Additional developer tooling, image builders and host utilities beyond the Phase 4 SDK |
 
-## Known limitations of Phase 4
+## Known limitations of Phase 5
 
-- Text-mode bring-up only; no graphical splash, desktop or GUI apps.
+- Desktop UI exists for QEMU/OVMF at 1280x720 with a freestanding CPU software
+  renderer; there is no GPU acceleration, no physical-hardware validation and
+  no keyboard/mouse/evdev input stack. Interaction is line-oriented over the
+  serial console, so the desktop and app views are driven by text commands in
+  tests rather than pointer/keyboard events.
+- The five built-in desktop apps (Welcome, Files, Terminal, Settings, About)
+  are compiled-in compositor views, not externally loaded GUI applications
+  under `nexora-app` Landlock/seccomp profiles. Signed app runtime usage
+  remains text-mode (`nexora-app run welcome`).
+- The boot splash intentionally holds 2500 ms before login (QEMU TCG test
+  measured desktop ready 11.07 s after boot start); this is a design choice
+  for a visible splash, not a boot-time optimization guarantee.
 - UEFI x86_64 only; validated only with QEMU/OVMF on the development machine,
   not physical hardware.
 - Secure Boot uses **development keys** in the WSL cache and a per-run OVMF
