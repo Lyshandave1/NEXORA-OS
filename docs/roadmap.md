@@ -23,8 +23,8 @@ Planned phases and cross-phase quality bar after Phase 5:
   GPU-less/integrated-graphics support and per-model validation
 - **Phase 7** - applications, browser and software ecosystem (target browser:
   **Brave**)
-- **Phase 8** - Settings hub, Appearance, macOS-inspired UI polish, desktop
-  completeness and everyday built-in apps
+- **Phase 8** - Settings hub, Appearance, macOS-inspired UI polish, TypeScript-based
+  UI stack, desktop completeness and everyday built-in apps
 - **Phase 9** - connectivity: Wi-Fi, Bluetooth, Ethernet/network settings and
   secure network policy
 
@@ -72,6 +72,10 @@ is a QEMU-only development milestone and does not meet these targets yet.
   flows). The design must remain original NEXORA work: no Apple code, fonts,
   icons, wallpapers, sounds, trademarks or macOS apps are copied or emulated;
   it must run well with software rendering and scale from 1280×720 upward.
+  The planned Phase 8 UI source stack is **TypeScript** (with React/TSX as the
+  planned component layer rendered by a custom native renderer and budget-gated)
+  running on an approved sandboxed embeddable JS engine—never Node.js/Electron
+  or a full browser as the OS shell.
 - **Graceful degradation:** when hardware is absent or unsupported (no GPU
   acceleration, no audio device, no Wi-Fi/Bluetooth, no battery, no touchpad),
   the system and UI stay usable, expose clear unavailable/disabled states and
@@ -149,6 +153,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [ ] **Functional Settings app/hub** replacing the Phase 5 read-only Settings view: searchable categories, persistent user/system settings, permission-aware writes, keyboard/mouse navigation and reset-to-defaults
   - [ ] **Appearance settings:** light/dark/system mode; accent colors; teal/violet/custom themes; wallpaper picker and lock/login screen styling; font family/text size; icon and cursor themes; panel/dock position, size, auto-hide and layout; window decorations, corner radius, transparency and animation toggles; high-contrast mode; live preview and per-user persistence
   - [ ] **macOS-inspired original UI/UX polish and design system:** refined NEXORA design language inspired by macOS principles—clear top bar, dock/launcher, unified Settings, consistent spacing/typography/iconography, rounded window chrome, subtle depth and motion, polished login/lock/installer/update flows; original NEXORA icons/art/fonts only (no Apple code, fonts, icons, wallpapers, sounds, trademarks or macOS apps); must render well with the CPU software renderer, scale from 1280×720 upward and provide a reduced-motion/low-end mode
+  - [ ] **TypeScript UI stack (planned Phase 8):** TypeScript as the UI source language for Settings, desktop shell and built-in apps, with React/TSX as the planned component layer rendered through a custom native NEXORA renderer (no browser DOM); compile/bundle on the host in WSL2 with pinned TypeScript/React tooling (never shipped as a runtime); ship signed UI bundles executed by an approved upstream embeddable JS engine compiled freestanding/static into NEXORA—no Node.js, Electron, Chromium or browser DOM required; sandbox the runtime with Landlock + seccomp, memory/CPU quotas, no direct framebuffer/device/filesystem bypass, no network or telemetry by default; expose a narrow native bridge from TypeScript UI to the C compositor/input/settings/services; keep pre-auth boot/splash/login password entry in minimal freestanding C outside the JS runtime so the JS UI starts only after authentication in the unprivileged session; reject tampered UI bundles/updates and keep the UI within the 2 GB RAM / ISO ≤2 GB / CPU-software-rendering budgets (document fallback to a lighter TypeScript UI layer if React overhead exceeds budget)
   - [ ] **Desktop shell and window management:** launcher/app search, quick-settings/status area, notification center with Do Not Disturb, clipboard history, workspaces/virtual desktops, window move/resize/minimize/maximize/snap/tile, Alt-Tab app switcher, lock screen/screensaver, and graphical logout/restart/shutdown
   - [ ] **Accounts and session:** user/account management UI (Argon2id password change, lock/switch/logout, first-boot enrolled account integration), session options and secure auto-login toggle (default off)
   - [ ] **Input and devices:** keyboard layout/repeat rate/shortcuts; mouse speed/acceleration/scroll; touchpad tap/scroll/gestures; touchscreen and tablet settings; device list with safe eject for removable storage (hardware enablement from Phase 6B)
@@ -159,7 +164,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [ ] **Everyday system apps:** real file manager over ext4, terminal emulator launching `nexora-sh`, text editor, archive manager, image viewer, media player, calculator, screenshot/screen recorder, system monitor, storage/disk manager, software/update center (signed `nexora-update` apply/rollback UI), backup/restore and factory-reset/recovery UI
   - [ ] **Privacy and security dashboard:** per-app permissions, network permissions/firewall status, sandbox state, telemetry-off status, Secure Boot/FDE/lock state and update status; explicit per-app consent with no background telemetry
   - [ ] **Functional completeness and graceful degradation:** every Settings item, toggle, menu, desktop action and built-in app must work end-to-end and persist across reboot; no dead controls or placeholder labels in shipped features; absent hardware (no GPU acceleration, audio, Wi-Fi/Bluetooth, battery, touchpad, etc.) shows clear disabled/unavailable states instead of failing or hanging
-  - [ ] **Phase 8 acceptance tests:** Settings search/persistence/category navigation and every control end-to-end, Appearance live switch + pixel evidence, UI design/polish review with screenshot evidence and dead-control audit, window management/notifications/workspaces, accounts/password change, accessibility, each everyday app, update/rollback/recovery UI, CPU-only/software-rendering performance at 1280×720 (frame timing, idle RAM, reduced-motion mode) and graceful degradation with hardware modules absent; run in QEMU first and on physical hardware after Phase 6B
+  - [ ] **Phase 8 acceptance tests:** Settings search/persistence/category navigation and every control end-to-end, Appearance live switch + pixel evidence, UI design/polish review with screenshot evidence and dead-control audit, TypeScript UI bundle signature/tamper rejection, JS-runtime sandbox isolation and network/telemetry-denied checks, UI runtime memory/frame budgets under CPU-only rendering, window management/notifications/workspaces, accounts/password change, accessibility, each everyday app, update/rollback/recovery UI, CPU-only/software-rendering performance at 1280×720 (frame timing, idle RAM, reduced-motion mode) and graceful degradation with hardware modules absent; run in QEMU first and on physical hardware after Phase 6B
 - [ ] **Phase 9 - Connectivity: Wi-Fi, Bluetooth and networking** - planned (not started)
   - [ ] **Driver and firmware foundation:** upstream Wi-Fi (`cfg80211`/`mac80211` plus vendor drivers/firmware), Bluetooth (HCI over USB/UART plus firmware) and Ethernet NIC support; license, provenance and redistribution review recorded in `docs/provenance.md` before any firmware/driver blob is added; no host-distro drivers/firmware copied into NEXORA images
   - [ ] **NEXORA network stack and network manager service:** DHCP client, DNS resolver, WPA2/WPA3 supplicant (upstream audited implementation; no custom crypto), interface/route management and explicit user-initiated connections; preserve default-deny networking, per-app network permissions/firewall, no telemetry and no background network without explicit policy
@@ -180,7 +185,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
 | 6A | Installer and first-boot sign-in | Installer in the ISO: target disk selection, GPT EFI+ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI boot entry, install-time username/Argon2id password setup, reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test | ⬜ **Planned (not started)**; QEMU acceptance first, then feeds the physical USB installer in 6B |
 | 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev keyboard/touchpad, ACPI battery/power/thermal, GPU/DRM display plus integrated-only/CPU-only/framebuffer software-rendering paths, optional audio/Wi-Fi with firmware provenance review, module policy, Secure Boot production/MOK enrollment, FDE/LUKS2, physical USB installer, GPU-less/CPU-only acceptance test and named reference-laptop acceptance gate | ⬜ **Planned (not started)**; target 100% compatibility across the documented, tested x86_64 UEFI support matrix (laptops/desktops/mini-PCs/VMs, integrated-only/CPU-rendered/no-display headless); no blanket claim for untested hardware or unsupported platforms |
 | 7 | Applications, browser and software ecosystem | Planned target browser **Brave** (Chromium-based), signed/sandboxed packaging, explicit per-app network policy, telemetry-off defaults, provenance/license review, input/audio/rendering prerequisites, browser acceptance tests; additional apps after baseline | ⬜ **Planned (not started)**; no browser or third-party software is installed in Phase 5 |
-| 8 | Settings, Appearance and desktop completeness | Functional Settings hub, Appearance (light/dark, accents, wallpapers, fonts, layout, animations), macOS-inspired original UI/UX polish in the CPU software renderer, desktop shell/window management (launcher, quick settings, notifications, workspaces, lock screen), accounts/session, input/display/sound/power/date-locale settings, accessibility, everyday system apps, privacy/security dashboard, graphical updates/recovery, end-to-end functional completeness and graceful hardware degradation | ⬜ **Planned (not started)**; Phase 5 Settings is a read-only status view and only teal/violet theme toggle exists; no macOS-style polish or dead-control-free completeness yet |
+| 8 | Settings, Appearance and desktop completeness | Functional Settings hub, Appearance (light/dark, accents, wallpapers, fonts, layout, animations), macOS-inspired original UI/UX polish in the CPU software renderer, **TypeScript-based UI stack with planned React/TSX component layer on an approved sandboxed embeddable JS engine and custom native renderer—no Node.js/Electron/browser DOM**, desktop shell/window management (launcher, quick settings, notifications, workspaces, lock screen), accounts/session, input/display/sound/power/date-locale settings, accessibility, everyday system apps, privacy/security dashboard, graphical updates/recovery, end-to-end functional completeness and graceful hardware degradation | ⬜ **Planned (not started)**; Phase 5 Settings is a read-only status view, only teal/violet theme toggle exists, and no TypeScript/JS UI runtime is present yet |
 | 9 | Connectivity: Wi-Fi, Bluetooth and networking | Upstream Wi-Fi/Bluetooth/Ethernet drivers + firmware provenance review, NEXORA network manager/DHCP/DNS/WPA2/WPA3 (no custom crypto), Wi-Fi settings (scan/connect/saved networks/MAC randomization/airplane mode), Bluetooth settings (pairing/trusted devices/audio/input), Ethernet/DNS/proxy options, firewall/per-app network permissions, connectivity acceptance tests | ⬜ **Planned (not started)**; Phase 5 has no Wi-Fi/Bluetooth/network stack, drivers or UI; requires Phase 6B hardware enablement and preserves default-deny/no-telemetry policy |
 
 ## Feature status at a glance (Phase 5 vs planned)
@@ -190,6 +195,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
 | **Settings** | Only a read-only in-process **Settings view** showing display, logical layout, renderer, theme, compositor and input; no editable settings or persistence | **Phase 8** - functional Settings hub with search, categories, persistent user/system settings and reset |
 | **Appearance** | Only teal/violet theme toggle via serial `t`; no wallpaper picker, light/dark mode, accent/font/icon/panel customization or accessibility theme controls | **Phase 8** - Appearance settings (light/dark/system, accents, wallpaper, fonts, icons, cursor, panel/dock layout, animations, high contrast) |
 | **UI polish / design system** | Basic functional Phase 5 compositor and views; not yet a polished design system or macOS-inspired finish | **Phase 8** - original macOS-inspired polish (top bar, dock, unified Settings, refined typography/icons/window chrome, subtle depth/motion, polished login/lock/installer flows) that runs on CPU software rendering at 1280×720+ |
+| **UI stack / languages** | Phase 5 desktop is freestanding C only; no TypeScript/JavaScript UI runtime, Node.js, Electron or browser DOM | **Phase 8** - TypeScript UI source with planned React/TSX component layer, host-side TS/React build tooling, signed UI bundles on approved sandboxed embeddable JS engine, native bridge to C compositor/services, no Node/Electron/browser shell |
 | **GPU-less / CPU-only graphics** | Phase 5 uses EFI framebuffer + CPU software renderer only in QEMU; no physical integrated-only/no-GPU validation, no hardware display drivers, and no headless/no-display fallback test | **Phase 6B** - integrated-graphics/CPU-only/framebuffer paths and serial/headless fallback with physical acceptance test; **Phase 8** - lightweight polished UI under CPU-only rendering |
 | **Broad hardware compatibility** | QEMU/OVMF x86_64 only; no physical hardware matrix or support list; no blanket compatibility guarantee | **Phase 6B** - per-model supported x86_64 UEFI matrix (laptops/desktops/mini-PCs/VMs, integrated/CPU-only/headless); target 100% of documented tested matrix, no claim for untested hardware or unsupported platforms (32-bit x86/ARM/legacy-BIOS-only) |
 | **Functional completeness** | Phase 5 is a development desktop with static in-process views and many deferred features; not every menu/setting/app works | **Phases 6A-9** - end-to-end implementation + acceptance evidence; definition of done = no dead controls/placeholders in shipped features, settings persist, absent hardware degrades gracefully |
@@ -270,21 +276,44 @@ inside WSL2 and are not part of the boot image.
 | **GNU Make** | Top-level build/test entry points (`Makefile`) | **Host only** — WSL2 build/test tooling; not in ISO/rootfs |
 | **Markdown** | Repository documentation (`README.md`, `docs/`, component READMEs) | **Repository docs only** (`NEXORA.txt` is the shipped text notice) |
 | **JSON, shell/config/lock formats** | Package/update manifests and test evidence (`*.json`), kernel config/fragment, lock pins, rootfs config (`*.conf`) | Manifests/config/fixtures as staged; data formats, not programming languages |
+| **TypeScript / React/TSX (planned Phase 8 UI)** | Planned UI source language and planned component layer for Settings, desktop shell and built-in apps; host TypeScript/React build tooling only | **Planned only — not present in Phase 5**; requires approved sandboxed on-device JS engine, signed UI bundles, native bridge and budget validation |
 
-**Explicit non-usage in Phase 5:** no Rust, Go, C++, JavaScript/TypeScript,
-Electron, Qt/GTK, or Python/Bash userland is shipped in the NEXORA image;
+**Explicit non-usage in Phase 5:** no Rust, Go, C++, or shipped
+JavaScript/TypeScript/Node.js/Electron userland is present in the NEXORA image;
 `nexora-sh` is a NEXORA freestanding C shell, not Bash. Host Python/Bash/Make
 exist only in the development environment (WSL2) and are not runtime
-dependencies of the OS.
+dependencies of the OS. TypeScript UI is **planned for Phase 8**, not used in
+Phase 5.
 
-**Future phases:** NEXORA code in Phases 6A/6B/8/9 is expected to continue in
-freestanding C with upstream-kernel C/assembly and host Bash/Python/Make
-tooling. Brave/Chromium integration (Phase 7, not started) would introduce
-upstream C++/web-technology components only under a future approved
+**Future phases:** native NEXORA system/userland code in Phases 6A/6B/8/9 is
+expected to continue in freestanding C with upstream-kernel C/assembly and host
+Bash/Python/Make tooling. **Phase 8 plans TypeScript as the UI source language**
+(with React/TSX as the planned component layer): TypeScript/React are compiled
+and bundled on the host in WSL2, and the signed UI bundle is executed on-device
+by an approved embeddable JS engine compiled into NEXORA with Landlock+seccomp
+sandboxing, memory/CPU quotas, no direct hardware/filesystem/network access by
+default, no telemetry and a narrow native bridge to the C compositor/settings/
+services—no Node.js, Electron, Chromium or browser DOM as the OS shell.
+Brave/Chromium integration (Phase 7, not started) would introduce upstream
+C++/web-technology components only under a future approved
 build/provenance/sandbox plan; no browser code or toolchain is present now.
 
 **Considered/future languages (not used in Phase 5):**
 
+- **TypeScript (planned Phase 8 UI):** the chosen future UI source language for
+  NEXORA settings/desktop/built-in app surfaces. It is not used in Phase 5;
+  Phase 8 must pin and license-review the TypeScript compiler and the approved
+  JS engine, document bundle/runtime size and memory/frame timings, and prove
+  sandbox/network-denial behavior within the lightweight budgets.
+- **JavaScript (generated UI runtime output):** the compiled/bundled artifact
+  executed by the approved on-device JS engine; not a native OS/kernel language
+  and not shipped in Phase 5.
+- **React/TSX (planned Phase 8 UI component layer):** allowed only as an
+  approved, pinned upstream UI library compiled to the JS engine and rendered
+  through a custom native NEXORA renderer—not a browser DOM, not Electron and
+  not Node.js. If React overhead exceeds the 2 GB RAM / ISO ≤2 GB / CPU-only
+  frame budget, the roadmap requires documenting and choosing a lighter
+  TypeScript UI layer rather than exceeding budgets.
 - **Rust:** not used anywhere in the Phase 5 image or build. It is a possible
   future option for memory-safe NEXORA components only after a freestanding
   (`no_std`/no host runtime) toolchain, reproducible-build, audit, provenance
@@ -297,13 +326,6 @@ build/provenance/sandbox plan; no browser code or toolchain is present now.
   assembly; NEXORA-owned code currently has no assembly files (C only). Future
   low-level boot/CPU-specific routines may use audited assembly only when
   necessary and documented in provenance.
-- **React / JavaScript / TypeScript:** not used and not planned for the native
-  NEXORA desktop. React is a web UI library requiring a JavaScript/browser
-  runtime; NEXORA's desktop is a freestanding C software-rendered compositor
-  with no Node.js, Electron or browser runtime, and adding one would conflict
-  with the lightweight, offline and security-by-default targets. Web/React
-  content would only run inside an approved browser engine in Phase 7, never
-  as the OS shell.
 
 ## Browser plan: Brave (target, not implemented)
 
@@ -593,14 +615,14 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   firmware/license provenance review.
 - **Production account management and installer-enrolled credentials**;
   development credentials are public test fixtures.
-- **Polished macOS-inspired original UI, end-to-end functional completeness and
-  broad hardware compatibility** — planned across Phases 6B/8 and tracked in
-  "Product goals and acceptance bar" above: Phase 5 has only basic in-process
-  views, teal/violet toggle, QEMU-only CPU rendering and no physical
-  integrated-graphics/no-GPU validation; dead-control-free completeness,
-  polished design system, absent-hardware graceful degradation and the
-  documented x86_64 UEFI support matrix must be implemented and proven before
-  any full-product claim.
+- **Polished macOS-inspired original UI, TypeScript UI stack, end-to-end
+  functional completeness and broad hardware compatibility** — planned across
+  Phases 6B/8 and tracked in "Product goals and acceptance bar" above: Phase 5
+  has only basic in-process C views, teal/violet toggle, QEMU-only CPU
+  rendering, no TypeScript/JS UI runtime and no physical integrated-graphics/
+  no-GPU validation; dead-control-free completeness, polished design system,
+  absent-hardware graceful degradation and the documented x86_64 UEFI support
+  matrix must be implemented and proven before any full-product claim.
 - Full structured PE/COFF unified kernel image (UKI) with production key
   custody, A/B system slots, boot-failure auto rollback/recovery and
   anti-rollback freshness.
@@ -631,6 +653,7 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
 | Connectivity (planned Wi-Fi/Bluetooth, Phase 9) | Must fit 2 GB RAM / ISO <= 2 GB with explicit firmware/driver footprint review | Not measured: no Wi-Fi/Bluetooth drivers, firmware or UI in Phase 5; required Phase 9 validation |
 | GPU requirement | None for desktop: integrated CPU graphics (Intel/AMD iGPU) and pure CPU software rendering at 1280x720+ are required paths; discrete GPU acceleration optional; no-display systems fall back to serial/headless | Phase 5 uses EFI framebuffer + CPU software renderer in QEMU only; physical integrated-only/no-GPU and no-display headless validation required in Phase 6B |
 | UI polish and responsiveness (planned Phase 8) | Original macOS-inspired polish; no dead controls; target ≤33 ms/frame (30 fps) for standard 1280x720 UI interactions with reduced-motion/low-end mode on CPU-only rendering | Phase 5 baseline in QEMU TCG: max observed frame render 81 ms; Phase 8 must optimize and measure on reference dual-core/2 GB RAM and physical integrated/CPU-only systems |
+| TypeScript UI stack (planned Phase 8) | TypeScript UI source with planned React/TSX component layer; approved embeddable JS engine, signed UI bundles, sandboxed with no network/telemetry by default; must fit 2 GB RAM, ISO ≤2 GB and 1280×720 CPU-only rendering | Not present/measured in Phase 5; Phase 8 must pin compiler/TS/React/engine provenance, measure engine+bundle size and runtime/frame overhead, prove sandbox isolation and fall back to a lighter TypeScript UI layer if React exceeds budgets |
 | Hardware compatibility | Target 100% compatibility across the documented, tested x86_64 UEFI support matrix (laptops, desktops, mini-PCs, VMs; integrated-only, discrete-GPU, CPU-rendered and no-display headless fallback) | Not verified: QEMU/OVMF only in Phase 5; per-model matrix in Phase 6B; no claim for untested hardware or 32-bit x86/ARM/legacy-BIOS-only platforms |
 | Functional completeness | 100% of shipped features work end-to-end and persist; no placeholders/dead controls; explicit errors and recovery | Not met in Phase 5: several views/settings are read-only or deferred and many subsystems are absent; tracked across Phases 6A-9 |
 | Security completeness | 100% of hard security requirements enforced and tested by default | Not complete in Phase 5: FDE/LUKS2, installer, production key custody, GUI app sandbox broker, anti-rollback/A-B slots and settings/connectivity permissions remain deferred (Phases 6A/6B/8/9) |
