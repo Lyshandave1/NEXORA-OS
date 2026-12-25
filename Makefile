@@ -1,32 +1,33 @@
-# NEXORA OS - Phase 4 build entry points
+# NEXORA OS - Phase 5 build entry points
 # Run from an Ubuntu WSL2 terminal in the repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 debug clean
+.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 test-m5 debug clean
 
 help:
 	@printf '%s\n' \
-		'NEXORA OS - Phase 4 (M4) targets' \
+		'NEXORA OS - Phase 5 (M5) targets' \
 		'' \
 		'  make doctor        Check the WSL2 build/test environment' \
 		'  make fetch         Download + verify the pinned Linux kernel source' \
 		'  make keys          Generate the NEXORA development Secure Boot keys' \
 		'  make init          Build stage 1 nexora-init and the tiny initramfs' \
-		'  make system        Build the NEXORA system manager + service + userland binaries' \
+		'  make system        Build the NEXORA system manager + service + userland + desktop binaries' \
 		'  make packages      Build the signed deterministic .nxp demo package' \
 		'  make apps          Build the SDK sample app welcome as a signed .nxp package' \
 		'  make updates       Build signed packages, the SDK app and the signed update bundle' \
-		'  make rootfs        Build the persistent ext4 NEXORA root filesystem image' \
+		'  make rootfs        Build the persistent ext4 NEXORA root filesystems (desktop + shell variant)' \
 		'  make kernel        Build the NEXORA Linux kernel (embeds stage 1 initramfs)' \
 		'  make iso           Build signed UEFI ISO + unsigned companion ISO' \
 		'  make run           Boot signed ISO in QEMU/OVMF Secure Boot' \
-		'  make test          Boot, signed package, update, userland and M4 app/update tests' \
+		'  make test          Run package, update, boot, userland, M4 and M5 desktop tests' \
 		'  make test-package  Host reproducibility/signature test for signed NXPKG2 .nxp' \
 		'  make test-update   Host reproducibility/signature test for NXUPD1 update bundles' \
 		'  make test-userland Secure Boot QEMU Phase 3 login/shell/sandbox/pkg test' \
 		'  make test-m4       Secure Boot QEMU Phase 4 signed update/rollback/app test' \
+		'  make test-m5       Secure Boot QEMU Phase 5 graphical desktop/software render test' \
 		'  make debug         Secure Boot QEMU + GDB breakpoint verification' \
 		'  make clean         Remove generated artifacts (keeps source cache)' \
 		'' \
@@ -74,6 +75,7 @@ test: iso
 	@python3 tests/qemu_boot_test.py
 	@python3 tests/qemu_userland_test.py
 	@python3 tests/qemu_m4_test.py
+	@python3 tests/qemu_m5_test.py
 
 test-package: updates
 	@python3 tests/package_test.py
@@ -86,6 +88,9 @@ test-userland: iso
 
 test-m4: iso
 	@python3 tests/qemu_m4_test.py
+
+test-m5: iso
+	@python3 tests/qemu_m5_test.py
 
 debug: iso
 	@python3 tests/qemu_debug_test.py
