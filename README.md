@@ -38,7 +38,7 @@ OVMF Secure Boot, 2048 MB RAM, 2 vCPU, VGA EDID 1280x720):
 | M5 QEMU test (`tests/qemu_m5_test.py`) | PASS in 16.3 s: splash + login + error screenshots, correct desktop login (`session=desktop`), five app views, close window, theme switch, unknown command, quit → login service restart and pixel-identical second login screen; 11 PNG screenshots at 1280x720 (921,600 nonblack pixels each, 68-84 sampled colours), distinct frame hashes, teal/violet accent pixel checks, passwords absent from serial/evidence |
 | Benchmarks / budgets | Desktop ready 11.07 s after boot start under TCG; 18 render timings max 81 ms (budget 1000 ms); idle memory 48,776 kB (~47.6 MiB) used of 2,009,152 kB at desktop ready (budget <= 512 MB); signed ISO 101,042,176 bytes (~101 MB / 96 MiB; budget <= 2 GB) |
 | Regression | `make test` PASS: package/update host tests, M2 Secure Boot boot test, M3 userland, M4 update/app, M5 desktop (TCG); `make debug` PASS with GDB breakpoints on the shell-session rootfs variant |
-| Deferred | FDE (dm-crypt/LUKS2 + Argon2id), installer/partitioning, production key custody, physical hardware, keyboard/mouse/evdev input stack, GPU acceleration, externally sandboxed GUI apps, full UKI, A/B slots |
+| Deferred | FDE (dm-crypt/LUKS2 + Argon2id), installer/partitioning, production key custody, physical hardware, laptop/USB/storage/input/GPU drivers, keyboard/mouse/evdev input stack, GPU acceleration, externally sandboxed GUI apps, full UKI, A/B slots (tracked in roadmap Phase 6) |
 
 Evidence is written to `build/artifacts/` (git-ignored):
 
@@ -94,6 +94,36 @@ signing key lives only in the WSL build cache**
 committed to Git or copied into the ISO. Development credentials and keys are
 for verification only; they are **not production secrets**. See
 [docs/security.md](docs/security.md).
+
+## Hardware compatibility and drivers (not implemented yet)
+
+**NEXORA OS does not claim 100% compatibility with all laptop brands or USB
+ports.** Phase 5 is verified only under QEMU/OVMF with emulated devices. The
+current kernel has `CONFIG_VIRTIO_BLK=y` for the root image, `CONFIG_FB_EFI=y`
+for the basic EFI framebuffer and `CONFIG_SERIAL_8250=y` for serial, but:
+
+- **USB is not supported**: `CONFIG_USB_SUPPORT` is unset — no xHCI/EHCI/UHCI,
+  USB HID or USB mass storage; USB ports/keyboards/drives will not work.
+- **Laptop storage not supported**: no SATA/AHCI, NVMe, SCSI or MMC/SD drivers;
+  rootfs expects virtio-blk `/dev/vda`.
+- **Input not supported**: no evdev, keyboard, mouse, touchpad or HID; the
+  desktop is driven over serial commands.
+- **Display**: EFI framebuffer only; no DRM/GPU driver, backlight or rotation.
+- **Power/ACPI**: no battery, AC, power button, thermal or watchdog drivers.
+- **Audio and Wi-Fi/Bluetooth/Ethernet**: disabled.
+- **No kernel modules** (`CONFIG_MODULES` unset); all support is built into one
+  kernel image.
+- **No real-disk installer/USB boot**; the 64 MB ext4 rootfs is embedded in
+  the ISO and attached as virtio-blk in QEMU. Laptop firmware also does not
+  trust the development Secure Boot keys.
+
+Driver/hardware enablement is tracked as **Phase 6 (planned)** in
+[docs/roadmap.md](docs/roadmap.md): USB controllers/HID/mass storage,
+SATA/AHCI/NVMe/MMC, PCIe, evdev input, ACPI power/thermal, GPU/DRM,
+module/firmware policy, real-disk installer/USB boot and per-model physical
+laptop validation. Realistic compatibility requires testing each laptop model;
+a blanket guarantee across every brand/port is not possible without physical
+hardware.
 
 ## Quick start (WSL2)
 
@@ -167,7 +197,7 @@ Full instructions, options and troubleshooting:
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) - design principles, boot flow, Phase 2/3/4/5 components, build data flow, budgets, limitations
+- [docs/architecture.md](docs/architecture.md) - design principles, boot flow, Phase 2/3/4/5 components, hardware/driver support matrix, build data flow, budgets, limitations
 - [docs/build-and-test.md](docs/build-and-test.md) - WSL2 build, Secure Boot/update signing workflow, QEMU tests, M3/M4/M5 credentials and keys, GDB debugging, troubleshooting
 - [docs/security.md](docs/security.md) - security requirements, per-requirement status, implemented hardening/auth/sandbox/update baseline, explicit gaps and non-claims
 - [docs/provenance.md](docs/provenance.md) - kernel/Argon2/TweetNaCl provenance and licenses, GPL-2.0/public-domain obligations, NEXORA-owned files, third-party components
