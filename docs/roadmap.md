@@ -1,15 +1,51 @@
 # NEXORA OS roadmap
 
 This roadmap is indicative. Phase 1, Phase 2, Phase 3 and Phase 4 are the
-milestones implemented in this repository.
+milestones implemented in this repository; Phase 1 is fully complete, while
+Phases 2-4 are complete for their implemented scope with explicitly deferred
+sub-items listed below. Phase 5 has not started yet.
+
+## Progress checklist
+
+- [x] **Phase 1 (M1) - Bring-up** - complete (2026-12-23)
+  - [x] Pinned upstream Linux 6.18.70 kernel and tracked config
+  - [x] NEXORA freestanding PID 1 in initramfs
+  - [x] UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test
+  - [x] Baseline hardening and docs
+- [x] **Phase 2 (M2) - Boot chain and base system** - complete for implemented scope (2026-12-23)
+  - [x] Signed kernel EFI stub + Secure Boot (OVMF dev PK/KEK/db)
+  - [x] Stage 1 initramfs switch-root to persistent ext4 root
+  - [x] NEXORA system manager (PID 1), oneshot + supervised daemons, restart handling
+  - [ ] Full PE/COFF UKI container *(deferred)*
+  - [ ] FDE/LUKS2 + Argon2id unlock, installer/partitioning *(deferred)*
+- [x] **Phase 3 (M3) - NEXORA userland** - complete for implemented scope (2026-12-24)
+  - [x] Argon2id authentication/login + privilege separation
+  - [x] Freestanding shell / base CLI
+  - [x] Landlock + seccomp sandbox foundation
+  - [x] Deterministic BLAKE2b-256 `.nxp` package verify/install/list
+  - [x] PID-1-inherited default-deny network policy
+  - [ ] FDE/LUKS2 unlock flow, installer/partitioning *(deferred)*
+- [x] **Phase 4 (M4) - Applications and updates** - complete for implemented scope (2026-12-24)
+  - [x] Pinned TweetNaCl Ed25519 verification + dev update signing key
+  - [x] Signed reproducible `NXPKG2` packages (`nexora-pkg`)
+  - [x] Per-app sandbox profile runtime (`nexora-app`) + shared Landlock helper
+  - [x] NEXORA SDK + signed sample app `welcome` (1.0 and 1.1)
+  - [x] Signed `NXUPD1` atomic update/rollback (`nexora-update`)
+  - [x] Host + QEMU M4 tests, full regression, documentation
+  - [ ] FDE/LUKS2 + Argon2id unlock, installer/partitioning *(deferred)*
+- [ ] **Phase 5 - Desktop experience and release hardening** - planned
+  - [ ] Graphical boot splash, graphical login, desktop shell/compositor
+  - [ ] Software rendering at 1280x720, apps/GUI integration
+  - [ ] Benchmarks + hardware validation against lightweight budgets
+  - [ ] FDE/installer/production key custody
 
 | Phase | Name | Scope | Status |
 | --- | --- | --- | --- |
-| 1 | M1 bring-up | Pinned upstream Linux kernel, NEXORA freestanding PID 1 in initramfs, UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test, baseline hardening, docs | **Implemented and verified** (2026-12-23) |
-| 2 | Boot chain and base system | Signed EFI-stub kernel image with Secure Boot verification (OVMF + NEXORA dev PK/KEK/db), stage 1 initramfs switch-root to persistent NEXORA ext4 root filesystem, NEXORA freestanding system/service manager (PID 1) with oneshot + supervised daemon services and restart handling | **Implemented and verified** (2026-12-23); full UKI container, installer, FDE/LUKS2 + Argon2id deferred |
-| 3 | NEXORA userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | **Implemented and verified** (2026-12-24) for the above; FDE/LUKS2 unlock flow and installer/partitioning explicitly deferred (host lacked cryptsetup tooling) |
-| 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | **Implemented and verified** (2026-12-24) for signed packages, app runtime/SDK, signed atomic update/rollback and sample app; **FDE/LUKS2 + installer still explicitly deferred** (same host tooling/kernel-config constraint) |
-| 5 | Desktop experience and release hardening | Graphical boot splash, graphical login, desktop shell/compositor, software rendering at 1280x720, polish, benchmark and hardware validation against the lightweight budgets; FDE/installer/production key custody | Planned |
+| 1 | M1 bring-up | Pinned upstream Linux kernel, NEXORA freestanding PID 1 in initramfs, UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test, baseline hardening, docs | ✅ **Done / implemented and verified** (2026-12-23) |
+| 2 | Boot chain and base system | Signed EFI-stub kernel image with Secure Boot verification (OVMF + NEXORA dev PK/KEK/db), stage 1 initramfs switch-root to persistent NEXORA ext4 root filesystem, NEXORA freestanding system/service manager (PID 1) with oneshot + supervised daemon services and restart handling | ✅ **Done for implemented scope** (2026-12-23); ⬜ full UKI container, installer, FDE/LUKS2 + Argon2id deferred |
+| 3 | NEXORA userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | ✅ **Done for implemented scope** (2026-12-24); ⬜ FDE/LUKS2 unlock flow and installer/partitioning deferred (host lacked cryptsetup tooling) |
+| 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
+| 5 | Desktop experience and release hardening | Graphical boot splash, graphical login, desktop shell/compositor, software rendering at 1280x720, polish, benchmark and hardware validation against the lightweight budgets; FDE/installer/production key custody | ⬜ **Planned (not started)** |
 
 ## Phase 4 deliverables (M4, verified 2026-12-24)
 

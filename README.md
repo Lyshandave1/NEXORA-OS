@@ -22,7 +22,7 @@ NEXORA root filesystem from earlier phases.
 > logo shown before NEXORA starts is controlled by the machine firmware, not
 > by the OS.
 
-## Phase 4 (M4) status: verified
+## Phase 4 (M4) status: ✅ verified
 
 Verified on 2026-12-24 in an Ubuntu 24.04 WSL2 build environment (QEMU TCG,
 OVMF Secure Boot, 2048 MB RAM, 2 vCPU):
@@ -49,7 +49,7 @@ Evidence is written to `build/artifacts/` (git-ignored):
 - `m3-userland-serial.log`, `m3-userland-test.json`, `m3-qemu.log` - Phase 3 regression evidence
 - `m2-*` - Phase 2 boot/debug regression evidence (two boots, screenshot, unsigned rejection, GDB)
 
-## Phase 3 (M3) status: verified
+## Phase 3 (M3) status: ✅ verified
 
 - Argon2id authentication/login (`root`/`nexora-dev` uid 0, `nexora`/`nexora-user`
   uid 1000 — development credentials only, never echoed on the serial console).
@@ -60,7 +60,7 @@ Evidence is written to `build/artifacts/` (git-ignored):
   (socket/io_uring syscalls return `EPERM`; no NIC drivers, `-nic none`).
 - Deterministic BLAKE2b-256 `.nxp` package verification/install/list.
 
-## Phase 2 (M2) status: verified
+## Phase 2 (M2) status: ✅ verified
 
 - Signed kernel EFI stub (`EFI/BOOT/BOOTX64.EFI`) with NEXORA development
   PK/KEK/db enrolled in per-run OVMF Secure Boot variables; no third-party
