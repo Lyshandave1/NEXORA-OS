@@ -39,8 +39,18 @@ remain deferred.
   - [x] Freestanding software rendering at 1280x720 + built-in desktop apps
   - [x] Benchmarks + QEMU validation against lightweight budgets (idle RAM, ISO size)
   - [x] M5 test + full regression + documentation
-  - [ ] Physical-hardware validation, keyboard/mouse input stack, externally sandboxed GUI apps *(deferred)*
+  - [ ] Physical-hardware validation, laptop/USB/storage/input/GPU drivers, externally sandboxed GUI apps *(deferred)*
   - [ ] FDE/installer/production key custody *(deferred)*
+- [ ] **Phase 6 - Hardware enablement and laptop compatibility** - planned (not started)
+  - [ ] USB stack: xHCI/EHCI/UHCI controllers, USB HID keyboard/mouse, USB mass storage, USB boot path
+  - [ ] Storage drivers: SATA/AHCI, NVMe, MMC/SD; PCIe ECAM/MSI and device discovery for physical laptops
+  - [ ] Input stack: `evdev`, keyboard, touchpad/mouse, HID; desktop keyboard/mouse interaction
+  - [ ] ACPI power/platform: battery, AC adapter, power button, thermal, lid/suspend policy
+  - [ ] Display: GPU/DRM drivers, backlight, rotation/panel quirks; EFI framebuffer fallback
+  - [ ] Driver packaging policy: built-in vs loadable modules, optional audio and Wi-Fi/Bluetooth with firmware provenance/licensing review
+  - [ ] Installer/partitioning on real disk, USB installer image, Secure Boot production key enrollment, FDE/LUKS2 + Argon2id
+  - [ ] Per-model physical laptop test matrix (QEMU controller tests plus real hardware runs); explicit support list and known-issue notes
+  - [ ] **Honest compatibility goal:** validate specific laptop models one by one; 100% compatibility across every laptop brand/port cannot be guaranteed without physical hardware testing
 
 | Phase | Name | Scope | Status |
 | --- | --- | --- | --- |
@@ -49,6 +59,7 @@ remain deferred.
 | 3 | NEXORA userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | ✅ **Done for implemented scope** (2026-12-24); ⬜ FDE/LUKS2 unlock flow and installer/partitioning deferred (host lacked cryptsetup tooling) |
 | 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
 | 5 | Desktop experience | Graphical boot splash, graphical Argon2id login, desktop shell/compositor with built-in apps, freestanding CPU software rendering at 1280x720, QEMU startup/render/idle-memory benchmarks, serial-driven interaction for automated tests | ✅ **Done for implemented scope** (2026-12-25); ⬜ physical-hardware validation, keyboard/mouse/evdev input stack, externally sandboxed GUI apps, **FDE/LUKS2 + installer + production key custody deferred** |
+| 6 | Hardware enablement and laptop compatibility | Real-laptop drivers and installer work: USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev input, ACPI battery/power/thermal, GPU/DRM display, optional audio/Wi-Fi with firmware provenance review, real-disk installer, Secure Boot production enrollment, FDE/LUKS2 | ⬜ **Planned (not started)**; 100% compatibility across all laptop brands/ports is not claimed — validation must be per model on physical hardware |
 
 ## Phase 5 deliverables (M5, verified 2026-12-25)
 
@@ -217,7 +228,42 @@ remain deferred.
 - `make test` regression: M2 PASS 28.4 s, M3 PASS 8.5 s, M4 PASS 7.9 s;
   `make debug` PASS 7.1 s.
 
+## Current hardware compatibility (as of Phase 5)
+
+**No 100% laptop compatibility claim.** NEXORA OS is verified only under
+QEMU/OVMF with emulated devices; it is not yet laptop-ready and several
+peripheral classes have no driver at all.
+
+| Hardware / port | Phase 5 status | Driver / config notes |
+| --- | --- | --- |
+| Boot / Secure Boot | Verified under QEMU/OVMF only | Signed kernel EFI stub with development keys; physical laptop firmware needs production key custody/MOK/db enrollment |
+| Root storage | Virtio-blk only (`/dev/vda`) | `CONFIG_VIRTIO_BLK=y`; `CONFIG_ATA`, `CONFIG_SATA_AHCI`, `CONFIG_BLK_DEV_NVME`, `CONFIG_SCSI`, `CONFIG_MMC` not enabled |
+| USB ports / USB boot | Not supported | `CONFIG_USB_SUPPORT` unset; no xHCI/EHCI/UHCI, USB HID or USB mass storage; USB ports will not work |
+| Internal keyboard/touchpad | Not supported | `CONFIG_INPUT_EVDEV`, keyboard, mouse, touchpad and `CONFIG_HID_SUPPORT` unset; desktop is driven over serial |
+| Display | Basic EFI framebuffer only | `CONFIG_FB_EFI=y`, fbdev software renderer; `CONFIG_DRM` unset (no Intel/AMD/NVIDIA GPU, backlight or rotation drivers) |
+| ACPI / power | Minimal ACPI core only | Battery, AC, power button, thermal and watchdog support unset |
+| Audio | Not supported | `CONFIG_SOUND`/`CONFIG_SND` unset |
+| Wi-Fi / Bluetooth / Ethernet | Disabled by design | `CONFIG_NETDEVICES` unset and no WLAN/NIC drivers; default-deny network policy |
+| Kernel modules | Not supported | `CONFIG_MODULES` unset; current image is a single built-in kernel, so adding drivers means enabling built-ins or designing a module policy |
+| Installer / real disk | Not implemented | 64 MB ext4 image embedded in ISO and attached as virtio-blk; no partitioning or USB install flow |
+
+To make NEXORA OS usable on physical laptops, Phase 6 (hardware enablement
+and laptop compatibility, planned) must add and QEMU-test these drivers,
+build a per-model physical-hardware test matrix, provide a real-disk
+installer/USB boot flow and production Secure Boot enrollment, and decide
+firmware/licensing policy for optional Wi-Fi/GPU firmware. A blanket “100%
+compatible with every laptop brand and USB port” guarantee is not possible
+without testing each model on real hardware.
+
 ## Deferred beyond Phase 5
+
+- **Hardware drivers and laptop compatibility**: USB (xHCI/EHCI/UHCI, HID,
+  mass storage), SATA/AHCI, NVMe, MMC, PCIe MSI/ECAM, evdev keyboard/touchpad,
+  ACPI battery/AC/power/thermal, GPU/DRM/backlight, audio, Wi-Fi/Bluetooth,
+  kernel module strategy and physical-hardware validation — planned as
+  **Phase 6 (hardware enablement and laptop compatibility)** above. Current
+  Phase 5 runtime is QEMU/OVMF only and does not claim 100% compatibility with
+  all laptop brands or USB ports.
 
 - **Full-disk encryption (dm-crypt/LUKS2 + Argon2id)** and its unlock flow
   (still not implemented: verification host has no `cryptsetup` and apt access
@@ -228,9 +274,13 @@ remain deferred.
 - **Production update/signing key custody**: development Secure Boot and
   Ed25519 update keys only; no HSM/offline signing, key rotation/revocation,
   dbx lifecycle, MOK/Microsoft CA path or production delivery channels.
-- **Physical-hardware validation**, keyboard/mouse/evdev or DRM/KMS input
-  stack, and GPU acceleration: Phase 5 desktop is a 1280x720 CPU software
-  renderer driven by the serial console under QEMU/OVMF only. Boot splash adds
+- **Physical-hardware validation, laptop drivers, keyboard/mouse/evdev or
+  DRM/KMS input stack, and GPU acceleration**: Phase 5 desktop is a 1280x720
+  CPU software renderer driven by the serial console under QEMU/OVMF only. No
+  USB, SATA/AHCI, NVMe, MMC, GPU/DRM, ACPI battery/power/thermal, audio, Wi-Fi
+  or keyboard/touchpad drivers are enabled; USB ports do not work in this
+  phase and 100% compatibility across laptop brands is not claimed. See
+  “Current hardware compatibility” and planned Phase 6 above. Boot splash adds
   a deliberate 2.5 s hold before login.
 - **Externally loaded GUI applications under `nexora-app` sandbox profiles**:
   desktop built-in apps run in-process in the compositor; the signed SDK app
