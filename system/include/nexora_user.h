@@ -70,6 +70,7 @@ typedef unsigned long nx_ulong;
 #define NX_SYS_reboot 169
 #define NX_SYS_sethostname 170
 #define NX_SYS_getdents64 217
+#define NX_SYS_clock_gettime 228
 #define NX_SYS_unshare 272
 #define NX_SYS_pipe2 293
 #define NX_SYS_seccomp 317
