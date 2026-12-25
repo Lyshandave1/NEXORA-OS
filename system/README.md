@@ -52,5 +52,11 @@ boot flow exists yet. 100% compatibility across all laptop brands and ports is
 not claimed. No browser or third-party desktop application is installed;
 **Brave is the planned target browser** (roadmap Phase 7, not integrated) and
 would require a runtime/sandbox/signing approach compatible with this
-freestanding userspace. See `docs/architecture.md`, `docs/security.md` and
+freestanding userspace. Functional Settings/Appearance, desktop shell/window
+management, accessibility, accounts UI, everyday system apps and
+sound/display/power/input settings are planned for roadmap Phase 8; Wi-Fi,
+Bluetooth, Ethernet, network manager/WPA2/WPA3, airplane mode and per-app
+network permissions are planned for roadmap Phase 9. Neither is implemented in
+Phase 5 (the built-in Settings view is read-only and only teal/violet theme
+toggle exists). See `docs/architecture.md`, `docs/security.md` and
 `docs/roadmap.md`.

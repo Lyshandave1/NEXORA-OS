@@ -34,4 +34,6 @@ runtime, and physical laptop/USB validation are planned for later phases (see
 `docs/roadmap.md` Phase 6B and Phase 7); 100% compatibility across all laptop
 brands/ports is not claimed. The real install-to-disk → reboot → sign-in →
 desktop flow is planned as Phase 6A (installer and first-boot account setup)
-plus Phase 6B (physical hardware).
+plus Phase 6B (physical hardware). Functional Settings/Appearance and everyday
+system apps are planned for Phase 8; Wi-Fi, Bluetooth, Ethernet and networking
+are planned for Phase 9 (no Wi-Fi/Bluetooth stack or settings UI exists yet).

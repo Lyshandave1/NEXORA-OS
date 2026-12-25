@@ -34,4 +34,6 @@ desktop flow tested on named laptop models.
 No browser is shipped in the Phase 5 boot image. **Brave is the planned target
 browser** (roadmap Phase 7, not installed); it is Chromium-based third-party
 software and needs runtime/sandbox/signing/provenance work before it can be
-added to a NEXORA image.
+added to a NEXORA image. Functional Settings/Appearance and Wi-Fi/Bluetooth/
+networking UI are also not boot components in Phase 5; they are planned for
+roadmap Phases 8/9 after the required hardware enablement.

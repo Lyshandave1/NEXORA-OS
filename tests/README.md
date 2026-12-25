@@ -84,3 +84,9 @@ There are no browser or Brave tests in Phase 5 (no browser is installed). The
 planned target browser is **Brave** (roadmap Phase 7, not started); browser
 launch/render/network/sandbox/signed-update acceptance tests are required
 there before any browser claim is made.
+
+There are no functional Settings/Appearance tests (roadmap Phase 8) or
+Wi-Fi/Bluetooth/network tests (roadmap Phase 9) yet; the Phase 5 image only
+has a read-only Settings view and teal/violet theme toggle, with no wireless/
+network drivers, firmware, stack or UI. Phase 8/9 acceptance tests are
+required before any settings/connectivity claim is made.

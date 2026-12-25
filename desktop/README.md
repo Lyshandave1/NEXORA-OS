@@ -25,3 +25,12 @@ reference-laptop acceptance goal after the Phase 6A installer is built.
 No browser is installed in Phase 5. **Brave is the planned target browser**
 (roadmap Phase 7, not started); it is not yet integrated into the built-in
 desktop and has no sandbox/runtime/signing implementation or evidence yet.
+
+The built-in **Settings** view is read-only status in Phase 5 and Appearance is
+limited to the teal/violet theme toggle. A functional Settings hub, Appearance
+(light/dark, accents, wallpapers, fonts, icons, panel/dock, animations, high
+contrast), window management/notifications/workspaces, accessibility, accounts/
+session, everyday apps and sound/display/power/input settings are planned for
+roadmap **Phase 8**. Wi-Fi, Bluetooth, Ethernet, airplane mode, WPA2/WPA3 and
+per-app network permissions are planned for roadmap **Phase 9** and are not
+implemented or claimed yet.

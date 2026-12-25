@@ -23,4 +23,6 @@ boot sign-in) and Phase 6B (physical hardware), with no 100% compatibility
 guarantee across all laptop brands or ports. **Brave is the planned target
 browser** (roadmap Phase 7, not started): no browser build/packaging tooling
 exists yet, and Brave integration needs runtime/sandbox/signing/provenance
-work before tooling can be added.
+work before tooling can be added. Functional Settings/Appearance UI and
+everyday apps are roadmap Phase 8; Wi-Fi/Bluetooth/networking drivers, firmware
+and UI are roadmap Phase 9. No build/packaging tooling for those exists yet.
