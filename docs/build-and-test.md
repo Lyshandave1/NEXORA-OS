@@ -715,6 +715,9 @@ re-signs the ISO/packages/update bundle.
 | There is no “Install NEXORA OS” menu / cannot install to disk | Expected: the installer program, disk partitioning, UEFI boot entry and install-time account setup are planned as roadmap Phase 6A; current ISO is a QEMU live/test image with fixed development credentials |
 | Desktop not usable on physical laptop | Expected: only EFI framebuffer + serial input are enabled; no evdev keyboard/touchpad, GPU/DRM, backlight or ACPI power drivers |
 | Brave/browser missing or cannot browse in Phase 5 | Expected: no browser or third-party desktop software is installed. **Brave is the planned target browser** in roadmap Phase 7, not yet integrated; the image also has no network stack/NIC drivers or exposed network (`-nic none`, default-deny seccomp), and no browser security/performance claim is made |
+| Settings has no editable controls / Appearance only toggles teal-violet | Expected in Phase 5: the built-in Settings view is read-only status (display/layout/renderer/theme/compositor/input) and `t` only toggles teal/violet. Functional Settings/Appearance (light/dark, wallpaper, accents, fonts, panel/dock, etc.) is planned for roadmap Phase 8 |
+| No Wi-Fi networks / no Bluetooth / cannot pair a device | Expected in Phase 5: no Wi-Fi/Bluetooth/Ethernet driver, firmware, HCI/wireless stack, supplicant or settings UI exists; the image boots with `-nic none` and default-deny network. Connectivity is planned as roadmap Phase 9 after Phase 6B hardware enablement; no Wi-Fi/Bluetooth claim is made |
+| No sound, brightness, battery, multi-monitor or keyboard/mouse settings | Expected: audio, ACPI battery/power, GPU/DRM and input drivers are not enabled and the UI is serial-only; hardware enablement is Phase 6B and user-facing settings are Phase 8 |
 | M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
 | M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
 | Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
@@ -754,4 +757,7 @@ re-signs the ISO/packages/update bundle.
   dm-crypt/LUKS2 options. Desktop interaction in tests is serial-driven because
   no keyboard/mouse/evdev stack is enabled. No browser/Brave tests exist in
   Phase 5; the planned Brave browser target (roadmap Phase 7) is not installed
-  and has no acceptance evidence yet.
+  and has no acceptance evidence yet. No functional Settings/Appearance tests
+  (roadmap Phase 8) or Wi-Fi/Bluetooth/network tests (roadmap Phase 9) exist;
+  connectivity drivers/firmware/network stack/settings UI are all absent in
+  Phase 5, so no settings or connectivity test evidence is claimed.
