@@ -1,6 +1,6 @@
-# Building and testing NEXORA OS (Phase 4)
+# Building and testing NEXORA OS (Phase 5)
 
-All Phase 4 commands are designed for an Ubuntu 24.04 WSL2 distribution on
+All Phase 5 commands are designed for an Ubuntu 24.04 WSL2 distribution on
 Windows. The repository can live on the Windows drive (paths with spaces are
 supported); kernel source, Argon2/TweetNaCl source/objects, objects and
 development keys are cached inside the WSL ext4 filesystem at
@@ -9,10 +9,10 @@ development keys are cached inside the WSL ext4 filesystem at
 The WSL distribution is build/test tooling only. Nothing from the Ubuntu
 rootfs is copied into the ISO or root filesystem image; the images contain
 only the pinned upstream Linux kernel, its embedded NEXORA stage 1 initramfs,
-the compiled NEXORA system/userland binaries + rootfs overlay + signed `.nxp`
-packages + signed update bundle + update public key, the pinned PHC Argon2
-reference objects linked into NEXORA binaries, the pinned TweetNaCl object
-linked into package/update tools, and generated boot/root structures.
+the compiled NEXORA system/userland/desktop binaries + rootfs overlay + signed
+`.nxp` packages + signed update bundle + update public key, the pinned PHC
+Argon2 reference objects linked into NEXORA binaries, the pinned TweetNaCl
+object linked into package/update tools, and generated boot/root structures.
 
 ## 1. One-time environment setup
 
@@ -48,15 +48,16 @@ Environment summary:
   update keys : /home/<user>/.cache/nexora-os/build/update-keys
   KVM    : not available (QEMU will use TCG software emulation)  # or available
 
-Phase 4 build environment: OK
+Phase 5 build environment: OK
 ```
 
 ### KVM (optional)
 
 If `/dev/kvm` exists but your user is not in the `kvm` group, QEMU falls back
-to TCG software emulation. The tests pass either way (about 20 s for the Secure
-Boot boot test, 8-10 s for the interactive M3/M4 tests and 4 s for the debug
-test in TCG on the verification machine). To try KVM:
+to TCG software emulation. The tests pass either way (about 21-34 s for the
+Secure Boot boot test, 9-12 s for M3, 8-10 s for M4, 16 s for the M5 desktop
+test and 4-7 s for the debug test in TCG on the verification machine). To try
+KVM:
 
 ```bash
 sudo usermod -aG kvm "$USER"
@@ -179,21 +180,24 @@ make rootfs
 `scripts/build-system.sh` first runs `scripts/build-argon2.sh` (pinned PHC
 Argon2 `20190702` -> `argon2.o`, `core.o`, `ref.o`, `blake2b.o` in the WSL
 cache) and `scripts/build-tweetnacl.sh` (pinned TweetNaCl `20140427` ->
-`tweetnacl.o`, public domain), then compiles twelve freestanding ELF64
+`tweetnacl.o`, public domain), then compiles fourteen freestanding ELF64
 binaries with no libc (audited for no dynamic loader / no undefined symbols):
 
 - `nexora-init` (~11 KB) - system manager PID 1 after switch-root
 - `nexora-boot-report` (~10 KB) - oneshot boot report
+- `nexora-splash` (~10.5 KB) - Phase 5 oneshot graphical boot splash
 - `nexora-heartbeat` (~9 KB) - heartbeat daemon
 - `nexora-restart-probe` (~9 KB) - daemon restart probe
 - `nexora-passwd` (~25 KB) - Argon2id PHC hash/verify helper
-- `nexora-login` (~25 KB) - Argon2id serial login daemon (`/sbin/nexora-login`)
+- `nexora-login` (~30 KB) - Argon2id login daemon (`/sbin/nexora-login`) with
+  Phase 5 graphical login screen
 - `nexora-sh` (~10 KB) - base CLI/interactive shell
 - `nexora-sandbox` (~10 KB) - Landlock + seccomp launcher
 - `nexora-probe` (~9 KB) - sandbox/network probe used by tests
 - `nexora-pkg` (~23 KB) - signed `NXPKG2` verify/install/list package manager
 - `nexora-app` (~10 KB) - per-app profile sandbox runtime
 - `nexora-update` (~28 KB) - signed `NXUPD1` atomic update/rollback tool
+- `nexora-desktop` (~21.5 KB) - Phase 5 desktop shell/software compositor
 
 `scripts/build-packages.sh` runs `scripts/build-packages.py`, producing
 `build/packages/nexora-hello-1.0.nxp` (285 bytes, signed `NXPKG2`, BLAKE2b-256
@@ -215,16 +219,21 @@ version 1.1, containing signed `nexora-app-welcome-1.1.nxp` and
 
 `scripts/build-rootfs.sh` stages `rootfs/` (including `users.conf` generated at
 build time with `nexora-passwd` Argon2id hashes, probe fixtures and the app
-profile directory), all binaries (`nexora-app`, `nexora-update`), signed
-packages under `/var/lib/nexora/packages/` (`nexora-hello-1.0.nxp`,
+profile directory), all binaries (`nexora-app`, `nexora-update`,
+`nexora-splash`, `nexora-desktop`), signed packages under
+`/var/lib/nexora/packages/` (`nexora-hello-1.0.nxp`,
 `nexora-app-welcome-1.0.nxp`), the signed update bundle and negative fixtures
 under `/var/lib/nexora/updates/`, and `update.pub` as
 `/etc/nexora/update.pub`. It normalizes ownership inside `fakeroot`
 (root:root except `/home/nexora` 1000:1000; `/root` 0700,
-`/etc/nexora/users.conf` 0600, `/tmp` 1777), creates
-`build/nexora-rootfs.ext4` (64 MB, ext4, label `NEXORA_ROOT`, fixed UUID),
-verifies it with `e2fsck -fn`, and writes `nexora-rootfs.ext4.sha256`. The root
-image contains no host libraries, Ubuntu userland or distribution packages.
+`/etc/nexora/users.conf` 0600, `/tmp` 1777), creates the default
+`build/nexora-rootfs.ext4` with `/etc/nexora/session.conf` = `desktop`
+(64 MB, ext4, label `NEXORA_ROOT`, fixed UUID), verifies it with
+`e2fsck -fn`, and writes `nexora-rootfs.ext4.sha256`. It then creates the
+variant `build/nexora-rootfs-shell.ext4` with `session.conf` = `shell` for the
+text-mode regression/debug tests. Neither root image contains host libraries,
+Ubuntu userland or distribution packages. The signed ISO embeds the default
+desktop root image as `/nexora/rootfs.ext4`.
 
 ### 2.3a Development accounts and keys (verification only)
 
@@ -283,7 +292,11 @@ Runs, in order:
 4. `tests/qemu_userland_test.py` (`make test-userland`) - Phase 3 interactive
    login/shell/sandbox/package/network test over the QEMU serial console.
 5. `tests/qemu_m4_test.py` (`make test-m4`) - Phase 4 interactive signed
-   package/app/update/rollback test over the QEMU serial console.
+   package/app/update/rollback test over the QEMU serial console (uses the
+   `nexora-rootfs-shell.ext4` variant).
+6. `tests/qemu_m5_test.py` (`make test-m5`) - Phase 5 graphical splash/login/
+   desktop software-render test with 1280x720 screenshots, serial-driven
+   commands and QEMU monitor screendumps (uses the default desktop rootfs).
 
 ### 3.1 Signed package reproducibility test
 
@@ -475,9 +488,71 @@ Environment overrides: `NEXORA_M4_TIMEOUT`, `NEXORA_M4_MARKER_TIMEOUT`,
 `NEXORA_TEST_MEM` (default 2048), `NEXORA_ACCEL`, `NEXORA_ARTIFACT_DIR`,
 `NEXORA_KEY_DIR`.
 
-Note: `make test` as a whole passed on 2026-12-24 with package test PASS,
-update test PASS, M2 boot test PASS, M3 userland test PASS and M4 update/app
-test PASS (TCG).
+### 3.6 Phase 5 graphical desktop test
+
+`tests/qemu_m5_test.py` (`make test-m5`, also part of `make test`) boots the
+signed ISO with a private copy of the default desktop rootfs under Secure Boot
+OVMF, 2048 MB RAM, 2 vCPU, `-nic none`, `-device VGA,edid=on,xres=1280,yres=720`,
+serial Unix socket and a QEMU monitor Unix socket for `screendump`. It verifies:
+
+- `NEXORA-BOOT-REPORT: secure-boot=1`, `lockdown=integrity`, the `splash`
+  oneshot, `NEXORA-SPLASH: rendered ... logical=1280x720 render_ms=...
+  hold_ms=2500`, and `service splash exited status=0`; captures the splash
+  screenshot before login starts;
+- `NEXORA-GUI: screen stage=credentials` and `NEXORA-LOGIN: ready`, captures
+  the login screenshot;
+- wrong password for `nexora`: `stage=password`, `stage=error`,
+  `NEXORA-AUTH: login failed user=nexora`, `Login incorrect`, next prompt;
+  captures the error screenshot (password absent from transcript/evidence);
+- correct `nexora`/`nexora-user`: `stage=password`, `stage=verifying`,
+  `stage=granted`, `NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000
+  session=desktop`, `NEXORA-DESKTOP: compositor ready width=1280 height=720
+  bpp=32 logical=1280x720 uid=1000 ...`, idle memory line `NEXORA-DESKTOP:
+  memory mem_total_kb=...`; captures the desktop Welcome view;
+- serial commands `2` files, `3` terminal, `4` settings, `5` about, `0` close,
+  `1` welcome, `t` theme switch to violet (`last=THEME -> VIOLET`), `bogus`
+  unknown command (`last=UNKNOWN COMMAND: bogus`), `q` quit
+  (`NEXORA-DESKTOP: exit frames=9 ...`), capturing a screenshot after each
+  visual state;
+- PID 1 logs `service login exited status=0`, `restarting daemon login`, and
+  the graphical login screen returns; the second login screenshot must be
+  pixel-identical to the first;
+- all 11 screenshots are 1280x720, with >= 500,000 non-black pixels, >= 2,000
+  bright pixels, >= 20 sampled colours; splash/login/error/app/theme frames
+  have distinct raster SHA-256 hashes; teal vs violet accent-strip pixels are
+  checked exactly; panel/card pixel checks;
+- idle memory from `/proc/meminfo` is within the 512 MB budget, every recorded
+  `render_ms` is <= 1000 ms, and signed ISO size is <= 2 GB;
+- passwords (`nexora-user`, `phase5-wrong-secret`) must not appear in the
+  serial transcript or recorded entries; unexpected error/panic text fails the
+  test.
+
+Evidence written to `build/artifacts/`:
+
+| File | Content |
+| --- | --- |
+| `m5-splash.png`, `m5-login.png`, `m5-login-error.png` | Boot splash, graphical login and login error frames |
+| `m5-desktop-welcome.png`, `m5-desktop-files.png`, `m5-desktop-terminal.png`, `m5-desktop-settings.png`, `m5-desktop-about.png`, `m5-desktop-empty.png`, `m5-desktop-violet.png` | Desktop shell views, themes and window-close frame |
+| `m5-relogin.png` | Login screen after quitting the desktop (pixel-identical check) |
+| `m5-desktop-serial.log` | Full serial transcript |
+| `m5-desktop-test.json` | Pass/fail, timings, render ms values, idle memory, screenshot stats/hashes, event log, failure reasons |
+| `m5-qemu.log` | QEMU stdout/stderr |
+
+Environment overrides: `NEXORA_M5_TIMEOUT` (default 180),
+`NEXORA_M5_MARKER_TIMEOUT` (default 30), `NEXORA_TEST_MEM` (default 2048),
+`NEXORA_ACCEL`, `NEXORA_ARTIFACT_DIR`, `NEXORA_KEY_DIR`.
+
+Verified result on 2026-12-25 (TCG, Secure Boot OVMF): PASS in 16.33 s;
+splash ready 5.05 s, desktop ready 11.07 s after boot start; `render_ms` values
+`[31, 39, 39, 41, 39, 36, 37, 37, 77, 78, 77, 77, 73, 50, 74, 76, 81, 38]`
+(max 81 ms); idle memory 48,776 kB used of 2,009,152 kB (budget 524,288 kB);
+ISO 101,042,176 bytes; all 11 screenshots 1280x720 with 921,600 non-black
+pixels.
+
+Note: `make test` as a whole passed on 2026-12-25 with package test PASS,
+update test PASS, M2 boot test PASS (33.6 s), M3 userland PASS (11.5 s), M4
+update/app PASS (10.4 s) and M5 desktop PASS (16.3 s, TCG). `make debug`
+passed on the shell-session rootfs variant.
 
 ## 4. GDB debug verification
 
@@ -630,6 +705,11 @@ re-signs the ISO/packages/update bundle.
 | M3/M4 `nexora-pkg verify` fails | Ensure the package was staged (rebuild `make rootfs iso`) and `update.pub` was staged; tampered fixtures must fail with `reason=signature` |
 | M4 `nexora-app` exits 126 | Profile must exist at `/etc/nexora/apps/<app>.conf` with matching `name=`, valid absolute `exec=` and readable `ro=`/`rw=` paths; check `m4-userland-serial.log` for the failing stage |
 | M4 update apply fails with certificate/signature error | Ensure `build/updates/nexora-update-1.1.nxu` was built with the same development key as `/etc/nexora/update.pub`; remove `~/.cache/nexora-os/build/update-keys` and rebuild only if intentionally rotating the dev key |
+| M5 says `cannot open framebuffer (fd 3 or /dev/fb0)` | The desktop expects login to pass the root-opened fb as fd 3; running it manually requires root `/dev/fb0` access and `CONFIG_FB_DEVICE=y` |
+| M5 fails `required kernel option CONFIG_FB_DEVICE=y` or `/dev/fb0` missing | Apply the updated kernel fragment/config and rebuild `make kernel iso` |
+| M5 timeout waiting for `NEXORA-GUI: screen stage=credentials` | Check `m5-desktop-serial.log` and `m5-qemu.log`; ensure EDID requested 1280x720, `/dev/fb0` exists, and the default rootfs has `session.conf=desktop` (shell variant intentionally skips graphical login) |
+| M5 screenshot mismatch / `second login screen is not pixel-identical` | Software rendering is deterministic; check for leftover console output overwriting the framebuffer after oneshots or a changed desktop/login draw path |
+| M3/M4 test runs in desktop mode or times out | Those tests must use `build/nexora-rootfs-shell.ext4`; the boot test uses the default desktop rootfs and its screenshot is the graphical login |
 | M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
 | M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
 | Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
@@ -649,7 +729,11 @@ re-signs the ISO/packages/update bundle.
   (`-serial unix:...,server=on,wait=off`); Landlock ABI reported 7; Argon2
   objects built from pinned PHC source `20190702`; TweetNaCl object built from
   pinned `20140427` source.
+- Phase 5 desktop test: same Secure Boot OVMF setup with VGA EDID
+  1280x720, serial console and QEMU monitor screendump; CPU software rendering;
+  idle memory from `/proc/meminfo`; all 11 screenshots 1280x720 PNG evidence.
 - All results are from emulated QEMU/OVMF; physical hardware was not tested
-  in Phase 4. FDE/LUKS2 + installer were not implemented due to missing host
+  in Phase 5. FDE/LUKS2 + installer were not implemented due to missing host
   `cryptsetup` tooling (apt access blocked) and the kernel config lacking
-  dm-crypt/LUKS2 options.
+  dm-crypt/LUKS2 options. Desktop interaction in tests is serial-driven because
+  no keyboard/mouse/evdev stack is enabled.
