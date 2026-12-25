@@ -111,12 +111,13 @@ unset, so all built-in code is in the single signed kernel image.
 
 Hardware enablement is planned as roadmap Phase 6A (installer/first-boot
 sign-in) and Phase 6B (physical hardware drivers, physical USB installer and
-per-model validation). Before shipping optional
-Wi-Fi/GPU firmware or driver blobs, their licenses and redistribution terms
-must be reviewed and recorded here; any new kernel drivers remain upstream
-Linux (GPL-2.0-only) and userspace stays NEXORA freestanding. No physical
-laptop compatibility is claimed in Phase 5, and no 100% compatibility across
-laptop brands/USB ports is guaranteed.
+per-model validation). Before shipping optional Wi-Fi/Bluetooth/Ethernet
+firmware or driver blobs (roadmap Phase 9 connectivity), their licenses and
+redistribution terms must be reviewed and recorded here; any new kernel
+drivers remain upstream Linux (GPL-2.0-only) and userspace stays NEXORA
+freestanding. No Wi-Fi/Bluetooth firmware, driver or network stack is present
+in Phase 5, and no physical laptop compatibility is claimed; no 100%
+compatibility across laptop brands/USB ports is guaranteed.
 
 ## Planned Brave browser (not present in Phase 5)
 
