@@ -220,6 +220,17 @@ what is deferred to later phases.
   prerequisites and the 2 GB RAM/ISO-size budgets must also be validated. No
   browsing, network-isolation or browser-update security claim is made for
   Phase 5.
+- **Settings/Appearance, Wi-Fi and Bluetooth are not implemented (roadmap
+  Phases 8/9).** The Phase 5 Settings view is read-only and only teal/violet
+  theme switching exists; there is no persistent settings service, accessibility
+  or account-management UI. There is no Wi-Fi/Bluetooth/Ethernet driver,
+  firmware, network manager, WPA2/WPA3 supplicant or connectivity UI. Phase 8/9
+  security requirements: explicit user-initiated connections, default-deny
+  firewall with per-app network permissions, no background telemetry, restricted
+  storage of Wi-Fi/Bluetooth pairing secrets with no plaintext logging,
+  upstream audited WPA cryptography (no custom crypto), firmware/license
+  provenance review, and no wireless scanning/radio activity when disabled.
+  No connectivity or settings-security claim is made until tested.
 - **FDE (dm-crypt/LUKS2 + Argon2id) is not implemented**; the ext4 root
   filesystem is stored unencrypted in the ISO and on the attached virtio-blk
   disk. This was deferred because the verification host has no `cryptsetup`
@@ -306,3 +317,6 @@ what is deferred to later phases.
   physical validation without a 100% all-laptop guarantee. No browser,
   Brave/Chromium or network/browser test exists in Phase 5; the Brave browser
   target is planned for Phase 7 and is not yet installed or security-validated.
+  No functional Settings/Appearance UI or Wi-Fi/Bluetooth stack/UI exists in
+  Phase 5 (roadmap Phases 8/9); no settings or connectivity security claim is
+  made yet.
