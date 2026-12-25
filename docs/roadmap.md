@@ -3,8 +3,21 @@
 This roadmap is indicative. Phases 1-5 are the milestones implemented in this
 repository; Phase 1 is fully complete, while Phases 2-5 are complete for their
 implemented scope with explicitly deferred sub-items listed below. Physical
-hardware validation, FDE/LUKS2, the installer, production key custody and the
-planned Brave browser/third-party software integration remain deferred.
+hardware validation, FDE/LUKS2, the installer, production key custody,
+Settings/Appearance, Wi-Fi/Bluetooth and the planned Brave browser/third-party
+software integration remain deferred.
+
+Planned phases after Phase 5:
+
+- **Phase 6A** - installer and first-boot sign-in (QEMU acceptance first)
+- **Phase 6B** - physical hardware enablement, real-laptop install/sign-in flow
+  and per-model validation
+- **Phase 7** - applications, browser and software ecosystem (target browser:
+  **Brave**)
+- **Phase 8** - Settings hub, Appearance, desktop completeness and everyday
+  built-in apps
+- **Phase 9** - connectivity: Wi-Fi, Bluetooth, Ethernet/network settings and
+  secure network policy
 
 ## Progress checklist
 
@@ -41,6 +54,7 @@ planned Brave browser/third-party software integration remain deferred.
   - [x] M5 test + full regression + documentation
   - [ ] Physical-hardware validation, laptop/USB/storage/input/GPU drivers *(deferred to Phase 6A/6B)*
   - [ ] FDE/installer/production key custody *(installer Phase 6A; FDE and production key custody Phase 6B)*
+  - [ ] Functional Settings/Appearance, Wi-Fi, Bluetooth and everyday system apps *(deferred to Phase 8/9)*
   - [ ] Externally sandboxed GUI apps and third-party software *(deferred to later phases; browser target Brave in Phase 7)*
 - [ ] **Phase 6A - Installer and first-boot sign-in (QEMU acceptance first)** - planned (not started)
   - [ ] Installer program/app carried by the NEXORA ISO: select target disk, confirm, create GPT partition layout (EFI system partition + ext4 root partition) and format
@@ -69,6 +83,28 @@ planned Brave browser/third-party software integration remain deferred.
   - [ ] Validate browser resource use against lightweight budgets (RAM, ISO/rootfs size, startup, and 1280x720 rendering on 2 GB RAM) and document any required budget revision
   - [ ] Browser acceptance tests: launch from the desktop, render a page to the framebuffer, exercise HTTPS browsing/downloads, reject a tampered Brave package/update, and verify the sandbox blocks unauthorized files/network; run in QEMU first, then on physical laptop hardware after Phase 6B
   - [ ] Additional third-party or NEXORA applications after the browser baseline; each needs signed packaging, sandbox profile, provenance review and update path
+- [ ] **Phase 8 - Settings, Appearance and desktop completeness** - planned (not started)
+  - [ ] **Functional Settings app/hub** replacing the Phase 5 read-only Settings view: searchable categories, persistent user/system settings, permission-aware writes, keyboard/mouse navigation and reset-to-defaults
+  - [ ] **Appearance settings:** light/dark/system mode; accent colors; teal/violet/custom themes; wallpaper picker and lock/login screen styling; font family/text size; icon and cursor themes; panel/dock position, size, auto-hide and layout; window decorations, corner radius, transparency and animation toggles; high-contrast mode; live preview and per-user persistence
+  - [ ] **Desktop shell and window management:** launcher/app search, quick-settings/status area, notification center with Do Not Disturb, clipboard history, workspaces/virtual desktops, window move/resize/minimize/maximize/snap/tile, Alt-Tab app switcher, lock screen/screensaver, and graphical logout/restart/shutdown
+  - [ ] **Accounts and session:** user/account management UI (Argon2id password change, lock/switch/logout, first-boot enrolled account integration), session options and secure auto-login toggle (default off)
+  - [ ] **Input and devices:** keyboard layout/repeat rate/shortcuts; mouse speed/acceleration/scroll; touchpad tap/scroll/gestures; touchscreen and tablet settings; device list with safe eject for removable storage (hardware enablement from Phase 6B)
+  - [ ] **Sound and notifications:** volume/mute, output and input device selection, per-app volume, event sounds, notification preferences and Do Not Disturb (requires Phase 6B audio support)
+  - [ ] **Date, time, language and region:** timezone/manual time/NTP, 12/24-hour format, locale, date/number formats, keyboard layouts and input methods (offline defaults; no telemetry)
+  - [ ] **Display and power:** resolution/scale/rotation/refresh rate, multi-monitor arrangement, brightness/night light, battery status, power modes, lid/power-button/suspend policy (requires Phase 6B GPU/power drivers)
+  - [ ] **Accessibility:** screen reader, magnifier, high contrast, large text, cursor size, sticky keys, keyboard navigation, reduced motion and color filters
+  - [ ] **Everyday system apps:** real file manager over ext4, terminal emulator launching `nexora-sh`, text editor, archive manager, image viewer, media player, calculator, screenshot/screen recorder, system monitor, storage/disk manager, software/update center (signed `nexora-update` apply/rollback UI), backup/restore and factory-reset/recovery UI
+  - [ ] **Privacy and security dashboard:** per-app permissions, network permissions/firewall status, sandbox state, telemetry-off status, Secure Boot/FDE/lock state and update status; explicit per-app consent with no background telemetry
+  - [ ] **Phase 8 acceptance tests:** Settings search/persistence/category navigation, Appearance live switch + pixel evidence, window management/notifications/workspaces, accounts/password change, accessibility, each everyday app, update/rollback/recovery UI; run in QEMU first and on physical hardware after Phase 6B
+- [ ] **Phase 9 - Connectivity: Wi-Fi, Bluetooth and networking** - planned (not started)
+  - [ ] **Driver and firmware foundation:** upstream Wi-Fi (`cfg80211`/`mac80211` plus vendor drivers/firmware), Bluetooth (HCI over USB/UART plus firmware) and Ethernet NIC support; license, provenance and redistribution review recorded in `docs/provenance.md` before any firmware/driver blob is added; no host-distro drivers/firmware copied into NEXORA images
+  - [ ] **NEXORA network stack and network manager service:** DHCP client, DNS resolver, WPA2/WPA3 supplicant (upstream audited implementation; no custom crypto), interface/route management and explicit user-initiated connections; preserve default-deny networking, per-app network permissions/firewall, no telemetry and no background network without explicit policy
+  - [ ] **Wi-Fi settings:** scan/list networks with signal and security type, connect/disconnect, WPA2/WPA3-Personal (and Enterprise if implemented), saved networks, auto-connect toggle, hidden SSID, MAC address randomization, metered-connection flag, airplane mode, captive-portal flow and clear error messages; credentials stored in restricted storage and never logged in plaintext
+  - [ ] **Bluetooth settings:** Bluetooth on/off and airplane mode, discovery/pairing with confirmation, trusted-device management, audio profiles (A2DP/HFP), input devices (keyboard/mouse/gamepad), file transfer/other profiles only if explicitly implemented; pairing keys stored restricted and no scanning when disabled
+  - [ ] **Ethernet and network details:** link status, DHCP or static IPv4, DNS settings, proxy/VPN hooks only if later designed, network diagnostics, data-usage/metering view, hotspot/tethering only if explicitly designed and secured
+  - [ ] **Desktop integration:** Wi-Fi/Bluetooth/airplane-mode indicators and quick toggles in the panel and Settings, connection notifications, per-network details and forget/connect actions
+  - [ ] **Connectivity security:** WPA2/WPA3 via upstream audited crypto, firewall/default-deny enforcement, per-app network allow/deny rules, Bluetooth pairing security review, wireless attack-surface review and firmware/license provenance review; no custom cryptography
+  - [ ] **Phase 9 acceptance tests:** isolated QEMU network with emulated NIC and virtual Wi-Fi/Bluetooth where available; WPA2/WPA3 connect/disconnect, wrong-credential rejection, per-app network allow/deny and firewall denial, Bluetooth pair/trust/remove, airplane-mode off state, credential-not-logged checks; then physical hardware validation in the Phase 6B per-model matrix. No connectivity support is claimed until QEMU and physical evidence exist
 
 | Phase | Name | Scope | Status |
 | --- | --- | --- | --- |
@@ -80,6 +116,27 @@ planned Brave browser/third-party software integration remain deferred.
 | 6A | Installer and first-boot sign-in | Installer in the ISO: target disk selection, GPT EFI+ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI boot entry, install-time username/Argon2id password setup, reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test | ⬜ **Planned (not started)**; QEMU acceptance first, then feeds the physical USB installer in 6B |
 | 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev keyboard/touchpad, ACPI battery/power/thermal, GPU/DRM display, optional audio/Wi-Fi with firmware provenance review, module policy, Secure Boot production/MOK enrollment, FDE/LUKS2, physical USB installer and named reference-laptop acceptance gate | ⬜ **Planned (not started)**; goal is to test the real install → sign-in → desktop flow on physical hardware; 100% compatibility across all laptop brands/ports is not claimed — validation is per model |
 | 7 | Applications, browser and software ecosystem | Planned target browser **Brave** (Chromium-based), signed/sandboxed packaging, explicit per-app network policy, telemetry-off defaults, provenance/license review, input/audio/rendering prerequisites, browser acceptance tests; additional apps after baseline | ⬜ **Planned (not started)**; no browser or third-party software is installed in Phase 5 |
+| 8 | Settings, Appearance and desktop completeness | Functional Settings hub, Appearance (light/dark, accents, wallpapers, fonts, layout, animations), desktop shell/window management (launcher, quick settings, notifications, workspaces, lock screen), accounts/session, input/display/sound/power/date-locale settings, accessibility, everyday system apps, privacy/security dashboard, graphical updates/recovery | ⬜ **Planned (not started)**; Phase 5 Settings is a read-only status view and only teal/violet theme toggle exists |
+| 9 | Connectivity: Wi-Fi, Bluetooth and networking | Upstream Wi-Fi/Bluetooth/Ethernet drivers + firmware provenance review, NEXORA network manager/DHCP/DNS/WPA2/WPA3 (no custom crypto), Wi-Fi settings (scan/connect/saved networks/MAC randomization/airplane mode), Bluetooth settings (pairing/trusted devices/audio/input), Ethernet/DNS/proxy options, firewall/per-app network permissions, connectivity acceptance tests | ⬜ **Planned (not started)**; Phase 5 has no Wi-Fi/Bluetooth/network stack, drivers or UI; requires Phase 6B hardware enablement and preserves default-deny/no-telemetry policy |
+
+## Feature status at a glance (Phase 5 vs planned)
+
+| Feature / need | Phase 5 actual status | Planned phase / target |
+| --- | --- | --- |
+| **Settings** | Only a read-only in-process **Settings view** showing display, logical layout, renderer, theme, compositor and input; no editable settings or persistence | **Phase 8** - functional Settings hub with search, categories, persistent user/system settings and reset |
+| **Appearance** | Only teal/violet theme toggle via serial `t`; no wallpaper picker, light/dark mode, accent/font/icon/panel customization or accessibility theme controls | **Phase 8** - Appearance settings (light/dark/system, accents, wallpaper, fonts, icons, cursor, panel/dock layout, animations, high contrast) |
+| **Wi-Fi** | Not supported: no Wi-Fi driver/firmware, no `cfg80211`/supplicant/network stack, no UI; image boots with `-nic none` and default-deny network | **Phase 6B** drivers/firmware + **Phase 9** Wi-Fi settings/network manager (WPA2/WPA3, scan/connect, saved networks, airplane mode, no custom crypto) |
+| **Bluetooth** | Not supported: no Bluetooth HCI/controller driver/firmware, no pairing stack, no UI | **Phase 6B** drivers/firmware + **Phase 9** Bluetooth settings (pairing, trusted devices, audio/input profiles, airplane mode) |
+| **Sound / audio** | No audio stack or audio settings (`CONFIG_SOUND`/`CONFIG_SND` unset) | **Phase 6B** drivers + **Phase 8** volume/devices/per-app audio settings |
+| **Display / GPU** | Basic EFI framebuffer + CPU software renderer at 1280x720; no resolution/brightness/multi-monitor/GPU controls | **Phase 6B** GPU/DRM + **Phase 8** display settings |
+| **Power / battery / thermal** | No battery/AC/thermal/power UI; minimal ACPI core only | **Phase 6B** ACPI drivers + **Phase 8** power/battery/suspend settings |
+| **Keyboard / mouse / touchpad** | Desktop is driven by line-oriented serial commands; no evdev/input drivers or UI settings | **Phase 6B** input stack + **Phase 8** input settings |
+| **Accounts / session** | Fixed development credentials; login/logout only; no account management UI | **Phase 6A** install-time account setup + **Phase 8** account/session management UI |
+| **Everyday apps** | Built-in Welcome, Files, Terminal, Settings, About views are in-process/static; no real file manager/editor/media apps | **Phase 8** real file manager, terminal emulator, editor, archive/image/media/calculator, screenshot/recorder, system monitor, disk/storage, update/recovery UI |
+| **Notifications / shell** | Static panel/dock/status line; no notification center, quick settings, launcher search, workspaces, window move/resize/snap or lock screen | **Phase 8** desktop shell/window management and notifications |
+| **Accessibility / locale** | No accessibility features or locale/timezone/keyboard-layout settings | **Phase 8** accessibility, date/time, language/region and keyboard settings |
+| **Browser** | None installed; no browser runtime, network, audio, input or GPU support | **Phase 7** - target browser **Brave** (not started, requires runtime/sandbox/network/input/audio/rendering work) |
+| **Installer / physical hardware** | No installer; QEMU-only virtio-blk/EFI fb/serial; no real disk/USB/NVMe/SATA/GPU drivers | **Phase 6A** installer/first-boot sign-in; **Phase 6B** physical hardware and reference-laptop validation |
 
 ## Currently installed software (Phase 5 image)
 
@@ -108,7 +165,9 @@ pacman, flatpak or snap) in the image.
 **Desktop built-in apps (compiled into `nexora-desktop`, not separate
 executables or packages):** Welcome, Files, Terminal, Settings, About. They
 are in-process views driven by serial commands, not externally loaded
-sandboxed GUI applications.
+sandboxed GUI applications. These are visual/status views in Phase 5: the
+**Settings** view is read-only (shows display/layout/renderer/theme/compositor/
+input) and a functional Settings hub is planned for Phase 8.
 
 **Preloaded signed package/update artifacts (not third-party software):**
 
@@ -397,6 +456,22 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   tested; it requires a runtime/architecture decision, network/input/audio/
   rendering prerequisites, signed packaging/updates, provenance/license review
   and resource-budget validation.
+- **Settings, Appearance and everyday desktop features** — planned as
+  **Phase 8** above: no functional Settings hub, Appearance/theme editor,
+  wallpaper/font/icon/panel customization, window management/workspaces,
+  notification center/quick settings, accessibility options, locale/timezone
+  UI, account management UI, sound/battery/display settings, or real everyday
+  apps (file manager, editor, archive/image/media tools, system monitor,
+  software center) exist yet. The Phase 5 Settings view is read-only and only
+  the teal/violet theme toggle exists.
+- **Wi-Fi, Bluetooth and networking** — planned as **Phase 9** above:
+  no Wi-Fi or Bluetooth drivers/firmware, HCI/wireless stack, network
+  manager/DHCP/DNS/WPA2/WPA3 supplicant, firewall/per-app network permission
+  UI, Ethernet configuration, Wi-Fi/Bluetooth settings or airplane mode exist
+  yet. Phase 5 has no network stack exposed and boots with `-nic none`;
+  implementing connectivity must preserve default-deny networking, explicit
+  user-initiated connections, no telemetry, no custom crypto and
+  firmware/license provenance review.
 - **Production account management and installer-enrolled credentials**;
   development credentials are public test fixtures.
 - Full structured PE/COFF unified kernel image (UKI) with production key
@@ -425,4 +500,6 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
 | Storage | 16 GB min (32 GB recommended) | Root image is 64 MB; installer/partition layout deferred |
 | Display | 1280x720 software rendering | Phase 5: verified 1280x720 splash/login/desktop frames in QEMU via freestanding CPU software renderer (max observed frame render 81 ms under TCG) |
 | Browser (planned Brave) | Must fit lightweight budgets and 2 GB RAM / 1280x720 target | Not measured: no browser installed in Phase 5; required Phase 7 validation before any claim |
+| Settings/Appearance and everyday apps (planned Phase 8) | Must fit 2 GB RAM / 1280x720 target and <= 2 GB ISO | Not measured: Phase 5 has only read-only Settings/static views and teal/violet toggle; required Phase 8 validation |
+| Connectivity (planned Wi-Fi/Bluetooth, Phase 9) | Must fit 2 GB RAM / ISO <= 2 GB with explicit firmware/driver footprint review | Not measured: no Wi-Fi/Bluetooth drivers, firmware or UI in Phase 5; required Phase 9 validation |
 | Security | Signed boot, Secure Boot, FDE, Argon2id auth, sandboxing, signed atomic updates, default-deny network, no telemetry, no custom crypto | Phase 5 adds graphical Argon2id login with uid 1000 desktop handoff, root-only framebuffer access, signed boot/Secure Boot dev workflow + integrity lockdown, Landlock/seccomp sandbox with per-app profiles, Ed25519-signed NXPKG2 packages + signed NXUPD1 atomic updates, inherited seccomp default-deny network; **FDE/LUKS2, installer, production key custody and A/B slots deferred**; no telemetry; no custom crypto; tracked in `docs/security.md` |
