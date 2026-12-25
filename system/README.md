@@ -1,33 +1,46 @@
-# system/ - NEXORA system manager and freestanding services (Phase 2)
+# system/ - NEXORA freestanding userspace (Phase 5)
 
 This directory contains NEXORA-owned, libc-free userspace code that runs on
-the persistent root filesystem after the initramfs stage 1 switch-root.
+the persistent root filesystem after the initramfs stage 1 switch-root. Every
+binary is compiled statically with `-ffreestanding -nostdlib -no-pie
+-fno-stack-protector -fno-builtin -mno-red-zone`, audited by
+`scripts/build-system.sh` for no dynamic loader and no undefined symbols, and
+installed into the ext4 root image by `scripts/build-rootfs.sh`.
 
-- `include/nexora_user.h` - shared header-only freestanding runtime: raw
-  Linux x86_64 system calls, string/memory helpers, file I/O, mounting,
-  process management and text console output. No host libc is linked.
-- `manager/nexora_init.c` - the NEXORA system manager (PID 1 after
-  switch-root). It mounts runtime tmpfs filesystems, mounts `securityfs` and
-  `efivarfs` for Secure Boot/lockdown reporting, reads
-  `/etc/nexora/services.conf`, runs oneshot services to completion, starts
-  and supervises daemon services, restarts daemons that exit, prints the
-  NEXORA text-mode banner and then reaps children forever.
-- `services/nexora_boot_report.c` - oneshot service; increments the persistent
-  boot counter in `/var/lib/nexora/boot-count` and reports kernel, root
-  filesystem, Secure Boot and lockdown state to the serial/framebuffer
-  consoles.
-- `services/nexora_heartbeat.c` - daemon service; writes a heartbeat tick
-  file under `/run/nexora` every second.
-- `services/nexora_restart_probe.c` - daemon supervision probe; exits once
-  after its first start so the manager must reap and restart it, then runs
-  as a stable daemon on the second attempt.
+- `include/nexora_user.h` - shared header-only freestanding runtime: raw Linux
+  x86_64 system calls, string/memory/file/process helpers and text console I/O.
+- `include/nexora_argon2.h`, `include/nexora_seccomp.h`,
+  `include/nexora_landlock.h`, `include/nexora_pkgfmt.h` - Argon2id/PHC,
+  seccomp-BPF, Landlock and signed-container helpers.
+- `include/nexora_gfx.h`, `include/nexora_font5x7.h` - original Phase 5
+  fbdev CPU software renderer (1280x720 logical canvas, 16/24/32 bpp,
+  gradients/rounded rects/circles/rings/text) and original NEXORA 5x7 font.
+- `manager/nexora_init.c` - system manager (PID 1 after switch-root): mounts
+  runtime filesystems/securityfs/efivarfs, installs the inherited default-deny
+  network seccomp-BPF policy, prints the banner, runs oneshot services
+  (`boot-report`, `splash`), closes the framebuffer console after oneshots,
+  starts/supervises daemons (`heartbeat`, `restart-probe`, `login`) and restarts
+  them when they exit.
+- `services/` - oneshot `nexora_boot_report.c` and daemons
+  `nexora_heartbeat.c` / `nexora_restart_probe.c`.
+- `auth/` - `nexora_passwd.c` Argon2id PHC helper and `nexora_login.c`: selects
+  `/etc/nexora/session.conf` (`desktop` default or `shell`), renders the
+  graphical login screen on `/dev/fb0` while reading credentials from the
+  serial console without echo, drops to the account uid/gid and execs
+  `/usr/bin/nexora-desktop` (passing the framebuffer as fd 3) or
+  `/usr/bin/nexora-sh`; falls back to text if fb setup fails.
+- `desktop/nexora_splash.c` - oneshot graphical boot splash (`nexora-splash`).
+- `desktop/nexora_desktop.c` - desktop shell/software compositor
+  (`nexora-desktop`, runs as uid 1000): teal/violet themes, panel, dock,
+  composited windows, built-in Welcome/Files/Terminal/Settings/About views,
+  line-oriented serial command loop, render/idle-memory/exit logging.
+- `shell/nexora_sh.c` - base CLI and interactive shell.
+- `sandbox/nexora_sandbox.c`, `sandbox/nexora_probe.c` - Landlock + seccomp
+  sandbox launcher and verification probe.
+- `pkg/nexora_pkg.c` - signed `NXPKG2` verify/install/list package manager.
+- `apps/nexora_app.c` - per-app sandbox profile runtime (`nexora-app`).
+- `update/nexora_update.c` - signed `NXUPD1` atomic update/rollback tool.
 
-All binaries are compiled statically as ELF64 with `-ffreestanding -nostdlib
--fno-pie -mno-red-zone`, audited by `scripts/build-system.sh` for no dynamic
-loader and no undefined symbols, and installed into the ext4 root image by
-`scripts/build-rootfs.sh`.
-
-Still planned for later phases: Argon2id authentication, FDE/storage unlock,
-package management, signed atomic updates, default-deny network policy and
-application sandboxing. The Phase 2 services do not open any network sockets
-and the kernel has no network stack enabled.
+Deferred beyond this phase: FDE/dm-crypt, installer, production keys,
+keyboard/mouse/evdev input, GPU/DRM acceleration, external sandboxed GUI apps.
+See `docs/architecture.md`, `docs/security.md` and `docs/roadmap.md`.
