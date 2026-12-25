@@ -69,3 +69,10 @@ Phase 2/3/4/5 automated verification:
 Run from the repository root inside WSL2 after `make iso` (the make targets
 build dependencies automatically). See `docs/build-and-test.md` for options,
 development credentials and evidence file descriptions.
+
+All automated tests run on **QEMU/OVMF emulated hardware only**. There are no
+physical-laptop, USB-port, internal-storage (SATA/NVMe/MMC), ACPI power,
+GPU/DRM, audio or Wi-Fi tests yet because those drivers are not enabled;
+Phase 5 does not claim 100% compatibility across laptop brands or ports.
+Hardware enablement and a per-model laptop test matrix are planned in
+`docs/roadmap.md` Phase 6.

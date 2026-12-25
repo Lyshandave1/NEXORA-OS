@@ -19,5 +19,11 @@ than a separate source tree:
 Still planned for later phases: a fully structured PE/COFF unified kernel
 image with separate command line/initramfs/signature sections, production key
 custody and enrollment (including MOK/Microsoft UEFI CA options), installer
-key enrollment, and physical-hardware validation. Development keys are for
-test images only.
+key enrollment, USB boot/installer image, and physical-hardware validation.
+Development keys are for test images only. Current Secure Boot verification is
+QEMU/OVMF only; physical laptops do not trust these development keys.
+Hardware enablement (USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe,
+MMC, PCIe, evdev input, ACPI power, display/GPU and optional audio/Wi-Fi) plus
+real-disk installation and a per-model laptop test matrix are planned as
+roadmap Phase 6; Phase 5 has no USB/storage/input drivers and does not claim
+100% compatibility across all laptop brands or ports.

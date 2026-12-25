@@ -17,3 +17,12 @@ NEXORA applications are built against the NEXORA SDK and shipped as signed
 design inspiration only; no `.exe` or macOS compatibility is promised and no
 Windows or Apple code is used. Additional NEXORA applications are planned for
 later phases.
+
+There is no third-party browser or desktop software such as Brave/Chrome/
+Firefox installed: the desktop's Welcome, Files, Terminal, Settings and About
+views are compiled-in NEXORA components, and the only packaged apps are the
+`nexora-hello` demo and the `welcome` SDK sample (text-mode sandbox runtime).
+Hardware enablement and drivers, external sandboxed GUI apps, a browser/app
+runtime, and physical laptop/USB validation are planned for later phases (see
+`docs/roadmap.md` Phase 6); 100% compatibility across all laptop brands/ports
+is not claimed.

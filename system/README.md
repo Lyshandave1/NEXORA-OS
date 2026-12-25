@@ -42,5 +42,11 @@ installed into the ext4 root image by `scripts/build-rootfs.sh`.
 - `update/nexora_update.c` - signed `NXUPD1` atomic update/rollback tool.
 
 Deferred beyond this phase: FDE/dm-crypt, installer, production keys,
-keyboard/mouse/evdev input, GPU/DRM acceleration, external sandboxed GUI apps.
-See `docs/architecture.md`, `docs/security.md` and `docs/roadmap.md`.
+keyboard/mouse/evdev input, GPU/DRM acceleration, external sandboxed GUI apps,
+and physical laptop drivers/hardware validation. The userspace has no USB,
+SATA/AHCI, NVMe, MMC, ACPI battery/power, audio or Wi-Fi/Bluetooth support —
+those are kernel drivers and are planned with the installer, Secure Boot
+enrollment and a per-model laptop test matrix in roadmap Phase 6. Current
+verification is QEMU/OVMF only; 100% compatibility across all laptop brands
+and ports is not claimed. See `docs/architecture.md`, `docs/security.md` and
+`docs/roadmap.md`.

@@ -11,5 +11,10 @@ The implemented Phase 5 desktop sources live in `system/desktop/`:
   handoff to the uid 1000 desktop
 
 See `docs/architecture.md` for the design and `docs/roadmap.md` for verified
-Phase 5 results and deferred work (physical hardware, keyboard/mouse input,
-GPU acceleration, externally sandboxed GUI apps, FDE/installer/key custody).
+Phase 5 results and deferred work. Hardware notes: Phase 5 rendering is a CPU
+fbdev software renderer on the basic EFI framebuffer (QEMU/OVMF 1280x720
+only); there is no GPU/DRM, backlight or rotation driver, no keyboard/touchpad
+input (desktop commands are serial), and no laptop/USB driver support.
+100% compatibility across all laptop brands/ports is not claimed; drivers,
+physical laptop validation and external GUI application sandboxing are planned
+for roadmap Phase 6/later phases.
