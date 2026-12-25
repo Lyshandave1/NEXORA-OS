@@ -32,7 +32,7 @@ ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
 SYSMAP_DEFAULT = ARTIFACT_DIR / "kernel" / "System.map"
 CONFIG_DEFAULT = ARTIFACT_DIR / "kernel" / "config"
 VMLINUX_DEFAULT = ARTIFACT_DIR / "kernel" / "vmlinux"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs.ext4"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs-shell.ext4"
 KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
 
 PK_GUID = "4e45584f-5241-0001-0001-000000000001"
