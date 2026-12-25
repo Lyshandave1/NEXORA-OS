@@ -198,16 +198,28 @@ what is deferred to later phases.
   GPU/DRM, ACPI power/thermal, audio or Wi-Fi/Bluetooth drivers are enabled;
   `CONFIG_MODULES` is unset. USB ports do not work in this phase, and there is
   no installer or production Secure Boot key enrollment for physical laptops.
-  Adding these drivers later (roadmap Phase 6) expands the kernel attack
-  surface and requires firmware/licensing review for optional Wi-Fi/GPU
-  firmware; per-model physical testing is required before claiming support.
-  There is no 100% compatibility guarantee across laptop brands/ports.
+  Adding these drivers later (roadmap Phase 6A installer/first-boot sign-in
+  then Phase 6B physical hardware) expands the kernel attack surface and
+  requires firmware/licensing review for optional Wi-Fi/GPU firmware; per-model
+  physical testing is required before claiming support. There is no 100%
+  compatibility guarantee across laptop brands/ports, and install-time account
+  setup/credential enrollment (Phase 6A) is not implemented yet.
 - **Desktop input and GUI app sandboxing are not production-ready**: the
   graphical desktop is driven by line-oriented serial commands (no
   keyboard/mouse/evdev stack), built-in apps are in-process compositor views
   rather than externally sandboxed GUI processes, and no GPU/DRM acceleration
   exists. Desktop idle-memory/render benchmarks are from QEMU/OVMF TCG only,
   not physical hardware.
+- **No browser or third-party software is installed; Brave is only the planned
+  target browser (roadmap Phase 7, not started).** A Chromium-based browser
+  would substantially expand the attack surface and requires a dedicated
+  Landlock/seccomp sandbox profile, explicit per-app network permission while
+  preserving default-deny system networking, telemetry-off/background-service
+  review, signed package/update provenance, and license review (Brave,
+  Chromium and bundled components). Input/audio/GPU or software-rendering
+  prerequisites and the 2 GB RAM/ISO-size budgets must also be validated. No
+  browsing, network-isolation or browser-update security claim is made for
+  Phase 5.
 - **FDE (dm-crypt/LUKS2 + Argon2id) is not implemented**; the ext4 root
   filesystem is stored unencrypted in the ISO and on the attached virtio-blk
   disk. This was deferred because the verification host has no `cryptsetup`
@@ -289,5 +301,8 @@ what is deferred to later phases.
 - Hardware drivers and physical-laptop support are **not** part of the Phase 5
   test evidence: QEMU tests use emulated virtio-blk, VGA/EDID and serial only.
   No USB, SATA/NVMe, input/evdev, ACPI battery/power, GPU/DRM, audio or Wi-Fi
-  driver is enabled; roadmap Phase 6 covers hardware enablement and per-model
-  physical validation without a 100% all-laptop guarantee.
+  driver is enabled; roadmap Phase 6A covers the installer/first-boot sign-in
+  flow (QEMU first), and Phase 6B covers hardware enablement and per-model
+  physical validation without a 100% all-laptop guarantee. No browser,
+  Brave/Chromium or network/browser test exists in Phase 5; the Brave browser
+  target is planned for Phase 7 and is not yet installed or security-validated.
