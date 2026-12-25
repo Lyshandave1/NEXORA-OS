@@ -641,11 +641,26 @@ enrollment and per-model physical validation) are planned in
   profile, explicit per-app network policy preserving default-deny, input/
   audio/rendering prerequisites, telemetry-off defaults and complete
   provenance/license review. No browser is present in the Phase 5 image.
+- **Phase 8** — Settings, Appearance and desktop completeness: functional
+  Settings hub, Appearance (light/dark, accents, wallpapers, fonts, icons,
+  panel/dock layout, animations, high contrast), launcher/quick settings/
+  notifications/workspaces/window management/lock screen, accounts/session,
+  input/display/sound/power/date-locale settings, accessibility,
+  everyday system apps and a graphical update/recovery center. The Phase 5
+  Settings view is read-only and only the teal/violet theme toggle exists.
+- **Phase 9** — Wi-Fi, Bluetooth and networking: upstream Wi-Fi/Bluetooth/
+  Ethernet drivers and firmware with provenance/license review, a NEXORA
+  network manager (DHCP/DNS/WPA2/WPA3 via upstream audited code, no custom
+  crypto), Wi-Fi and Bluetooth settings/UI, airplane mode, firewall and
+  per-app network permissions while preserving default-deny networking and no
+  telemetry. No Wi-Fi/Bluetooth hardware, stack or settings UI exists in
+  Phase 5.
 
-No physical install/sign-in flow or Brave integration is implemented or
-claimed yet. Adding drivers or a browser must preserve the existing
-default-deny network and freestanding-userspace conventions, and Secure Boot
-key enrollment must move beyond development keys.
+Neither the physical install/sign-in flow nor Brave/Settings/Appearance/Wi-Fi/
+Bluetooth integration is implemented or claimed yet. Adding drivers or
+connectivity must preserve the existing default-deny network and
+freestanding-userspace conventions, and Secure Boot key enrollment must move
+beyond development keys.
 
 ## Known limitations of Phase 5
 
@@ -661,6 +676,18 @@ key enrollment must move beyond development keys.
   audio, keyboard/mouse input or GPU/DRM driver, so browser integration needs
   an approved runtime/sandbox/signing architecture, provenance/license review
   and budget validation first.
+- **Settings and Appearance are not functional yet:** the Settings view is a
+  read-only status panel and only the serial `t` teal/violet theme toggle
+  exists. There is no persistent Settings hub, light/dark mode, wallpaper/
+  font/icon/panel customization, window management, launcher, notification
+  center, workspaces, account management UI, accessibility controls or real
+  everyday apps; all are planned for roadmap Phase 8.
+- **No Wi-Fi, Bluetooth or desktop networking:** there is no wireless/Ethernet
+  driver/firmware, WPA2/WPA3 supplicant, network manager/DHCP/DNS, firewall/
+  per-app network UI, airplane mode, Wi-Fi scan/connect or Bluetooth pairing/
+  device settings. The image boots with `-nic none` and default-deny network;
+  roadmap Phase 9 plans connectivity while keeping default-deny and no
+  telemetry. No Wi-Fi/Bluetooth support is claimed.
 - Desktop UI exists for QEMU/OVMF at 1280x720 with a freestanding CPU software
   renderer; there is no GPU acceleration, no physical-hardware validation and
   no keyboard/mouse/evdev input stack. Interaction is line-oriented over the
@@ -668,8 +695,9 @@ key enrollment must move beyond development keys.
   tests rather than pointer/keyboard events.
 - The five built-in desktop apps (Welcome, Files, Terminal, Settings, About)
   are compiled-in compositor views, not externally loaded GUI applications
-  under `nexora-app` Landlock/seccomp profiles. Signed app runtime usage
-  remains text-mode (`nexora-app run welcome`).
+  under `nexora-app` Landlock/seccomp profiles. Settings is a read-only status
+  view in Phase 5 (functional Settings/Appearance planned for Phase 8). Signed
+  app runtime usage remains text-mode (`nexora-app run welcome`).
 - The boot splash intentionally holds 2500 ms before login (QEMU TCG test
   measured desktop ready 11.07 s after boot start); this is a design choice
   for a visible splash, not a boot-time optimization guarantee.
