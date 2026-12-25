@@ -43,6 +43,9 @@ CONFIG_SERIAL_8250_CONSOLE=y
 CONFIG_SERIAL_8250_PNP=y
 CONFIG_FB=y
 CONFIG_FB_EFI=y
+# /dev/fb0 char device (needed by the Phase 5 software renderer); fbcon alone
+# can use the framebuffer without exposing the device node.
+CONFIG_FB_DEVICE=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_FONTS=y
 CONFIG_FONT_8x16=y
