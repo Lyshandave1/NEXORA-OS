@@ -64,6 +64,15 @@ install -m 0755 -- "$system_dir/nexora-heartbeat" \
     "$stage/usr/libexec/nexora-heartbeat"
 install -m 0755 -- "$system_dir/nexora-restart-probe" \
     "$stage/usr/libexec/nexora-restart-probe"
+install -m 0755 -- "$system_dir/nexora-splash" \
+    "$stage/usr/libexec/nexora-splash"
+install -m 0755 -- "$system_dir/nexora-desktop" \
+    "$stage/usr/bin/nexora-desktop"
+
+# Phase 5 session selection: the default image boots to the graphical login
+# and desktop. A second "shell" variant (nexora-rootfs-shell.ext4) keeps the
+# text login/shell session used by the M3/M4 regression tests and debug runs.
+printf 'desktop\n' >"$stage/etc/nexora/session.conf"
 
 shopt -s nullglob
 packages=("$packages_dir"/*.nxp "$apps_dir"/*.nxp)
@@ -116,9 +125,11 @@ chmod 0755 -- "$stage/sbin/nexora-init" \
     "$stage/usr/bin/nexora-app" \
     "$stage/usr/bin/nexora-update" \
     "$stage/usr/bin/nexora-passwd" \
+    "$stage/usr/bin/nexora-desktop" \
     "$stage/usr/libexec/nexora-boot-report" \
     "$stage/usr/libexec/nexora-heartbeat" \
-    "$stage/usr/libexec/nexora-restart-probe"
+    "$stage/usr/libexec/nexora-restart-probe" \
+    "$stage/usr/libexec/nexora-splash"
 chmod 0600 -- "$stage/etc/nexora/users.conf"
 chmod 0700 -- "$stage/root"
 chmod 1777 -- "$stage/tmp"
@@ -158,4 +169,42 @@ sha256sum -- "$image" >"$image.sha256"
 
 log "Root filesystem ready: $(du -h "$image" | awk '{print $1}') ($image)"
 log "Root filesystem sha256: $(cut -d' ' -f1 "$image.sha256")"
-log "e2fsck clean; contains NEXORA PID 1 + services + login/shell/sandbox/app runtime/pkg/update + signed packages/update bundle + update.pub + users.conf"
+log "e2fsck clean; contains NEXORA PID 1 + services + login/splash/desktop/shell/sandbox/app runtime/pkg/update + signed packages/update bundle + update.pub + users.conf"
+
+# Phase 5 shell-session variant: identical image except session.conf selects
+# the text login + shell session. Used by the M3/M4 regression tests and the
+# GDB debug test so the default desktop image can stay graphical.
+shell_stage="$BUILD_DIR/rootfs-stage-shell"
+shell_image="$ARTIFACT_DIR/nexora-rootfs-shell.ext4"
+shell_image_tmp="$shell_image.tmp"
+shell_builder="$BUILD_DIR/mkrootfs-shell.sh"
+rm -rf -- "$shell_stage"
+cp -a -- "$stage" "$shell_stage"
+printf 'shell\n' >"$shell_stage/etc/nexora/session.conf"
+{
+    printf 'set -euo pipefail\n'
+    printf 'chown -R 0:0 -- %q\n' "$shell_stage"
+    printf 'chown 1000:1000 -- %q\n' "$shell_stage/home/nexora"
+    printf 'chmod 0755 -- %q %q %q %q %q\n' \
+        "$shell_stage" "$shell_stage/run" "$shell_stage/var/lib/nexora" \
+        "$shell_stage/home" "$shell_stage/home/nexora"
+    printf 'chmod 0700 -- %q\n' "$shell_stage/root"
+    printf 'chmod 1777 -- %q\n' "$shell_stage/tmp"
+    printf 'E2FSPROGS_FAKE_TIME=1767225600 %q -q -F -t ext4 -b 4096 -I 256 \\\n' "$mke2fs_bin"
+    printf '  -L NEXORA_ROOT -U %q \\\n' "6e65786f-7261-4f53-0002-000000000003"
+    printf '  -E root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0,nodiscard \\\n'
+    printf '  -d %q %q %q\n' "$shell_stage" "$shell_image_tmp" "$rootfs_size"
+} >"$shell_builder"
+
+rm -f -- "$shell_image_tmp"
+log "Creating $rootfs_size ext4 NEXORA shell-session root filesystem variant"
+fakeroot -- bash "$shell_builder"
+[[ -s "$shell_image_tmp" ]] || die "shell rootfs image was not created"
+e2fsck -fn -- "$shell_image_tmp" >"$BUILD_DIR/rootfs-shell-e2fsck.log" 2>&1 || {
+    cat "$BUILD_DIR/rootfs-shell-e2fsck.log" >&2
+    die "shell rootfs image failed e2fsck"
+}
+rm -f -- "$shell_image"
+mv -- "$shell_image_tmp" "$shell_image"
+sha256sum -- "$shell_image" >"$shell_image.sha256"
+log "Shell-session root filesystem ready: $(du -h "$shell_image" | awk '{print $1}') ($shell_image)"
