@@ -49,7 +49,7 @@ from qemu_boot_test import (  # noqa: E402 - reuse verified Phase 2 QEMU helpers
 REPO_ROOT = SCRIPT_DIR.parent
 ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
 ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs.ext4"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs-shell.ext4"
 KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
 
 HELLO_10 = "/var/lib/nexora/packages/nexora-hello-1.0.nxp"
