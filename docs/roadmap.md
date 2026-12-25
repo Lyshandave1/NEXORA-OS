@@ -3,8 +3,8 @@
 This roadmap is indicative. Phases 1-5 are the milestones implemented in this
 repository; Phase 1 is fully complete, while Phases 2-5 are complete for their
 implemented scope with explicitly deferred sub-items listed below. Physical
-hardware validation, FDE/LUKS2, the installer and production key custody
-remain deferred.
+hardware validation, FDE/LUKS2, the installer, production key custody and the
+planned Brave browser/third-party software integration remain deferred.
 
 ## Progress checklist
 
@@ -39,18 +39,36 @@ remain deferred.
   - [x] Freestanding software rendering at 1280x720 + built-in desktop apps
   - [x] Benchmarks + QEMU validation against lightweight budgets (idle RAM, ISO size)
   - [x] M5 test + full regression + documentation
-  - [ ] Physical-hardware validation, laptop/USB/storage/input/GPU drivers, externally sandboxed GUI apps *(deferred)*
-  - [ ] FDE/installer/production key custody *(deferred)*
-- [ ] **Phase 6 - Hardware enablement and laptop compatibility** - planned (not started)
+  - [ ] Physical-hardware validation, laptop/USB/storage/input/GPU drivers *(deferred to Phase 6A/6B)*
+  - [ ] FDE/installer/production key custody *(installer Phase 6A; FDE and production key custody Phase 6B)*
+  - [ ] Externally sandboxed GUI apps and third-party software *(deferred to later phases; browser target Brave in Phase 7)*
+- [ ] **Phase 6A - Installer and first-boot sign-in (QEMU acceptance first)** - planned (not started)
+  - [ ] Installer program/app carried by the NEXORA ISO: select target disk, confirm, create GPT partition layout (EFI system partition + ext4 root partition) and format
+  - [ ] Install signed kernel EFI stub (`EFI/BOOT/BOOTX64.EFI`) to the ESP, write the NEXORA root filesystem to the root partition, and create the UEFI boot entry
+  - [ ] Installer-time account setup: prompt for username and password, generate the Argon2id record for the new account (replace fixed development credentials)
+  - [ ] Reboot from the installed disk into splash → graphical login → desktop; verify data/login persistence across a second boot
+  - [ ] Automated QEMU acceptance test: boot ISO, install to a blank virtual disk, detach/remove ISO, boot from installed disk, reject wrong password, sign in, reach desktop, reboot again
+  - [ ] Update initramfs/root discovery as needed for an installed partition layout; keep the existing live ISO/QEMU flows working
+- [ ] **Phase 6B - Physical hardware enablement and real-hardware validation** - planned (not started)
   - [ ] USB stack: xHCI/EHCI/UHCI controllers, USB HID keyboard/mouse, USB mass storage, USB boot path
   - [ ] Storage drivers: SATA/AHCI, NVMe, MMC/SD; PCIe ECAM/MSI and device discovery for physical laptops
-  - [ ] Input stack: `evdev`, keyboard, touchpad/mouse, HID; desktop keyboard/mouse interaction
+  - [ ] Input stack: `evdev`, keyboard, touchpad/mouse, HID; desktop keyboard/mouse interaction (no longer serial-only)
   - [ ] ACPI power/platform: battery, AC adapter, power button, thermal, lid/suspend policy
-  - [ ] Display: GPU/DRM drivers, backlight, rotation/panel quirks; EFI framebuffer fallback
+  - [ ] Display: GPU/DRM drivers, backlight, rotation/panel quirks; EFI framebuffer fallback; 1280x720 software-renderer desktop on real panels
   - [ ] Driver packaging policy: built-in vs loadable modules, optional audio and Wi-Fi/Bluetooth with firmware provenance/licensing review
-  - [ ] Installer/partitioning on real disk, USB installer image, Secure Boot production key enrollment, FDE/LUKS2 + Argon2id
-  - [ ] Per-model physical laptop test matrix (QEMU controller tests plus real hardware runs); explicit support list and known-issue notes
+  - [ ] Secure Boot production key custody/enrollment (MOK/db or explicit test-key enrollment path) and FDE/LUKS2 + Argon2id for real disks
+  - [ ] Physical USB installer image built from the Phase 6A installer and tested on real hardware
+  - [ ] **Physical-hardware acceptance gate on a named reference laptop:** boot USB installer under UEFI, install to internal disk, reboot from internal disk, reach splash → graphical login → desktop, sign in with a real keyboard/touchpad, test USB ports/storage, and record model/firmware/known issues
+  - [ ] Per-model physical laptop test matrix (QEMU controller tests plus real hardware runs); explicit supported-model list and known-issue notes
   - [ ] **Honest compatibility goal:** validate specific laptop models one by one; 100% compatibility across every laptop brand/port cannot be guaranteed without physical hardware testing
+- [ ] **Phase 7 - Applications, browser and software ecosystem** - planned (not started)
+  - [ ] **Target browser: Brave** (not installed or verified yet) - define and approve the integration architecture for a Chromium-based browser on NEXORA; the current image has no libc/dynamic loader, network stack, audio, keyboard/mouse input or GPU driver, and host distro binaries/libraries are not allowed in NEXORA images
+  - [ ] Package Brave as a signed NEXORA application/update with a dedicated Landlock + seccomp sandbox profile and explicit provenance/license notices (Brave/Chromium and bundled third-party components); verify reproducible build/source pinning and update-signing path
+  - [ ] Enable required platform support before a browser can work: keyboard/mouse/touchpad input, audio output, software rendering or GPU/DRM acceleration, display scaling, and an explicit per-app network allow policy that preserves the default-deny network baseline
+  - [ ] Harden browser defaults: no telemetry by default, no background network services, crash/process isolation within the NEXORA sandbox, and documented data/cache storage under the user home
+  - [ ] Validate browser resource use against lightweight budgets (RAM, ISO/rootfs size, startup, and 1280x720 rendering on 2 GB RAM) and document any required budget revision
+  - [ ] Browser acceptance tests: launch from the desktop, render a page to the framebuffer, exercise HTTPS browsing/downloads, reject a tampered Brave package/update, and verify the sandbox blocks unauthorized files/network; run in QEMU first, then on physical laptop hardware after Phase 6B
+  - [ ] Additional third-party or NEXORA applications after the browser baseline; each needs signed packaging, sandbox profile, provenance review and update path
 
 | Phase | Name | Scope | Status |
 | --- | --- | --- | --- |
@@ -59,7 +77,79 @@ remain deferred.
 | 3 | NEXORA userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | ✅ **Done for implemented scope** (2026-12-24); ⬜ FDE/LUKS2 unlock flow and installer/partitioning deferred (host lacked cryptsetup tooling) |
 | 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
 | 5 | Desktop experience | Graphical boot splash, graphical Argon2id login, desktop shell/compositor with built-in apps, freestanding CPU software rendering at 1280x720, QEMU startup/render/idle-memory benchmarks, serial-driven interaction for automated tests | ✅ **Done for implemented scope** (2026-12-25); ⬜ physical-hardware validation, keyboard/mouse/evdev input stack, externally sandboxed GUI apps, **FDE/LUKS2 + installer + production key custody deferred** |
-| 6 | Hardware enablement and laptop compatibility | Real-laptop drivers and installer work: USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev input, ACPI battery/power/thermal, GPU/DRM display, optional audio/Wi-Fi with firmware provenance review, real-disk installer, Secure Boot production enrollment, FDE/LUKS2 | ⬜ **Planned (not started)**; 100% compatibility across all laptop brands/ports is not claimed — validation must be per model on physical hardware |
+| 6A | Installer and first-boot sign-in | Installer in the ISO: target disk selection, GPT EFI+ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI boot entry, install-time username/Argon2id password setup, reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test | ⬜ **Planned (not started)**; QEMU acceptance first, then feeds the physical USB installer in 6B |
+| 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe, MMC, PCIe, evdev keyboard/touchpad, ACPI battery/power/thermal, GPU/DRM display, optional audio/Wi-Fi with firmware provenance review, module policy, Secure Boot production/MOK enrollment, FDE/LUKS2, physical USB installer and named reference-laptop acceptance gate | ⬜ **Planned (not started)**; goal is to test the real install → sign-in → desktop flow on physical hardware; 100% compatibility across all laptop brands/ports is not claimed — validation is per model |
+| 7 | Applications, browser and software ecosystem | Planned target browser **Brave** (Chromium-based), signed/sandboxed packaging, explicit per-app network policy, telemetry-off defaults, provenance/license review, input/audio/rendering prerequisites, browser acceptance tests; additional apps after baseline | ⬜ **Planned (not started)**; no browser or third-party software is installed in Phase 5 |
+
+## Currently installed software (Phase 5 image)
+
+The Phase 5 ISO/rootfs is a QEMU live/test image containing only NEXORA-owned
+userspace plus upstream Linux kernel/Argon2/TweetNaCl. There is **no package
+manager for host distributions and no third-party browser or desktop
+application** (no Brave, Chrome, Firefox, Chromium, Electron, apt, dpkg,
+pacman, flatpak or snap) in the image.
+
+**NEXORA freestanding system binaries (built by `scripts/build-system.sh`):**
+
+- `/sbin/nexora-init` - PID 1 system/service manager
+- `/sbin/nexora-login` - Argon2id login; selects `desktop` or `shell` session
+- `/usr/bin/nexora-sh` - base shell/CLI
+- `/usr/bin/nexora-sandbox`, `/usr/bin/nexora-probe` - Landlock + seccomp
+  sandbox launcher and verification probe
+- `/usr/bin/nexora-pkg` - signed `NXPKG2` package manager
+- `/usr/bin/nexora-app` - per-app sandbox runtime (currently text-mode)
+- `/usr/bin/nexora-update` - signed `NXUPD1` atomic update/rollback tool
+- `/usr/bin/nexora-passwd` - Argon2id PHC password helper
+- `/usr/bin/nexora-desktop` - desktop shell/compositor
+- `/usr/libexec/nexora-boot-report`, `/usr/libexec/nexora-splash`,
+  `/usr/libexec/nexora-heartbeat`, `/usr/libexec/nexora-restart-probe` -
+  boot splash and configured services (`rootfs/etc/nexora/services.conf`)
+
+**Desktop built-in apps (compiled into `nexora-desktop`, not separate
+executables or packages):** Welcome, Files, Terminal, Settings, About. They
+are in-process views driven by serial commands, not externally loaded
+sandboxed GUI applications.
+
+**Preloaded signed package/update artifacts (not third-party software):**
+
+- `/var/lib/nexora/packages/nexora-hello-1.0.nxp` - demo package (installed
+  on demand with `nexora-pkg install`)
+- `/var/lib/nexora/packages/nexora-app-welcome-1.0.nxp` - the `welcome` SDK
+  sample app package (text-mode sandbox runtime, installed on demand)
+- `/var/lib/nexora/updates/nexora-update-1.1.nxu` - signed update bundle
+  carrying `nexora-hello` 1.1 and `nexora-app-welcome` 1.1 (plus tampered
+  negative fixtures `nexora-update-1.1-tampered.nxu` and
+  `nexora-hello-1.0-tampered.nxp`)
+
+**Not installed / not present:** Brave or any web browser, office/graphics/
+media software, GitHub/Electron apps, host distribution tools/libraries, GPU
+or audio stack, Wi-Fi/Ethernet network stack. The planned browser target is
+**Brave** (see the browser plan below and Phase 7); it is not implemented or
+verified yet.
+
+## Browser plan: Brave (target, not implemented)
+
+**Target/default browser for NEXORA OS: Brave.** It is **not installed,
+packaged or verified in Phase 5**; the current image has no browser at all.
+Brave is Chromium-based third-party software and cannot simply be copied from
+a host distribution into NEXORA: the OS currently has a freestanding userspace
+with no libc/dynamic loader, no network stack, no audio stack, no
+keyboard/mouse/evdev input and no GPU/DRM driver. Integration is planned in
+**Phase 7** and requires:
+
+- an approved runtime/porting architecture and sandbox profile (Landlock +
+  seccomp) consistent with NEXORA's independent-image and no-host-distro
+  rules;
+- signed packaging/updates, pinned source/version provenance, and complete
+  license/notice review for Brave, Chromium and bundled third-party components
+  (including MPL-2.0 and Chromium third-party licenses);
+- explicit per-app network permission while keeping the system default-deny
+  policy, plus telemetry/background-service defaults reviewed and documented;
+- input, audio and rendering prerequisites (Phase 6B physical keyboard/
+  touchpad, framebuffer/GPU path) and validation against the 2 GB RAM /
+  ISO-size / 1280x720 budgets;
+- browser acceptance tests in QEMU first, then physical hardware; until then
+  no browser compatibility or performance is claimed.
 
 ## Phase 5 deliverables (M5, verified 2026-12-25)
 
@@ -247,30 +337,45 @@ peripheral classes have no driver at all.
 | Kernel modules | Not supported | `CONFIG_MODULES` unset; current image is a single built-in kernel, so adding drivers means enabling built-ins or designing a module policy |
 | Installer / real disk | Not implemented | 64 MB ext4 image embedded in ISO and attached as virtio-blk; no partitioning or USB install flow |
 
-To make NEXORA OS usable on physical laptops, Phase 6 (hardware enablement
-and laptop compatibility, planned) must add and QEMU-test these drivers,
-build a per-model physical-hardware test matrix, provide a real-disk
-installer/USB boot flow and production Secure Boot enrollment, and decide
-firmware/licensing policy for optional Wi-Fi/GPU firmware. A blanket “100%
-compatible with every laptop brand and USB port” guarantee is not possible
-without testing each model on real hardware.
+To make NEXORA OS usable on physical laptops and actually test the **install →
+reboot → sign in → desktop** flow on real hardware, the work is split into:
+
+- **Phase 6A (QEMU acceptance first):** installer program in the ISO, disk
+  partitioning/format, install signed kernel + rootfs to disk, UEFI boot entry,
+  install-time username/Argon2id password setup, and an automated QEMU test
+  that installs to a blank disk, boots from it without the ISO, signs in, and
+  persists across reboot. This delivers a testable installed-OS flow before
+  physical drivers are complete.
+- **Phase 6B (physical hardware):** USB/SATA/NVMe/input/ACPI/GPU drivers,
+  module/firmware policy, Secure Boot production enrollment, FDE/LUKS2, a
+  physical USB installer image, and a named reference-laptop acceptance gate
+  (UEFI boot, install to internal disk, reboot, real keyboard/touchpad sign-in,
+  desktop, USB port/storage checks). Specific laptop models are validated one
+  by one and recorded in a support matrix; a blanket “100% compatible with
+  every laptop brand and USB port” guarantee is not possible without physical
+  hardware testing.
 
 ## Deferred beyond Phase 5
 
-- **Hardware drivers and laptop compatibility**: USB (xHCI/EHCI/UHCI, HID,
-  mass storage), SATA/AHCI, NVMe, MMC, PCIe MSI/ECAM, evdev keyboard/touchpad,
-  ACPI battery/AC/power/thermal, GPU/DRM/backlight, audio, Wi-Fi/Bluetooth,
-  kernel module strategy and physical-hardware validation — planned as
-  **Phase 6 (hardware enablement and laptop compatibility)** above. Current
-  Phase 5 runtime is QEMU/OVMF only and does not claim 100% compatibility with
-  all laptop brands or USB ports.
-
+- **Installer and first-boot sign-in** — planned as **Phase 6A** above and
+  still not implemented: there is no install-to-disk program, partitioning,
+  UEFI boot-entry creation or install-time account enrollment yet. The current
+  ISO is a QEMU live/test image with a 64 MB ext4 rootfs and fixed development
+  credentials, not an installed OS.
+- **Physical-hardware drivers and laptop compatibility** — planned as
+  **Phase 6B** above: USB (xHCI/EHCI/UHCI, HID, mass storage), SATA/AHCI, NVMe,
+  MMC, PCIe MSI/ECAM, evdev keyboard/touchpad, ACPI battery/AC/power/thermal,
+  GPU/DRM/backlight, audio, Wi-Fi/Bluetooth, kernel module strategy and
+  physical-hardware validation. Current Phase 5 runtime is QEMU/OVMF only,
+  USB ports do not work and no 100% compatibility with all laptop brands/ports
+  is claimed. The physical-hardware acceptance target is to test the installed
+  NEXORA OS on real hardware: UEFI boot → USB installer → install to internal
+  disk → reboot → splash → graphical sign-in → desktop; this requires Phase 6A
+  plus Phase 6B.
 - **Full-disk encryption (dm-crypt/LUKS2 + Argon2id)** and its unlock flow
   (still not implemented: verification host has no `cryptsetup` and apt access
   is blocked; kernel config does not yet enable dm-crypt/LUKS2; root
   filesystem remains unencrypted ext4).
-- **Installer/partitioning**, single-disk layout, installer-time Argon2id
-  credential enrollment and Secure Boot key enrollment.
 - **Production update/signing key custody**: development Secure Boot and
   Ed25519 update keys only; no HSM/offline signing, key rotation/revocation,
   dbx lifecycle, MOK/Microsoft CA path or production delivery channels.
@@ -280,12 +385,18 @@ without testing each model on real hardware.
   USB, SATA/AHCI, NVMe, MMC, GPU/DRM, ACPI battery/power/thermal, audio, Wi-Fi
   or keyboard/touchpad drivers are enabled; USB ports do not work in this
   phase and 100% compatibility across laptop brands is not claimed. See
-  “Current hardware compatibility” and planned Phase 6 above. Boot splash adds
-  a deliberate 2.5 s hold before login.
+  “Current hardware compatibility” and planned Phase 6A/6B above. Boot splash
+  adds a deliberate 2.5 s hold before login.
 - **Externally loaded GUI applications under `nexora-app` sandbox profiles**:
   desktop built-in apps run in-process in the compositor; the signed SDK app
   runtime remains text-mode in this phase. No desktop IPC broker, resource
   limits or GUI toolkit exists yet.
+- **Brave browser and third-party software** — planned as **Phase 7** above:
+  no browser or third-party desktop application is installed in Phase 5. Brave
+  is the target browser but is not yet integrated, sandboxed, packaged or
+  tested; it requires a runtime/architecture decision, network/input/audio/
+  rendering prerequisites, signed packaging/updates, provenance/license review
+  and resource-budget validation.
 - **Production account management and installer-enrolled credentials**;
   development credentials are public test fixtures.
 - Full structured PE/COFF unified kernel image (UKI) with production key
@@ -313,4 +424,5 @@ without testing each model on real hardware.
 | Minimum RAM | 2 GB (4 GB recommended) | Boot/debug/M3/M4/M5 tests use 2 GB |
 | Storage | 16 GB min (32 GB recommended) | Root image is 64 MB; installer/partition layout deferred |
 | Display | 1280x720 software rendering | Phase 5: verified 1280x720 splash/login/desktop frames in QEMU via freestanding CPU software renderer (max observed frame render 81 ms under TCG) |
+| Browser (planned Brave) | Must fit lightweight budgets and 2 GB RAM / 1280x720 target | Not measured: no browser installed in Phase 5; required Phase 7 validation before any claim |
 | Security | Signed boot, Secure Boot, FDE, Argon2id auth, sandboxing, signed atomic updates, default-deny network, no telemetry, no custom crypto | Phase 5 adds graphical Argon2id login with uid 1000 desktop handoff, root-only framebuffer access, signed boot/Secure Boot dev workflow + integrity lockdown, Landlock/seccomp sandbox with per-app profiles, Ed25519-signed NXPKG2 packages + signed NXUPD1 atomic updates, inherited seccomp default-deny network; **FDE/LUKS2, installer, production key custody and A/B slots deferred**; no telemetry; no custom crypto; tracked in `docs/security.md` |
