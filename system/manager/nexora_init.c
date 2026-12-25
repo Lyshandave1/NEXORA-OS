@@ -461,9 +461,19 @@ __attribute__((noreturn, used)) void _start(void)
     }
 
     run_oneshots();
+
+    /* After the oneshot services (including the Phase 5 graphical splash)
+     * the framebuffer belongs to the graphical login/desktop. Keep runtime
+     * service logs on the serial console only so text writes cannot corrupt
+     * the rendered screen. */
+    if (con.display >= 0) {
+        nx_close(con.display);
+        con.display = -1;
+    }
+
     start_daemons();
 
-    nx_console_write(&con, "\nNEXORA SYSTEM READY\n");
+    nx_puts_fd(con.serial, "\nNEXORA SYSTEM READY\n");
 
     /* PID 1 main loop: reap children, restart daemons that exit. */
     for (;;) {
