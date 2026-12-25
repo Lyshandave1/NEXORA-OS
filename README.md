@@ -21,7 +21,9 @@ sample app from earlier phases.
 > serial console (no keyboard/mouse/evdev stack yet), and the built-in desktop
 > apps are in-process views rather than externally sandboxed GUI apps. No
 > browser or third-party software is installed; **Brave is the planned target
-> browser** (roadmap Phase 7, not yet integrated). The
+> browser** (roadmap Phase 7, not yet integrated). A functional
+> Settings/Appearance UI, Wi-Fi and Bluetooth are also not implemented yet
+> (planned in roadmap Phases 8/9; the Phase 5 Settings view is read-only). The
 > cryptographic update signing key is a **development key** only. The OEM UEFI
 > firmware logo shown before NEXORA starts is controlled by the machine
 > firmware, not by the OS.
@@ -40,7 +42,7 @@ OVMF Secure Boot, 2048 MB RAM, 2 vCPU, VGA EDID 1280x720):
 | M5 QEMU test (`tests/qemu_m5_test.py`) | PASS in 16.3 s: splash + login + error screenshots, correct desktop login (`session=desktop`), five app views, close window, theme switch, unknown command, quit → login service restart and pixel-identical second login screen; 11 PNG screenshots at 1280x720 (921,600 nonblack pixels each, 68-84 sampled colours), distinct frame hashes, teal/violet accent pixel checks, passwords absent from serial/evidence |
 | Benchmarks / budgets | Desktop ready 11.07 s after boot start under TCG; 18 render timings max 81 ms (budget 1000 ms); idle memory 48,776 kB (~47.6 MiB) used of 2,009,152 kB at desktop ready (budget <= 512 MB); signed ISO 101,042,176 bytes (~101 MB / 96 MiB; budget <= 2 GB) |
 | Regression | `make test` PASS: package/update host tests, M2 Secure Boot boot test, M3 userland, M4 update/app, M5 desktop (TCG); `make debug` PASS with GDB breakpoints on the shell-session rootfs variant |
-| Deferred | Installer/partitioning/first-boot sign-in (Phase 6A), FDE (dm-crypt/LUKS2 + Argon2id), physical hardware/laptop drivers (Phase 6B), production key custody, keyboard/mouse/evdev and GPU acceleration, externally sandboxed GUI apps, Brave browser target and third-party software (Phase 7, not installed), full UKI, A/B slots |
+| Deferred | Installer/partitioning/first-boot sign-in (Phase 6A), FDE (dm-crypt/LUKS2 + Argon2id), physical hardware/laptop drivers (Phase 6B), production key custody, keyboard/mouse/evdev and GPU acceleration, externally sandboxed GUI apps, **functional Settings/Appearance/everyday apps (Phase 8)**, **Wi-Fi/Bluetooth/networking (Phase 9)**, Brave browser target and third-party software (Phase 7, not installed), full UKI, A/B slots |
 
 Evidence is written to `build/artifacts/` (git-ignored):
 
@@ -135,10 +137,25 @@ The image contains NEXORA freestanding binaries (`nexora-init`, `nexora-login`,
 `nexora-update`, `nexora-passwd`, `nexora-desktop`, `nexora-splash`,
 `nexora-boot-report`, `nexora-heartbeat`, `nexora-restart-probe`), the built-in
 desktop views compiled into `nexora-desktop` (Welcome, Files, Terminal,
-Settings, About), and preloaded signed NEXORA artifacts
-(`nexora-hello-1.0.nxp`, `nexora-app-welcome-1.0.nxp`, `nexora-update-1.1.nxu`
-plus tampered fixtures). See [docs/roadmap.md](docs/roadmap.md) for the exact
-software inventory.
+Settings, About — Settings is a read-only status view), and preloaded signed
+NEXORA artifacts (`nexora-hello-1.0.nxp`, `nexora-app-welcome-1.0.nxp`,
+`nexora-update-1.1.nxu` plus tampered fixtures). See
+[docs/roadmap.md](docs/roadmap.md) for the exact software inventory and the
+full planned feature list.
+
+**Planned but not implemented (roadmap):**
+- **Phase 7** — applications and browser: **Brave is the target browser** (no
+  browser is installed).
+- **Phase 8** — functional **Settings** hub, **Appearance** settings
+  (light/dark, accents, wallpapers, fonts, panel/dock, animations, high
+  contrast), desktop shell/window management, notifications, workspaces,
+  accounts/session, accessibility, locale/timezone, sound/display/power/input
+  settings and real everyday system apps.
+- **Phase 9** — **Wi-Fi**, **Bluetooth**, Ethernet and networking: drivers +
+  firmware provenance review, network manager/DHCP/DNS/WPA2/WPA3, Wi-Fi
+  scan/connect/saved networks/airplane mode, Bluetooth pairing/trusted devices,
+  firewall/per-app network permissions while preserving default-deny and no
+  telemetry. No Wi-Fi/Bluetooth hardware, stack or UI exists in Phase 5.
 
 **No web browser or third-party desktop software is installed** — there is no
 Brave, Chrome, Firefox, Chromium, Electron, apt, dpkg, pacman, flatpak or
