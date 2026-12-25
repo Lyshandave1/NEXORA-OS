@@ -283,6 +283,28 @@ tooling. Brave/Chromium integration (Phase 7, not started) would introduce
 upstream C++/web-technology components only under a future approved
 build/provenance/sandbox plan; no browser code or toolchain is present now.
 
+**Considered/future languages (not used in Phase 5):**
+
+- **Rust:** not used anywhere in the Phase 5 image or build. It is a possible
+  future option for memory-safe NEXORA components only after a freestanding
+  (`no_std`/no host runtime) toolchain, reproducible-build, audit, provenance
+  and lightweight-budget plan is approved; it is not a current dependency.
+- **C++:** not used by NEXORA-owned code in Phase 5. It may appear only as
+  upstream third-party code (for example Brave/Chromium in Phase 7) after the
+  approved runtime/sandbox/provenance plan; it is not part of the baseline OS
+  userspace or desktop.
+- **Assembly:** the pinned upstream Linux kernel already includes x86_64
+  assembly; NEXORA-owned code currently has no assembly files (C only). Future
+  low-level boot/CPU-specific routines may use audited assembly only when
+  necessary and documented in provenance.
+- **React / JavaScript / TypeScript:** not used and not planned for the native
+  NEXORA desktop. React is a web UI library requiring a JavaScript/browser
+  runtime; NEXORA's desktop is a freestanding C software-rendered compositor
+  with no Node.js, Electron or browser runtime, and adding one would conflict
+  with the lightweight, offline and security-by-default targets. Web/React
+  content would only run inside an approved browser engine in Phase 7, never
+  as the OS shell.
+
 ## Browser plan: Brave (target, not implemented)
 
 **Target/default browser for NEXORA OS: Brave.** It is **not installed,
