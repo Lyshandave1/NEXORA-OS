@@ -13,12 +13,24 @@
  * Account file format: <name>:<uid>:<gid>:<home>:<argon2id-phc>
  * Development credentials in the M3 image are documented in docs/security.md;
  * production credential enrollment belongs to the deferred installer.
+ *
+ * Phase 5: when /etc/nexora/session.conf selects "desktop", login renders a
+ * NEXORA-owned graphical login screen directly into /dev/fb0 (software
+ * rendering, system/include/nexora_gfx.h) while still accepting the
+ * credentials over the serial console. After successful Argon2id
+ * verification it drops privileges and execs /usr/bin/nexora-desktop, passing
+ * the already-open framebuffer as fd 3 so the unprivileged desktop process
+ * never needs raw access to /dev/fb0. The "shell" session keeps the original
+ * text-mode behavior used by the M3/M4 regression tests.
  */
 
 #include "nexora_argon2.h"
+#include "nexora_gfx.h"
 
 #define USERS_CONF "/etc/nexora/users.conf"
+#define SESSION_CONF "/etc/nexora/session.conf"
 #define SHELL_PATH "/usr/bin/nexora-sh"
+#define DESKTOP_PATH "/usr/bin/nexora-desktop"
 
 struct nx_account {
     char name[32];
@@ -142,11 +154,180 @@ static void print_number(const char *label, long value, const char *suffix)
     nx_puts_fd(1, suffix);
 }
 
+static long now_ms(void)
+{
+    struct nx_timespec ts;
+
+    if (nx_syscall2(NX_SYS_clock_gettime, 1, (long)&ts) != 0)
+        return 0;
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+static int session_is_desktop(void)
+{
+    char buf[32];
+    nx_ulong len;
+
+    len = nx_read_file(SESSION_CONF, buf, sizeof(buf));
+    if (len == 0)
+        return 0;
+    (void)nx_trim_trailing(buf, len);
+    return nx_strcmp(buf, "desktop") == 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 5 graphical login screen (software rendering into /dev/fb0)   */
+/* ------------------------------------------------------------------ */
+
+struct nx_login_screen {
+    struct nx_fb *fb;
+    int ox;
+    int oy;
+};
+
+static void login_rect(struct nx_login_screen *s, int x, int y, int w, int h,
+                       unsigned int c)
+{
+    nx_gfx_rect(s->fb, s->ox + x, s->oy + y, w, h, c);
+}
+
+static void login_round(struct nx_login_screen *s, int x, int y, int w, int h,
+                        int r, unsigned int c)
+{
+    nx_gfx_round_rect(s->fb, s->ox + x, s->oy + y, w, h, r, c);
+}
+
+static void login_outline(struct nx_login_screen *s, int x, int y, int w,
+                          int h, int r, int t, unsigned int c)
+{
+    nx_gfx_round_outline(s->fb, s->ox + x, s->oy + y, w, h, r, t, c);
+}
+
+static void login_text(struct nx_login_screen *s, int x, int y, int scale,
+                       unsigned int c, const char *text)
+{
+    nx_gfx_text(s->fb, s->ox + x, s->oy + y, scale, c, text);
+}
+
+static void login_text_center(struct nx_login_screen *s, int cx, int y,
+                              int scale, unsigned int c, const char *text)
+{
+    nx_gfx_text_center(s->fb, s->ox + cx, s->oy + y, scale, c, text);
+}
+
+static void draw_login_screen(struct nx_login_screen *s, const char *user,
+                              int pass_len, int stage, int error)
+{
+    const unsigned int bg_top = NX_RGB(0x05, 0x12, 0x22);
+    const unsigned int bg_bottom = NX_RGB(0x0C, 0x2E, 0x4A);
+    const unsigned int panel = NX_RGB(0x08, 0x19, 0x2B);
+    const unsigned int card = NX_RGB(0x0D, 0x22, 0x38);
+    const unsigned int border = NX_RGB(0x1E, 0x4A, 0x63);
+    const unsigned int accent = NX_RGB(0x2D, 0xD4, 0xBF);
+    const unsigned int text = NX_RGB(0xF2, 0xF7, 0xFA);
+    const unsigned int muted = NX_RGB(0x8F, 0xB3, 0xC7);
+    const unsigned int danger = NX_RGB(0xF8, 0x71, 0x71);
+    int cx = 640;
+    int card_x = 290;
+    int card_y = 140;
+    int card_w = 700;
+    int card_h = 450;
+    int i;
+
+    nx_gfx_gradient(s->fb, s->ox, s->oy, 1280, 720, bg_top, bg_bottom);
+    nx_gfx_ring(s->fb, s->ox + 1120, s->oy + 560, 220, 2, border);
+    nx_gfx_ring(s->fb, s->ox + 1120, s->oy + 560, 156, 2, border);
+    nx_gfx_ring(s->fb, s->ox + 110, s->oy + 590, 130, 2, border);
+    nx_gfx_circle(s->fb, s->ox + 150, s->oy + 140, 46, panel);
+    nx_gfx_ring(s->fb, s->ox + 150, s->oy + 140, 46, 2, accent);
+
+    login_round(s, card_x + 6, card_y + 8, card_w, card_h, 22,
+                NX_RGB(0x03, 0x0A, 0x12));
+    login_round(s, card_x, card_y, card_w, card_h, 22, card);
+    login_outline(s, card_x, card_y, card_w, card_h, 22, 2, accent);
+    login_rect(s, card_x + 44, card_y + 42, 6, 70, accent);
+    login_text(s, card_x + 66, card_y + 38, 5, text, "NEXORA OS");
+    login_text(s, card_x + 68, card_y + 92, 2, muted, "GRAPHICAL LOGIN");
+    login_text(s, card_x + card_w - 212, card_y + 92, 1, accent,
+               "PHASE 5 DESKTOP");
+
+    /* Username field. */
+    login_text(s, card_x + 48, card_y + 142, 1, accent, "USERNAME");
+    login_round(s, card_x + 44, card_y + 160, card_w - 88, 54, 12,
+                NX_RGB(0x04, 0x0C, 0x14));
+    login_outline(s, card_x + 44, card_y + 160, card_w - 88, 54, 12, 1,
+                  stage == 0 ? accent : border);
+    login_text(s, card_x + 66, card_y + 176, 2,
+               user[0] ? text : muted, user[0] ? user : "ENTER USERNAME");
+
+    /* Password field (masked). */
+    login_text(s, card_x + 48, card_y + 232, 1, accent, "PASSWORD");
+    login_round(s, card_x + 44, card_y + 250, card_w - 88, 54, 12,
+                NX_RGB(0x04, 0x0C, 0x14));
+    login_outline(s, card_x + 44, card_y + 250, card_w - 88, 54, 12, 1,
+                  stage >= 1 ? accent : border);
+    if (pass_len > 0) {
+        char mask[32];
+        int n = pass_len;
+
+        if (n > 24)
+            n = 24;
+        for (i = 0; i < n; i++)
+            mask[i] = '*';
+        mask[n] = '\0';
+        login_text(s, card_x + 66, card_y + 266, 2, text, mask);
+    } else {
+        login_text(s, card_x + 66, card_y + 266, 2, muted, "ENTER PASSWORD");
+    }
+
+    /* Status line. */
+    if (stage == 1) {
+        login_text_center(s, cx, card_y + 326, 2, accent,
+                          "VERIFYING WITH ARGON2ID...");
+    } else if (stage == 2) {
+        login_text_center(s, cx, card_y + 326, 2, accent,
+                          "ACCESS GRANTED - STARTING DESKTOP");
+    } else if (error) {
+        login_text_center(s, cx, card_y + 326, 2, danger,
+                          "LOGIN INCORRECT - TRY AGAIN");
+    } else {
+        login_text_center(s, cx, card_y + 326, 2, muted,
+                          "SERIAL KEYBOARD INPUT - ENTER CREDENTIALS");
+    }
+    login_text_center(s, cx, card_y + 386, 1, muted,
+                      "SECURE BOOT  |  INTEGRITY LOCKDOWN  |  ARGON2ID  |  NO TELEMETRY");
+    login_text_center(s, cx, 652, 1, muted,
+                      "NEXORA-OWNED FREESTANDING USERLAND  -  SOFTWARE RENDER 1280X720");
+    nx_gfx_heartbeat(s->fb);
+}
+
+static void render_login_stage(struct nx_login_screen *s, const char *stage,
+                               const char *user, int pass_len, int stage_id,
+                               int error)
+{
+    long t0 = now_ms();
+    long ms;
+
+    draw_login_screen(s, user, pass_len, stage_id, error);
+    ms = now_ms() - t0;
+    nx_puts_fd(1, "NEXORA-GUI: screen stage=");
+    nx_puts_fd(1, stage);
+    print_number(" width=", s->fb->width, "");
+    print_number(" height=", s->fb->height, "");
+    print_number(" bpp=", s->fb->bpp, " logical=1280x720");
+    print_number(" render_ms=", ms, "\n");
+}
+
 __attribute__((noreturn)) void login_main(void)
 {
     int tty;
+    int desktop;
+    struct nx_fb fb;
+    int have_fb = 0;
+    struct nx_login_screen screen;
     char username[40];
     char password[160];
+    char shown_user[40];
     struct nx_account acct;
 
     tty = open_console_tty();
@@ -164,7 +345,23 @@ __attribute__((noreturn)) void login_main(void)
     (void)nx_clear_cloexec(2);
     (void)nx_setsid();
 
+    desktop = session_is_desktop();
+    if (desktop) {
+        if (nx_gfx_open(&fb, "/dev/fb0") == 0) {
+            have_fb = 1;
+            screen.fb = &fb;
+            screen.ox = (fb.width - 1280) / 2;
+            screen.oy = (fb.height - 720) / 2;
+            render_login_stage(&screen, "credentials", "", 0, 0, 0);
+        } else {
+            desktop = 0;
+            nx_puts_fd(1,
+                       "NEXORA-GUI: error: cannot open /dev/fb0, falling back to text session\n");
+        }
+    }
+
     nx_puts_fd(1, "\nNEXORA-LOGIN: ready\n");
+    shown_user[0] = '\0';
 
     for (;;) {
         int eof = 0;
@@ -180,6 +377,10 @@ __attribute__((noreturn)) void login_main(void)
         }
         if (username[0] == '\0')
             continue;
+        (void)nx_strlcpy(shown_user, username, sizeof(shown_user));
+
+        if (desktop)
+            render_login_stage(&screen, "password", shown_user, 0, 1, 0);
 
         /* Disable tty echo before printing the prompt so input that arrives
          * immediately after the prompt cannot race the echo-off ioctl. */
@@ -189,6 +390,15 @@ __attribute__((noreturn)) void login_main(void)
         (void)nx_tty_set_echo(0, 1);
         nx_puts_fd(1, "\n");
 
+        if (desktop) {
+            nx_ulong plen = nx_strlen(password);
+
+            if (plen > 24)
+                plen = 24;
+            render_login_stage(&screen, "verifying", shown_user,
+                               (int)plen, 1, 0);
+        }
+
         if (load_account(username, &acct) == 0) {
             if (nx_argon2id_verify(acct.phc, password) == 1)
                 have_user = 1;
@@ -196,6 +406,8 @@ __attribute__((noreturn)) void login_main(void)
         wipe(password, sizeof(password));
 
         if (!have_user) {
+            if (desktop)
+                render_login_stage(&screen, "error", shown_user, 0, 0, 1);
             nx_puts_fd(1, "NEXORA-AUTH: login failed user=");
             nx_puts_fd(1, username);
             nx_puts_fd(1, "\nLogin incorrect\n");
@@ -203,10 +415,16 @@ __attribute__((noreturn)) void login_main(void)
             continue;
         }
 
+        if (desktop)
+            render_login_stage(&screen, "granted", shown_user, 5, 2, 0);
         nx_puts_fd(1, "NEXORA-AUTH: login ok user=");
         nx_puts_fd(1, acct.name);
         print_number(" uid=", acct.uid, "");
-        print_number(" gid=", acct.gid, "\n");
+        print_number(" gid=", acct.gid, "");
+        if (desktop)
+            nx_puts_fd(1, " session=desktop\n");
+        else
+            nx_puts_fd(1, " session=shell\n");
 
         if (nx_setgid(acct.gid) != 0) {
             nx_puts_fd(1, "NEXORA-LOGIN: error: setgid failed\n");
@@ -220,6 +438,15 @@ __attribute__((noreturn)) void login_main(void)
         if (nx_chdir(acct.home) != 0)
             (void)nx_chdir("/");
 
+        if (desktop && have_fb) {
+            /* Hand the privileged framebuffer file description to the
+             * unprivileged desktop session as fd 3 (clear close-on-exec). */
+            if (fb.fd != 3) {
+                (void)nx_dup2(fb.fd, 3);
+            }
+            (void)nx_clear_cloexec(3);
+        }
+
         {
             char home_env[160];
             char user_env[48];
@@ -231,6 +458,28 @@ __attribute__((noreturn)) void login_main(void)
             pos = 0;
             nx_append(user_env, sizeof(user_env), &pos, "USER=");
             nx_append(user_env, sizeof(user_env), &pos, acct.name);
+
+            if (desktop && have_fb) {
+                char *const argv[] = {
+                    (char *)"nexora-desktop",
+                    acct.name,
+                    acct.home,
+                    NULL
+                };
+                char *const envp[] = {
+                    (char *)"PATH=/usr/bin:/sbin:/usr/sbin:/bin",
+                    home_env,
+                    user_env,
+                    (char *)"SHELL=" DESKTOP_PATH,
+                    (char *)"TERM=linux",
+                    NULL
+                };
+
+                (void)nx_execve(DESKTOP_PATH, argv, envp);
+                nx_puts_fd(2, "NEXORA-LOGIN: error: cannot exec " DESKTOP_PATH "\n");
+                nx_sleep_ms(500);
+                continue;
+            }
 
             {
                 char *const argv[] = {
