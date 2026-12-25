@@ -58,10 +58,16 @@ compile_freestanding "$REPO_ROOT/system/update/nexora_update.c" \
     "$out_dir/nexora-update" \
     "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" "$tweetnacl_obj" -Wl,--gc-sections
 
+log "Compiling NEXORA Phase 5 desktop (freestanding software renderer, M5)"
+compile_freestanding "$REPO_ROOT/system/desktop/nexora_splash.c" \
+    "$out_dir/nexora-splash"
+compile_freestanding "$REPO_ROOT/system/desktop/nexora_desktop.c" \
+    "$out_dir/nexora-desktop"
+
 : >"$out_dir/sizes.txt"
 for name in nexora-init nexora-boot-report nexora-heartbeat nexora-restart-probe \
             nexora-passwd nexora-login nexora-sh nexora-sandbox nexora-probe \
-            nexora-app nexora-pkg nexora-update; do
+            nexora-app nexora-pkg nexora-update nexora-splash nexora-desktop; do
     bytes="$(stat -c %s -- "$out_dir/$name")"
     printf '%s %s bytes (static ELF64, no undefined symbols)\n' "$name" "$bytes" \
         >>"$out_dir/sizes.txt"
