@@ -710,9 +710,11 @@ re-signs the ISO/packages/update bundle.
 | M5 timeout waiting for `NEXORA-GUI: screen stage=credentials` | Check `m5-desktop-serial.log` and `m5-qemu.log`; ensure EDID requested 1280x720, `/dev/fb0` exists, and the default rootfs has `session.conf=desktop` (shell variant intentionally skips graphical login) |
 | M5 screenshot mismatch / `second login screen is not pixel-identical` | Software rendering is deterministic; check for leftover console output overwriting the framebuffer after oneshots or a changed desktop/login draw path |
 | M3/M4 test runs in desktop mode or times out | Those tests must use `build/nexora-rootfs-shell.ext4`; the boot test uses the default desktop rootfs and its screenshot is the graphical login |
-| Laptop USB keyboard/mouse/flash drive does not work | Expected in Phase 5: `CONFIG_USB_SUPPORT` is unset and no xHCI/EHCI/UHCI, USB HID or USB storage drivers are enabled; hardware enablement is roadmap Phase 6 |
-| Laptop does not see internal disk / cannot boot from USB installer | Expected: only virtio-blk root `/dev/vda` is supported; no SATA/AHCI, NVMe, MMC drivers, real-disk installer or physical Secure Boot key enrollment yet (roadmap Phase 6) |
+| Laptop USB keyboard/mouse/flash drive does not work | Expected in Phase 5: `CONFIG_USB_SUPPORT` is unset and no xHCI/EHCI/UHCI, USB HID or USB storage drivers are enabled; hardware enablement is roadmap Phase 6B |
+| Laptop does not see internal disk / cannot boot from USB installer | Expected: only virtio-blk root `/dev/vda` is supported; no SATA/AHCI, NVMe, MMC drivers, real-disk installer or physical Secure Boot key enrollment yet (roadmap Phase 6A installer first, then Phase 6B hardware) |
+| There is no “Install NEXORA OS” menu / cannot install to disk | Expected: the installer program, disk partitioning, UEFI boot entry and install-time account setup are planned as roadmap Phase 6A; current ISO is a QEMU live/test image with fixed development credentials |
 | Desktop not usable on physical laptop | Expected: only EFI framebuffer + serial input are enabled; no evdev keyboard/touchpad, GPU/DRM, backlight or ACPI power drivers |
+| Brave/browser missing or cannot browse in Phase 5 | Expected: no browser or third-party desktop software is installed. **Brave is the planned target browser** in roadmap Phase 7, not yet integrated; the image also has no network stack/NIC drivers or exposed network (`-nic none`, default-deny seccomp), and no browser security/performance claim is made |
 | M3 probe socket returns something other than `errno=1` | PID 1 must install the default-deny seccomp filter before spawning services; check the serial line `network policy default-deny active` and that `CONFIG_SECCOMP_FILTER=y` was applied |
 | M3 sandbox allowed read fails or denied read succeeds | Landlock rules only grant `--ro`/`--rw` paths; ensure both `/usr/bin/nexora-probe` and `/etc/nexora/probe-allowed` are passed as `--ro` and that `CONFIG_SECURITY_LANDLOCK=y` is set |
 | Kernel link fails with `undefined __reqsk_free` when enabling seccomp | Linux 6.18 `SECCOMP_FILTER` requires `CONFIG_NET` and the network core links against IPv4; enable `CONFIG_INET=y` but keep IPv6/UNIX/PACKET/NETDEVICES/NIC drivers off (see fragment), then rebuild |
@@ -741,10 +743,15 @@ re-signs the ISO/packages/update bundle.
   drivers are enabled (`CONFIG_USB_SUPPORT`, `CONFIG_DRM`, `CONFIG_MODULES`
   etc. are unset), and there is no real-disk/USB installer. Do not expect USB
   ports to work on physical laptops. Hardware enablement and a per-model
-  laptop test matrix are planned in roadmap Phase 6; no 100% compatibility
-  across all laptop brands is claimed.
+  laptop test matrix are planned in roadmap Phase 6B; no 100% compatibility
+  across all laptop brands is claimed. The real install → reboot → sign-in →
+  desktop flow on physical hardware additionally requires roadmap Phase 6A
+  (installer program, disk partitioning, UEFI boot entry, install-time
+  Argon2id account setup), which is not implemented yet.
 - All results are from emulated QEMU/OVMF; physical hardware was not tested
   in Phase 5. FDE/LUKS2 + installer were not implemented due to missing host
   `cryptsetup` tooling (apt access blocked) and the kernel config lacking
   dm-crypt/LUKS2 options. Desktop interaction in tests is serial-driven because
-  no keyboard/mouse/evdev stack is enabled.
+  no keyboard/mouse/evdev stack is enabled. No browser/Brave tests exist in
+  Phase 5; the planned Brave browser target (roadmap Phase 7) is not installed
+  and has no acceptance evidence yet.
