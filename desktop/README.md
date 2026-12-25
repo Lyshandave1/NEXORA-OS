@@ -17,4 +17,11 @@ only); there is no GPU/DRM, backlight or rotation driver, no keyboard/touchpad
 input (desktop commands are serial), and no laptop/USB driver support.
 100% compatibility across all laptop brands/ports is not claimed; drivers,
 physical laptop validation and external GUI application sandboxing are planned
-for roadmap Phase 6/later phases.
+for roadmap Phase 6A/6B; browsers and third-party applications are planned for
+Phase 7. Installed-OS physical hardware testing (UEFI USB installer → internal
+disk install → reboot → graphical sign-in → desktop) is the Phase 6B
+reference-laptop acceptance goal after the Phase 6A installer is built.
+
+No browser is installed in Phase 5. **Brave is the planned target browser**
+(roadmap Phase 7, not started); it is not yet integrated into the built-in
+desktop and has no sandbox/runtime/signing implementation or evidence yet.

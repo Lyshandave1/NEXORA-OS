@@ -25,5 +25,13 @@ QEMU/OVMF only; physical laptops do not trust these development keys.
 Hardware enablement (USB xHCI/EHCI/UHCI + HID + mass storage, SATA/AHCI, NVMe,
 MMC, PCIe, evdev input, ACPI power, display/GPU and optional audio/Wi-Fi) plus
 real-disk installation and a per-model laptop test matrix are planned as
-roadmap Phase 6; Phase 5 has no USB/storage/input drivers and does not claim
-100% compatibility across all laptop brands or ports.
+roadmap Phase 6B after Phase 6A installer/first-boot sign-in; Phase 5 has no
+USB/storage/input drivers, no disk installer and does not claim 100%
+compatibility across all laptop brands or ports. The physical-hardware goal is
+a real UEFI USB boot → install to internal disk → reboot → splash → sign-in →
+desktop flow tested on named laptop models.
+
+No browser is shipped in the Phase 5 boot image. **Brave is the planned target
+browser** (roadmap Phase 7, not installed); it is Chromium-based third-party
+software and needs runtime/sandbox/signing/provenance work before it can be
+added to a NEXORA image.

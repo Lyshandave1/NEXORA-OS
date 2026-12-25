@@ -16,7 +16,11 @@ Additional developer tooling, image builders and host utilities beyond the
 SDK are planned for later phases. Phase 1-5 build scripts live in `scripts/`.
 
 Phase 5 build/test tooling covers QEMU/OVMF only; it does not build physical
-laptop drivers, USB/SATA/NVMe/GPU/ACPI drivers, a real-disk installer or
-hardware test images. Hardware enablement and per-model physical laptop
-validation are planned in `docs/roadmap.md` Phase 6, with no 100% compatibility
-guarantee across all laptop brands or ports.
+laptop drivers, USB/SATA/NVMe/GPU/ACPI drivers, a real-disk installer, browser
+packages or hardware test images. Hardware enablement and per-model physical
+laptop validation are planned in `docs/roadmap.md` Phase 6A (installer/first-
+boot sign-in) and Phase 6B (physical hardware), with no 100% compatibility
+guarantee across all laptop brands or ports. **Brave is the planned target
+browser** (roadmap Phase 7, not started): no browser build/packaging tooling
+exists yet, and Brave integration needs runtime/sandbox/signing/provenance
+work before tooling can be added.

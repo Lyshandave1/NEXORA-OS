@@ -46,7 +46,11 @@ keyboard/mouse/evdev input, GPU/DRM acceleration, external sandboxed GUI apps,
 and physical laptop drivers/hardware validation. The userspace has no USB,
 SATA/AHCI, NVMe, MMC, ACPI battery/power, audio or Wi-Fi/Bluetooth support —
 those are kernel drivers and are planned with the installer, Secure Boot
-enrollment and a per-model laptop test matrix in roadmap Phase 6. Current
-verification is QEMU/OVMF only; 100% compatibility across all laptop brands
-and ports is not claimed. See `docs/architecture.md`, `docs/security.md` and
+enrollment and a per-model laptop test matrix in roadmap Phase 6A/6B. Current
+verification is QEMU/OVMF only; no installer program or installed-OS physical
+boot flow exists yet. 100% compatibility across all laptop brands and ports is
+not claimed. No browser or third-party desktop application is installed;
+**Brave is the planned target browser** (roadmap Phase 7, not integrated) and
+would require a runtime/sandbox/signing approach compatible with this
+freestanding userspace. See `docs/architecture.md`, `docs/security.md` and
 `docs/roadmap.md`.

@@ -75,4 +75,12 @@ physical-laptop, USB-port, internal-storage (SATA/NVMe/MMC), ACPI power,
 GPU/DRM, audio or Wi-Fi tests yet because those drivers are not enabled;
 Phase 5 does not claim 100% compatibility across laptop brands or ports.
 Hardware enablement and a per-model laptop test matrix are planned in
-`docs/roadmap.md` Phase 6.
+`docs/roadmap.md` Phase 6B, after the Phase 6A installer/first-boot sign-in
+flow (disk install, reboot, sign-in, persistence) is accepted in QEMU. The
+physical-hardware target is to test that installed-OS flow on real laptops;
+no 100% compatibility across all laptop brands/ports is claimed.
+
+There are no browser or Brave tests in Phase 5 (no browser is installed). The
+planned target browser is **Brave** (roadmap Phase 7, not started); browser
+launch/render/network/sandbox/signed-update acceptance tests are required
+there before any browser claim is made.
