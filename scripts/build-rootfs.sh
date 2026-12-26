@@ -22,6 +22,7 @@ require_command chmod
 
 bash "$REPO_ROOT/scripts/build-system.sh"
 bash "$REPO_ROOT/scripts/build-updates.sh"
+bash "$REPO_ROOT/scripts/build-ui.sh"
 ensure_update_keys
 
 system_dir="${NEXORA_SYSTEM_DIR:-$ARTIFACT_DIR/system}"
@@ -45,17 +46,19 @@ rm -rf -- "$stage"
 mkdir -p -- "$stage"
 cp -a -- "$REPO_ROOT/rootfs/." "$stage/"
 
-for dir in dev proc sys run tmp root home home/nexora \
-           etc/nexora etc/nexora/apps sbin usr/bin usr/libexec \
+for dir in dev proc sys run tmp root home home/nexora media media/iso media/usb mnt \
+           etc/nexora etc/nexora/apps opt/nexora-runtime sbin usr/bin usr/libexec \
+           usr/share/nexora/ui \
            var/lib/nexora var/lib/nexora/packages \
-           var/lib/nexora/updates var/log; do
+           var/lib/nexora/updates var/lib/nexora/ui var/log; do
     mkdir -p -- "$stage/$dir"
 done
 
 install -m 0755 -- "$system_dir/nexora-init" "$stage/sbin/nexora-init"
 install -m 0755 -- "$system_dir/nexora-login" "$stage/sbin/nexora-login"
 for tool in nexora-sh nexora-sandbox nexora-probe nexora-pkg nexora-app \
-            nexora-update nexora-passwd; do
+            nexora-update nexora-passwd nexora-install nexora-net \
+            nexora-audio nexora-vault; do
     install -m 0755 -- "$system_dir/$tool" "$stage/usr/bin/$tool"
 done
 install -m 0755 -- "$system_dir/nexora-boot-report" \
@@ -88,6 +91,10 @@ for artifact in "${updates[@]}"; do
 done
 install -m 0644 -- "$NEXORA_UPDATE_KEY_DIR/update.pub" \
     "$stage/etc/nexora/update.pub"
+install -m 0644 -- "$ARTIFACT_DIR/ui/nexora-desktop.nxui" \
+    "$stage/usr/share/nexora/ui/nexora-desktop.nxui"
+install -m 0644 -- "$ARTIFACT_DIR/ui/nexora-desktop-tampered.nxui" \
+    "$stage/var/lib/nexora/ui/nexora-desktop-tampered.nxui"
 
 # Generate development Argon2id account records at image build time with the
 # NEXORA freestanding passwd helper. Salts/passwords are development-only and
@@ -125,6 +132,10 @@ chmod 0755 -- "$stage/sbin/nexora-init" \
     "$stage/usr/bin/nexora-app" \
     "$stage/usr/bin/nexora-update" \
     "$stage/usr/bin/nexora-passwd" \
+    "$stage/usr/bin/nexora-install" \
+    "$stage/usr/bin/nexora-net" \
+    "$stage/usr/bin/nexora-audio" \
+    "$stage/usr/bin/nexora-vault" \
     "$stage/usr/bin/nexora-desktop" \
     "$stage/usr/libexec/nexora-boot-report" \
     "$stage/usr/libexec/nexora-heartbeat" \
