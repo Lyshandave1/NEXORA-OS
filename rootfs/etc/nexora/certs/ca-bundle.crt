@@ -1,0 +1,4 @@
+# NEXORA OS Root CA Trust Store Anchor (Phase 7)
+# Production releases populate this bundle from pinned, audited upstream
+# Mozilla NSS Root CA certificates with provenance recorded in docs/provenance.md.
+# Default-deny networking remains active; no telemetry or background fetch.
