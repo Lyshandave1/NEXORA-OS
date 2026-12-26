@@ -65,27 +65,18 @@ iso_stage="$NEXORA_ISO_STAGE"
 rm -rf -- "$iso_stage"
 mkdir -p -- "$iso_stage/boot" "$iso_stage/nexora"
 install -m 0644 -- "$rootfs_image" "$iso_stage/nexora/rootfs.ext4"
+install -m 0644 -- "$signed_image" "$iso_stage/nexora/BOOTX64.EFI"
 cat >"$iso_stage/NEXORA.txt" <<'EOF'
-NEXORA OS - Phase 4 development image
+NEXORA OS - Phase 6A development & installer image
 Independent Linux-based Operating System
 
-This is a Phase 4 (M4) development ISO. It boots a signed pinned Linux
-6.18.70 EFI stub image through OVMF Secure Boot into the NEXORA stage 1
-initramfs, switches to the persistent NEXORA ext4 root filesystem and starts
-the NEXORA-owned system manager (nexora-init) with oneshot and supervised
-daemon services. It adds a text-mode Argon2id login, base shell, Landlock +
-seccomp sandbox launcher, Ed25519-signed reproducible NXPKG2 packages with
-BLAKE2b-256 payload digests, a per-app sandbox profile runtime with an SDK
-sample application (welcome), and Ed25519-signed NXUPD1 atomic updates with
-rollback and a PID-1-inherited default-deny network policy.
-
-The ISO contains the signed UEFI boot image, the persistent root filesystem
-image (/nexora/rootfs.ext4), and no third-party bootloader or distribution
-rootfs. Development accounts (root/nexora-dev, nexora/nexora-user) and the
-development update signing key/public key are for verification only.
-Full-disk encryption (dm-crypt/LUKS2 + Argon2id), the installer/partitioning
-flow and a desktop are not implemented in this milestone. It is not the
-final NEXORA OS installer or desktop.
+This is a Phase 6A development ISO. It boots a signed pinned Linux 6.18.70
+EFI stub image through OVMF Secure Boot into the NEXORA stage 1 initramfs,
+supports booting an installed GPT ext4 disk, a raw ext4 test image, or live
+from this ISO (/nexora/rootfs.ext4 + /nexora/BOOTX64.EFI), and includes the
+freestanding NEXORA installer (nexora-install) for GPT partitioning, FAT32
+ESP installation, Argon2id user account enrollment and UEFI boot entry
+creation.
 EOF
 
 build_iso() {
