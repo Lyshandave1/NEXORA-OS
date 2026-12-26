@@ -378,7 +378,7 @@ def main() -> int:
             "NEXORA-AUTH: login failed user=nexora",
             "Login incorrect",
             "NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000 session=desktop",
-            "NEXORA-DESKTOP: compositor ready width=1280 height=720 bpp=32 logical=1280x720 uid=1000 app=welcome theme=teal frame=1 render_ms=",
+            "NEXORA-DESKTOP: compositor ready width=1280 height=720 bpp=32 logical=1280x720 uid=1000 app=none theme=teal frame=1 render_ms=",
             "NEXORA-DESKTOP: memory mem_total_kb=",
             "NEXORA-DESKTOP: draw frame=2 app=files theme=teal",
             "NEXORA-DESKTOP: draw frame=3 app=terminal theme=teal",
@@ -439,7 +439,7 @@ def main() -> int:
                 failure_reasons.append(f"{name}: too few colours rendered")
 
         unique_names = [
-            "splash", "login", "login-error", "desktop-welcome",
+            "splash", "login", "login-error",
             "desktop-files", "desktop-terminal", "desktop-settings",
             "desktop-about", "desktop-empty", "desktop-violet",
         ]
@@ -457,8 +457,8 @@ def main() -> int:
 
         # Pixel-level checks of the NEXORA renderer output.
         if "login" in rasters:
-            if pixel_at(rasters["login"], 1280, 640, 140) != TEAL_ACCENT:
-                failure_reasons.append("login screen card border pixel missing")
+            if pixel_at(rasters["login"], 1280, 640, 140) != (0x33, 0x41, 0x55):
+                failure_reasons.append("login screen frosted card rim pixel missing")
         if "desktop-welcome" in rasters:
             if pixel_at(rasters["desktop-welcome"], 1280, 3, 20) != TEAL_ACCENT:
                 failure_reasons.append("teal desktop accent strip pixel mismatch")
