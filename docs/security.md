@@ -1,8 +1,27 @@
 # Security requirements and status
 
 Security is a hard requirement for NEXORA OS. This page records the product
-requirements and honestly separates what Phases 2-5 actually implement from
-what is deferred to later phases.
+requirements and honestly separates what is implemented and verified in QEMU
+(Phases 1–6A plus 6B/7/8/10 baselines) from what remains deferred for physical
+hardware or production release.
+
+> **2026-12-25 security additions (verified in QEMU):**
+> - **Phase 6A install-time credential enrollment:** `nexora-install` generates
+>   a fresh random 16-byte salt via `getrandom`, hashes the enrolled user's
+>   password with Argon2id (self-verified before writing `users.conf` mode
+>   `0600`), and removes fixed development credentials (`root`/`nexora-dev`,
+>   `nexora`/`nexora-user`) from the installed disk (verified in `qemu_m6a_test.py`).
+> - **Phase 7 connectivity policy:** Ethernet drivers and `nexora-net` add
+>   interface discovery, airplane mode, Root CA trust store anchor, and
+>   persistent per-app policy metadata while PID 1's inherited seccomp-BPF
+>   filter keeps default-deny networking enforced (`EPERM` verified by `nexora-probe`).
+> - **Phase 10 anti-rollback & release hardening:** `nexora-update` rejects
+>   replays/downgrades of older or equal update versions (`anti-rollback rejected`
+>   verified in `qemu_m6b_m10_test.py`); kernel builds support deterministic
+>   timestamps (`KBUILD_BUILD_TIMESTAMP`) and optional `NEXORA_RELEASE=1` KASLR.
+> - **Still deferred:** FDE/LUKS2, production Secure Boot/update HSM key custody,
+>   full PE/COFF UKI, A/B slots, physical-hardware security validation, and
+>   Phase 9 Brave sandbox/runtime isolation.
 
 ## Product requirements
 
