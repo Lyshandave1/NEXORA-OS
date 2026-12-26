@@ -6,29 +6,18 @@ application code. It does not reuse an existing distribution as its base and
 contains no Windows or Apple code. Windows and Apple products are used only as
 high-level UX inspiration for original NEXORA design.
 
-This repository currently contains **Phase 5 (M5) desktop experience** on top
-of the verified Phases 1-4: a freestanding software-rendered graphical boot
-splash, graphical Argon2id login, and a desktop shell/compositor with built-in
-apps on a 1280x720 canvas, on top of the signed Secure Boot chain, persistent
-NEXORA root filesystem, shell/sandbox, signed packages/atomic updates and SDK
-sample app from earlier phases.
+This repository currently contains **Phases 1–6A complete** plus **QEMU-verified baselines for Phases 6B, 7, 8 and 10**: a freestanding GPT/FAT32 UEFI installer (`nexora-install`) with Argon2id user enrollment, NVMe/USB/evdev/ACPI/DRM/RTC/`pstore` kernel drivers and headless fallback, `nexora-net` connectivity & per-app policy manager (preserving default-deny seccomp-BPF), an upgraded **macOS-inspired double-buffered desktop shell** with a persistent **Settings Hub** (Light/Dark mode, 4 accents, 4 wallpapers, High Contrast, Reduced Motion), live Files browser, Calculator, System Monitor and Lock Screen, plus update anti-rollback and deterministic kernel build timestamps.
 
-> Phase 5 is **still under development for release**: full-disk encryption
-> (dm-crypt/LUKS2 + Argon2id), the installer/partitioning flow, production
-> key custody and physical-hardware validation remain **not implemented** and
-> are explicitly deferred (see below). The desktop runs as uid 1000 in QEMU
-> with a CPU software renderer; its interaction is line-oriented over the
-> serial console (no keyboard/mouse/evdev stack yet), and the built-in desktop
-> apps are in-process views rather than externally sandboxed GUI apps. No
-> browser or third-party software is installed; **Brave is the planned target
-> browser** (roadmap Phase 7, not yet integrated). A functional
-> Settings/Appearance UI, Wi-Fi and Bluetooth are also not implemented yet
-> (planned in roadmap Phases 8/9; the Phase 5 Settings view is read-only). The
-> cryptographic update signing key is a **development key** only. The OEM UEFI
-> firmware logo shown before NEXORA starts is controlled by the machine
-> firmware, not by the OS.
+> **Honest status:** physical-hardware validation on real laptops, full-disk
+> encryption (dm-crypt/LUKS2 + Argon2id), production Secure Boot/update HSM key
+> custody, Wi-Fi/Bluetooth hardware radios + WPA2/WPA3 supplicant, the
+> TypeScript/React embeddable JS UI runtime, external GUI app IPC, **Brave
+> browser** (Phase 9), and full PE/COFF UKI + A/B slots remain **deferred**
+> (see [docs/roadmap.md](docs/roadmap.md)). All tests run under QEMU/OVMF
+> Secure Boot. The OEM UEFI firmware logo shown before NEXORA starts is
+> controlled by the machine firmware, not by the OS.
 
-## Phase 5 (M5) status: ✅ verified for implemented scope
+## Current status (2026-12-25): ✅ Phases 1–6A + 6B/7/8/10 QEMU baselines verified
 
 Verified on 2026-12-25 in an Ubuntu 24.04 WSL2 build environment (QEMU TCG,
 OVMF Secure Boot, 2048 MB RAM, 2 vCPU, VGA EDID 1280x720):
@@ -194,6 +183,8 @@ make test-update     # only signed NXUPD1 update bundle test
 make test-userland   # only the interactive QEMU Phase 3 login/shell/sandbox test
 make test-m4         # only the interactive QEMU Phase 4 update/app test
 make test-m5         # only the QEMU Phase 5 graphical desktop/software-render test
+make test-m6a        # only the QEMU Phase 6A installer + installed-disk sign-in test
+make test-m6b-m10    # only the QEMU Phases 6B/7/8/10 hardware, net, Settings UI & anti-rollback test
 make debug           # Secure Boot QEMU + GDB breakpoint verification
 make run             # interactive Secure Boot QEMU boot (Ctrl-A then x to quit)
 ```
