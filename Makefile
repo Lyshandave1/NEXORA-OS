@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 test-m5 debug clean
+.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 test-m5 test-m6a test-m6b-m10 debug clean
 
 help:
 	@printf '%s\n' \
@@ -28,6 +28,8 @@ help:
 		'  make test-userland Secure Boot QEMU Phase 3 login/shell/sandbox/pkg test' \
 		'  make test-m4       Secure Boot QEMU Phase 4 signed update/rollback/app test' \
 		'  make test-m5       Secure Boot QEMU Phase 5 graphical desktop/software render test' \
+		'  make test-m6a      Secure Boot QEMU Phase 6A installer + installed-disk sign-in test' \
+		'  make test-m6b-m10  Secure Boot QEMU Phases 6B/7/8/10 hardware, net, Settings UI & anti-rollback test' \
 		'  make debug         Secure Boot QEMU + GDB breakpoint verification' \
 		'  make clean         Remove generated artifacts (keeps source cache)' \
 		'' \
@@ -76,6 +78,9 @@ test: iso
 	@python3 tests/qemu_userland_test.py
 	@python3 tests/qemu_m4_test.py
 	@python3 tests/qemu_m5_test.py
+	@python3 tests/qemu_m6a_test.py
+	@python3 tests/qemu_m6b_m10_test.py
+	@python3 tests/qemu_lowend_test.py
 
 test-package: updates
 	@python3 tests/package_test.py
@@ -91,6 +96,15 @@ test-m4: iso
 
 test-m5: iso
 	@python3 tests/qemu_m5_test.py
+
+test-m6a: iso
+	@python3 tests/qemu_m6a_test.py
+
+test-m6b-m10: iso
+	@python3 tests/qemu_m6b_m10_test.py
+
+test-lowend: iso
+	@python3 tests/qemu_lowend_test.py
 
 debug: iso
 	@python3 tests/qemu_debug_test.py
