@@ -1,6 +1,27 @@
-# Building and testing NEXORA OS (Phase 5)
+# Building and testing NEXORA OS (Phases 1–6A + 6B/7/8/10 QEMU baselines)
 
-All Phase 5 commands are designed for an Ubuntu 24.04 WSL2 distribution on
+> **New test targets (2026-12-25):**
+> - `make test-m6a` (`tests/qemu_m6a_test.py`): Secure Boot QEMU live ISO
+>   install to blank 256 MiB GPT disk (`nexora-install`) → detach ISO → UEFI
+>   boot from installed `/dev/vda2` → old dev credentials rejected → enrolled
+>   Argon2id sign-in → 1280x720 desktop → reboot persistence (`boot-count=2`).
+> - `make test-m6b-m10` (`tests/qemu_m6b_m10_test.py`): Secure Boot QEMU
+>   verification of Phase 6B hardware (NVMe, USB xHCI + HID `evdev`, RTC,
+>   `pstore`, local-only `/var/log/nexora-boot.log`, `-vga none` headless
+>   fallback), Phase 7 (`nexora-net` Ethernet discovery, airplane mode,
+>   per-app policy, Root CA anchor, default-deny `EPERM`), Phase 8 (macOS-
+>   inspired double-buffered UI, persistent Settings Hub, Light/Dark, accents,
+>   wallpapers, High Contrast, Reduced Motion, live Files, Calculator, Lock
+>   Screen, reboot persistence + reset), and Phase 10 (`nexora-update`
+>   anti-rollback replay rejection).
+> - `NEXORA_RELEASE=1 make kernel`: optional Phase 10 release build with
+>   KASLR (`CONFIG_RANDOMIZE_BASE=y`); default builds keep KASLR off for
+>   deterministic `make debug` GDB breakpoints and set deterministic
+>   `KBUILD_BUILD_TIMESTAMP`.
+> - `make test` runs all tests end-to-end (`package`, `update`, M2, M3, M4,
+>   M5, M6A, M6B–M10).
+
+All build and test commands are designed for an Ubuntu 24.04 WSL2 distribution on
 Windows. The repository can live on the Windows drive (paths with spaces are
 supported); kernel source, Argon2/TweetNaCl source/objects, objects and
 development keys are cached inside the WSL ext4 filesystem at
