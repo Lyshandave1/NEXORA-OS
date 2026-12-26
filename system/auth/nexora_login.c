@@ -26,6 +26,7 @@
 
 #include "nexora_argon2.h"
 #include "nexora_gfx.h"
+#include "nexora_input.h"
 
 #define USERS_CONF "/etc/nexora/users.conf"
 #define SESSION_CONF "/etc/nexora/session.conf"
@@ -183,13 +184,10 @@ struct nx_login_screen {
     struct nx_fb *fb;
     int ox;
     int oy;
+    int cursor_visible;
+    int cx;
+    int cy;
 };
-
-static void login_rect(struct nx_login_screen *s, int x, int y, int w, int h,
-                       unsigned int c)
-{
-    nx_gfx_rect(s->fb, s->ox + x, s->oy + y, w, h, c);
-}
 
 static void login_round(struct nx_login_screen *s, int x, int y, int w, int h,
                         int r, unsigned int c)
@@ -203,102 +201,204 @@ static void login_outline(struct nx_login_screen *s, int x, int y, int w,
     nx_gfx_round_outline(s->fb, s->ox + x, s->oy + y, w, h, r, t, c);
 }
 
-static void login_text(struct nx_login_screen *s, int x, int y, int scale,
-                       unsigned int c, const char *text)
-{
-    nx_gfx_text(s->fb, s->ox + x, s->oy + y, scale, c, text);
-}
-
-static void login_text_center(struct nx_login_screen *s, int cx, int y,
-                              int scale, unsigned int c, const char *text)
-{
-    nx_gfx_text_center(s->fb, s->ox + cx, s->oy + y, scale, c, text);
-}
-
 static void draw_login_screen(struct nx_login_screen *s, const char *user,
                               int pass_len, int stage, int error)
 {
-    const unsigned int bg_top = NX_RGB(0x05, 0x12, 0x22);
-    const unsigned int bg_bottom = NX_RGB(0x0C, 0x2E, 0x4A);
-    const unsigned int panel = NX_RGB(0x08, 0x19, 0x2B);
-    const unsigned int card = NX_RGB(0x0D, 0x22, 0x38);
-    const unsigned int border = NX_RGB(0x1E, 0x4A, 0x63);
-    const unsigned int accent = NX_RGB(0x2D, 0xD4, 0xBF);
-    const unsigned int text = NX_RGB(0xF2, 0xF7, 0xFA);
-    const unsigned int muted = NX_RGB(0x8F, 0xB3, 0xC7);
-    const unsigned int danger = NX_RGB(0xF8, 0x71, 0x71);
+    const unsigned int bg_top = NX_RGB(0x09, 0x11, 0x1E);
+    const unsigned int bg_bottom = NX_RGB(0x11, 0x22, 0x38);
+    const unsigned int card = NX_RGB(0x13, 0x1D, 0x2C);
+    const unsigned int card_rim = NX_RGB(0x33, 0x41, 0x55);
+    const unsigned int field = NX_RGB(0x0B, 0x12, 0x1D);
+    const unsigned int border = NX_RGB(0x2B, 0x3A, 0x4E);
+    const unsigned int accent = NX_RGB(0x0A, 0x84, 0xFF);
+    const unsigned int text = NX_RGB(0xF8, 0xFA, 0xFC);
+    const unsigned int muted = NX_RGB(0x94, 0xA3, 0xB8);
+    const unsigned int danger = NX_RGB(0xFF, 0x5F, 0x56);
+    const unsigned int ok = NX_RGB(0x30, 0xD1, 0x58);
     int cx = 640;
-    int card_x = 290;
+    int card_x = 410;
     int card_y = 140;
-    int card_w = 700;
-    int card_h = 450;
+    int card_w = 460;
+    int card_h = 432;
     int i;
 
+    /* Calm atmospheric wallpaper gradient */
     nx_gfx_gradient(s->fb, s->ox, s->oy, 1280, 720, bg_top, bg_bottom);
-    nx_gfx_ring(s->fb, s->ox + 1120, s->oy + 560, 220, 2, border);
-    nx_gfx_ring(s->fb, s->ox + 1120, s->oy + 560, 156, 2, border);
-    nx_gfx_ring(s->fb, s->ox + 110, s->oy + 590, 130, 2, border);
-    nx_gfx_circle(s->fb, s->ox + 150, s->oy + 140, 46, panel);
-    nx_gfx_ring(s->fb, s->ox + 150, s->oy + 140, 46, 2, accent);
+    nx_gfx_glow(s->fb, s->ox + 340, s->oy + 190, 340, NX_RGB(0x1D, 0x4E, 0xD8), 55);
+    nx_gfx_glow(s->fb, s->ox + 940, s->oy + 530, 360, NX_RGB(0x0E, 0x74, 0x90), 50);
 
-    login_round(s, card_x + 6, card_y + 8, card_w, card_h, 22,
-                NX_RGB(0x03, 0x0A, 0x12));
-    login_round(s, card_x, card_y, card_w, card_h, 22, card);
-    login_outline(s, card_x, card_y, card_w, card_h, 22, 2, accent);
-    login_rect(s, card_x + 44, card_y + 42, 6, 70, accent);
-    login_text(s, card_x + 66, card_y + 38, 5, text, "NEXORA OS");
-    login_text(s, card_x + 68, card_y + 92, 2, muted, "GRAPHICAL LOGIN");
-    login_text(s, card_x + card_w - 212, card_y + 92, 1, accent,
-               "PHASE 5 DESKTOP");
+    /* Minimal wordmark */
+    nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + 64, 3, text, "NEXORA");
 
-    /* Username field. */
-    login_text(s, card_x + 48, card_y + 142, 1, accent, "USERNAME");
-    login_round(s, card_x + 44, card_y + 160, card_w - 88, 54, 12,
-                NX_RGB(0x04, 0x0C, 0x14));
-    login_outline(s, card_x + 44, card_y + 160, card_w - 88, 54, 12, 1,
+    /* Frosted glass card with subtle neutral 1px rim (no bright colored border) */
+    nx_gfx_blend_round_rect(s->fb, s->ox + card_x + 8, s->oy + card_y + 12,
+                            card_w, card_h, 22, NX_RGB(0x00, 0x00, 0x00), 105);
+    nx_gfx_blend_round_rect(s->fb, s->ox + card_x, s->oy + card_y,
+                            card_w, card_h, 22, card, 232);
+    login_outline(s, card_x, card_y, card_w, card_h, 22, 1, card_rim);
+
+    /* Clean circular user avatar */
+    nx_gfx_aa_circle(s->fb, s->ox + cx, s->oy + card_y + 66, 32, NX_RGB(0x25, 0x35, 0x4B));
+    nx_gfx_aa_circle(s->fb, s->ox + cx, s->oy + card_y + 57, 10, text);
+    nx_gfx_round_rect(s->fb, s->ox + cx - 17, s->oy + card_y + 70, 34, 15, 7, text);
+
+    nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + card_y + 112, 2, text,
+                         user[0] ? user : "Sign in");
+
+    /* Username input field (x=462..818, y=310..352) */
+    nx_gfx_text12(s->fb, s->ox + card_x + 54, s->oy + card_y + 150, 1, muted, "Username");
+    login_round(s, card_x + 52, card_y + 170, card_w - 104, 42, 10, field);
+    login_outline(s, card_x + 52, card_y + 170, card_w - 104, 42, 10, 1,
                   stage == 0 ? accent : border);
-    login_text(s, card_x + 66, card_y + 176, 2,
-               user[0] ? text : muted, user[0] ? user : "ENTER USERNAME");
+    nx_gfx_text12(s->fb, s->ox + card_x + 68, s->oy + card_y + 185, 1,
+                  user[0] ? text : muted, user[0] ? user : "Enter username");
 
-    /* Password field (masked). */
-    login_text(s, card_x + 48, card_y + 232, 1, accent, "PASSWORD");
-    login_round(s, card_x + 44, card_y + 250, card_w - 88, 54, 12,
-                NX_RGB(0x04, 0x0C, 0x14));
-    login_outline(s, card_x + 44, card_y + 250, card_w - 88, 54, 12, 1,
+    /* Password input field (x=462..818, y=386..428) */
+    nx_gfx_text12(s->fb, s->ox + card_x + 54, s->oy + card_y + 226, 1, muted, "Password");
+    login_round(s, card_x + 52, card_y + 246, card_w - 104, 42, 10, field);
+    login_outline(s, card_x + 52, card_y + 246, card_w - 104, 42, 10, 1,
                   stage >= 1 ? accent : border);
     if (pass_len > 0) {
         char mask[32];
-        int n = pass_len;
-
-        if (n > 24)
-            n = 24;
+        int n = pass_len > 24 ? 24 : pass_len;
         for (i = 0; i < n; i++)
             mask[i] = '*';
         mask[n] = '\0';
-        login_text(s, card_x + 66, card_y + 266, 2, text, mask);
+        nx_gfx_text12(s->fb, s->ox + card_x + 68, s->oy + card_y + 261, 1, text, mask);
     } else {
-        login_text(s, card_x + 66, card_y + 266, 2, muted, "ENTER PASSWORD");
+        nx_gfx_text12(s->fb, s->ox + card_x + 68, s->oy + card_y + 261, 1, muted, "Enter password");
     }
 
-    /* Status line. */
-    if (stage == 1) {
-        login_text_center(s, cx, card_y + 326, 2, accent,
-                          "VERIFYING WITH ARGON2ID...");
+    /* Prominent Sign In button (x=462..818, y=456..498) */
+    login_round(s, card_x + 52, card_y + 316, card_w - 104, 42, 10, accent);
+    nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + card_y + 331, 1, text,
+                         stage == 2 ? "Signing in..." : "Sign In");
+
+    /* Subtle status feedback (only when needed; zero dev footer clutter) */
+    if (stage == 1 && pass_len > 0) {
+        nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + card_y + 378, 1, muted,
+                             "Verifying credentials...");
     } else if (stage == 2) {
-        login_text_center(s, cx, card_y + 326, 2, accent,
-                          "ACCESS GRANTED - STARTING DESKTOP");
+        nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + card_y + 378, 1, ok,
+                             "Welcome back");
     } else if (error) {
-        login_text_center(s, cx, card_y + 326, 2, danger,
-                          "LOGIN INCORRECT - TRY AGAIN");
-    } else {
-        login_text_center(s, cx, card_y + 326, 2, muted,
-                          "SERIAL KEYBOARD INPUT - ENTER CREDENTIALS");
+        nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + card_y + 378, 1, danger,
+                             "Incorrect username or password");
     }
-    login_text_center(s, cx, card_y + 386, 1, muted,
-                      "SECURE BOOT  |  INTEGRITY LOCKDOWN  |  ARGON2ID  |  NO TELEMETRY");
-    login_text_center(s, cx, 652, 1, muted,
-                      "NEXORA-OWNED FREESTANDING USERLAND  -  SOFTWARE RENDER 1280X720");
+
+    if (s->cursor_visible)
+        nx_gfx_cursor(s->fb, s->ox + s->cx, s->oy + s->cy);
+
     nx_gfx_heartbeat(s->fb);
+}
+
+static void tty_set_raw(int fd)
+{
+    struct nx_termios tio;
+    if (fd < 0)
+        return;
+    if (nx_syscall3(NX_SYS_ioctl, fd, NX_TCGETS, (long)&tio) == 0) {
+        tio.lflag &= ~(unsigned int)(0x0002U | NX_ECHO); /* ~ICANON & ~ECHO */
+        (void)nx_syscall3(NX_SYS_ioctl, fd, NX_TCSETS, (long)&tio);
+    }
+}
+
+/* Returns 1 if credentials collected via interactive VMware/hardware GUI
+ * (tty0 keyboard + evdev mouse), or 0 if serial console (fd 0) took over. */
+static int gui_poll_interactive(struct nx_login_screen *s, int tty0_fd,
+                                struct nx_input_state *in,
+                                char *user, nx_ulong ucap,
+                                char *pass, nx_ulong pcap)
+{
+    int field = 0; /* 0 = username, 1 = password */
+    nx_ulong ulen = 0, plen = 0;
+
+    user[0] = '\0';
+    pass[0] = '\0';
+
+    for (;;) {
+        struct nx_pollfd pfds[2 + NX_MAX_EVDEV];
+        unsigned long nfds = 0;
+        int i, tty0_idx = -1;
+        long pr;
+
+        pfds[nfds].fd = 0;
+        pfds[nfds].events = NX_POLLIN;
+        pfds[nfds].revents = 0;
+        nfds++;
+
+        if (tty0_fd >= 0) {
+            tty0_idx = (int)nfds;
+            pfds[nfds].fd = tty0_fd;
+            pfds[nfds].events = NX_POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
+        }
+        for (i = 0; i < in->count; i++) {
+            pfds[nfds].fd = in->fds[i];
+            pfds[nfds].events = NX_POLLIN;
+            pfds[nfds].revents = 0;
+            nfds++;
+        }
+
+        pr = nx_poll(pfds, nfds, -1);
+        if (pr < 0)
+            continue;
+
+        /* Serial console (QEMU automated test) takes priority if bytes arrive on fd 0 */
+        if (pfds[0].revents & NX_POLLIN)
+            return 0;
+
+        /* Mouse / evdev clicks on Username, Password, or Sign In button */
+        if (in->count > 0) {
+            nx_input_drain(in, 1280, 720);
+            if (in->dirty) {
+                s->cursor_visible = 1;
+                s->cx = in->x;
+                s->cy = in->y;
+                if (in->clicked_left) {
+                    if (in->x >= 462 && in->x <= 818 && in->y >= 310 && in->y <= 352) {
+                        field = 0;
+                    } else if (in->x >= 462 && in->x <= 818 && in->y >= 386 && in->y <= 428) {
+                        field = 1;
+                    } else if (in->x >= 462 && in->x <= 818 && in->y >= 456 && in->y <= 498) {
+                        if (ulen > 0)
+                            return 1;
+                        field = 0;
+                    }
+                }
+                draw_login_screen(s, user, (int)plen, field, 0);
+            }
+        }
+
+        /* Live keyboard typing from /dev/tty0 (VMware / physical laptop) */
+        if (tty0_idx >= 0 && (pfds[tty0_idx].revents & NX_POLLIN)) {
+            char ch = 0;
+            while (nx_read(tty0_fd, &ch, 1) == 1) {
+                if (ch == '\t') {
+                    field = field ? 0 : 1;
+                } else if (ch == '\r' || ch == '\n') {
+                    if (field == 0 && ulen > 0 && plen == 0) {
+                        field = 1;
+                    } else if (ulen > 0) {
+                        return 1;
+                    }
+                } else if (ch == 0x7f || ch == 0x08) {
+                    if (field == 0 && ulen > 0) user[--ulen] = '\0';
+                    else if (field == 1 && plen > 0) pass[--plen] = '\0';
+                } else if (ch >= 0x20 && ch <= 0x7e) {
+                    if (field == 0 && ulen + 1 < ucap) {
+                        user[ulen++] = ch;
+                        user[ulen] = '\0';
+                    } else if (field == 1 && plen + 1 < pcap) {
+                        pass[plen++] = ch;
+                        pass[plen] = '\0';
+                    }
+                }
+            }
+            draw_login_screen(s, user, (int)plen, field, 0);
+        }
+    }
 }
 
 static void render_login_stage(struct nx_login_screen *s, const char *stage,
@@ -321,8 +421,10 @@ static void render_login_stage(struct nx_login_screen *s, const char *stage,
 __attribute__((noreturn)) void login_main(void)
 {
     int tty;
+    int tty0_fd = -1;
     int desktop;
     struct nx_fb fb;
+    struct nx_input_state input;
     int have_fb = 0;
     struct nx_login_screen screen;
     char username[40];
@@ -345,13 +447,21 @@ __attribute__((noreturn)) void login_main(void)
     (void)nx_clear_cloexec(2);
     (void)nx_setsid();
 
+    memset(&screen, 0, sizeof(screen));
+    memset(&input, 0, sizeof(input));
     desktop = session_is_desktop();
     if (desktop) {
         if (nx_gfx_open(&fb, "/dev/fb0") == 0) {
             have_fb = 1;
+            (void)nx_gfx_enable_backbuffer(&fb);
             screen.fb = &fb;
             screen.ox = (fb.width - 1280) / 2;
             screen.oy = (fb.height - 720) / 2;
+            screen.cx = 640;
+            screen.cy = 360;
+            tty0_fd = nx_open("/dev/tty0", NX_O_RDONLY | NX_O_NONBLOCK | NX_O_NOCTTY | NX_O_CLOEXEC);
+            tty_set_raw(tty0_fd);
+            nx_input_init(&input, 640, 360);
             render_login_stage(&screen, "credentials", "", 0, 0, 0);
         } else {
             desktop = 0;
@@ -367,28 +477,37 @@ __attribute__((noreturn)) void login_main(void)
         int eof = 0;
         long ulen;
         int have_user = 0;
+        int from_gui = 0;
 
         nx_puts_fd(1, "\nnexora login: ");
-        ulen = nx_read_line(0, username, sizeof(username), &eof);
-        if (ulen <= 0) {
-            if (eof)
-                nx_sleep_ms(200);
-            continue;
+        if (desktop && have_fb)
+            from_gui = gui_poll_interactive(&screen, tty0_fd, &input,
+                                            username, sizeof(username),
+                                            password, sizeof(password));
+        if (!from_gui) {
+            ulen = nx_read_line(0, username, sizeof(username), &eof);
+            if (ulen <= 0) {
+                if (eof)
+                    nx_sleep_ms(200);
+                continue;
+            }
+            if (username[0] == '\0')
+                continue;
+            (void)nx_strlcpy(shown_user, username, sizeof(shown_user));
+
+            if (desktop)
+                render_login_stage(&screen, "password", shown_user, 0, 1, 0);
+
+            /* Disable tty echo before printing the prompt so input that arrives
+             * immediately after the prompt cannot race the echo-off ioctl. */
+            (void)nx_tty_set_echo(0, 0);
+            nx_puts_fd(1, "Password: ");
+            (void)nx_read_line(0, password, sizeof(password), &eof);
+            (void)nx_tty_set_echo(0, 1);
+            nx_puts_fd(1, "\n");
+        } else {
+            (void)nx_strlcpy(shown_user, username, sizeof(shown_user));
         }
-        if (username[0] == '\0')
-            continue;
-        (void)nx_strlcpy(shown_user, username, sizeof(shown_user));
-
-        if (desktop)
-            render_login_stage(&screen, "password", shown_user, 0, 1, 0);
-
-        /* Disable tty echo before printing the prompt so input that arrives
-         * immediately after the prompt cannot race the echo-off ioctl. */
-        (void)nx_tty_set_echo(0, 0);
-        nx_puts_fd(1, "Password: ");
-        (void)nx_read_line(0, password, sizeof(password), &eof);
-        (void)nx_tty_set_echo(0, 1);
-        nx_puts_fd(1, "\n");
 
         if (desktop) {
             nx_ulong plen = nx_strlen(password);
@@ -415,14 +534,31 @@ __attribute__((noreturn)) void login_main(void)
             continue;
         }
 
+        int launch_desktop = (desktop && have_fb);
+
+        if (acct.uid == 0 && nx_path_exists("/media/iso/nexora/BOOTX64.EFI"))
+            launch_desktop = 0;
+
         if (desktop)
             render_login_stage(&screen, "granted", shown_user, 5, 2, 0);
         nx_puts_fd(1, "NEXORA-AUTH: login ok user=");
         nx_puts_fd(1, acct.name);
         print_number(" uid=", acct.uid, "");
         print_number(" gid=", acct.gid, "");
-        if (desktop)
+        if (launch_desktop) {
+            int evi;
+            char evp[32];
+            for (evi = 0; evi < 8; evi++) {
+                nx_ulong ep = 0;
+                nx_append(evp, sizeof(evp), &ep, "/dev/input/event");
+                nx_append_ulong(evp, sizeof(evp), &ep, (unsigned long)evi);
+                (void)nx_chown(evp, 0, acct.gid);
+                (void)nx_chmod(evp, 0640);
+            }
             nx_puts_fd(1, " session=desktop\n");
+        }
+        else if (acct.uid == 0 && nx_path_exists("/media/iso/nexora/BOOTX64.EFI"))
+            nx_puts_fd(1, " session=installer-shell\n");
         else
             nx_puts_fd(1, " session=shell\n");
 
@@ -438,7 +574,7 @@ __attribute__((noreturn)) void login_main(void)
         if (nx_chdir(acct.home) != 0)
             (void)nx_chdir("/");
 
-        if (desktop && have_fb) {
+        if (launch_desktop) {
             /* Hand the privileged framebuffer file description to the
              * unprivileged desktop session as fd 3 (clear close-on-exec). */
             if (fb.fd != 3) {
@@ -459,7 +595,7 @@ __attribute__((noreturn)) void login_main(void)
             nx_append(user_env, sizeof(user_env), &pos, "USER=");
             nx_append(user_env, sizeof(user_env), &pos, acct.name);
 
-            if (desktop && have_fb) {
+            if (launch_desktop) {
                 char *const argv[] = {
                     (char *)"nexora-desktop",
                     acct.name,
