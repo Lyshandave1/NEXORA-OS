@@ -53,11 +53,65 @@ CONFIG_FONT_8x16=y
 # Block layer, virtio-blk and persistent ext4 root (Phase 2)
 CONFIG_BLOCK=y
 CONFIG_BLK_DEV=y
+CONFIG_EFI_PARTITION=y
 CONFIG_VIRTIO_MENU=y
 CONFIG_VIRTIO=y
 CONFIG_VIRTIO_PCI=y
 CONFIG_VIRTIO_BLK=y
 CONFIG_EXT4_FS=y
+
+# Phase 6A installer and live ISO boot support:
+# - FAT/VFAT + NLS for formatting/mounting the UEFI System Partition (ESP)
+# - ISO9660 + Joliet + loop device + AHCI/SR CD-ROM for booting the live ISO
+#   with a blank virtual disk to install NEXORA OS to GPT partitions
+CONFIG_FAT_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y
+CONFIG_ISO9660_FS=y
+CONFIG_JOLIET=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_SCSI=y
+CONFIG_BLK_DEV_SD=y
+CONFIG_BLK_DEV_SR=y
+CONFIG_ATA=y
+CONFIG_SATA_AHCI=y
+
+# Phase 6B physical hardware enablement (QEMU controller + laptop driver baseline):
+# - NVMe storage, USB xHCI/EHCI + mass storage + HID, evdev input, ACPI
+#   battery/AC/button/thermal, DRM/simpledrm framebuffer, RTC, pstore
+CONFIG_BLK_DEV_NVME=y
+CONFIG_USB_SUPPORT=y
+CONFIG_USB=y
+CONFIG_USB_PCI=y
+CONFIG_USB_XHCI_HCD=y
+CONFIG_USB_XHCI_PCI=y
+CONFIG_USB_EHCI_HCD=y
+CONFIG_USB_EHCI_PCI=y
+CONFIG_USB_STORAGE=y
+CONFIG_HID=y
+CONFIG_HID_GENERIC=y
+CONFIG_USB_HID=y
+CONFIG_INPUT=y
+CONFIG_INPUT_EVDEV=y
+CONFIG_INPUT_KEYBOARD=y
+CONFIG_KEYBOARD_ATKBD=y
+CONFIG_INPUT_MOUSE=y
+CONFIG_MOUSE_PS2=y
+CONFIG_ACPI_BATTERY=y
+CONFIG_ACPI_AC=y
+CONFIG_ACPI_BUTTON=y
+CONFIG_ACPI_THERMAL=y
+CONFIG_DRM=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_DRM_SIMPLEDRM=y
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_INTF_SYSFS=y
+CONFIG_RTC_INTF_DEV=y
+CONFIG_RTC_DRV_CMOS=y
+CONFIG_MISC_FILESYSTEMS=y
+CONFIG_PSTORE=y
+CONFIG_PSTORE_CONSOLE=y
 
 # UEFI variables for Secure Boot state reporting (Phase 2)
 CONFIG_EFIVAR_FS=y
@@ -93,27 +147,54 @@ CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 CONFIG_SECURITY_LANDLOCK=y
 
-# Default-deny network policy (Phase 3):
-# Linux 6.18's seccomp-BPF Kconfig dependency (SECCOMP_FILTER depends on NET)
-# and net/core's build-time dependency on the IPv4 protocol family mean
-# CONFIG_NET + CONFIG_INET must be enabled when seccomp filters are enabled.
-# The IPv4 core is therefore present only as a build dependency; no network
-# protocol families beyond it, no network device drivers and no NICs are
-# enabled. The actual default-deny policy is enforcement, not absence:
-# nexora-init installs a seccomp-BPF filter denying all socket syscalls
-# before spawning any service, so every NEXORA userspace process inherits
-# it irreversibly (no_new_privs). nexora-sandbox stacks the same denial for
-# applications. QEMU test/run invocations also use -nic none.
+# Phase 7 connectivity hardware baseline (default-deny enforced by PID 1):
+# Ethernet (virtio-net, e1000e), wireless stack (cfg80211/mac80211 + hwsim
+# virtual Wi-Fi radio for QEMU testing without proprietary blobs), Bluetooth
+# core (BT) and netfilter/nftables firewall foundation are enabled while
+# PID 1's inherited seccomp-BPF filter keeps default-deny networking active.
 CONFIG_NET=y
 CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_NET_CORE=y
+CONFIG_ETHERNET=y
+CONFIG_VIRTIO_NET=y
+CONFIG_NET_VENDOR_INTEL=y
+CONFIG_E1000E=y
+CONFIG_RFKILL=y
+CONFIG_WIRELESS=y
+CONFIG_CFG80211=y
+CONFIG_MAC80211=y
+CONFIG_WLAN=y
+CONFIG_MAC80211_HWSIM=y
+CONFIG_BT=y
+CONFIG_NETFILTER=y
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_INET=y
 # CONFIG_IPV6 is not set
 # CONFIG_MPTCP is not set
 # CONFIG_UNIX is not set
 # CONFIG_PACKET is not set
 # CONFIG_NETLINK_DIAG is not set
-# CONFIG_NETDEVICES is not set
-# CONFIG_WIRELESS is not set
-# CONFIG_ETHERNET is not set
-# CONFIG_PHYLIB is not set
-# CONFIG_NET_VENDOR_INTEL is not set
-# CONFIG_VIRTIO_NET is not set
+
+# Phase 11 audio, backlight, exFAT storage & Phase 12 PTY support:
+CONFIG_UNIX98_PTYS=y
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_PCM=y
+CONFIG_SND_PCI=y
+CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA_GENERIC=y
+CONFIG_SND_VIRTIO=y
+CONFIG_SND_USB=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+CONFIG_EXFAT_FS=y
+
+# Phase 13 Full-Disk Encryption (dm-crypt / LUKS2 crypto primitives):
+CONFIG_MD=y
+CONFIG_BLK_DEV_DM=y
+CONFIG_DM_CRYPT=y
+CONFIG_CRYPTO_AES=y
+CONFIG_CRYPTO_AES_NI_INTEL=y
+CONFIG_CRYPTO_XTS=y
+CONFIG_CRYPTO_SHA256=y
