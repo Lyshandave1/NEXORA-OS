@@ -41,7 +41,16 @@ release packaging is built.
 The following files are original NEXORA OS source written for this project,
 not copied from Windows, Apple, or any existing distribution:
 
-- `init/nexora_init.c` - freestanding stage 1 init (initramfs `/init`)
+- `init/nexora_init.c` - freestanding stage 1 init (initramfs `/init`, A/B GPT root discovery with `/EFI/NEXORA/slot.conf` boot-failure auto-rollback & recovery mode, raw ext4 & live-ISO fallback)
+- `ui/` (`ui/src/tokens.ts`, `ui/src/settings.ts`, `ui/src/compiler.ts`) - Phase 8 TypeScript UI source compiled on host into signed `NXUI2` bundles (host Node.js is build tooling only and never enters the OS image)
+- `system/include/nexora_uibundle.h` - freestanding `NXUI2` Ed25519 + BLAKE2b bundle verifier (pinned TweetNaCl + upstream BLAKE2b)
+- `system/include/nexora_font_aa.h` & `scripts/build-fonts.py` - Pre-rasterized 8-bit anti-aliased glyph atlas (14px & 22px) generated on host via FreeType 2 from pinned upstream **Inter** (`Inter[opsz,wght].ttf`, SIL Open Font License 1.1 `OFL-1.1`, SHA-256 `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`)
+- `system/include/nexora_font8x12.h` - original NEXORA mixed-case proportional 8x12 sans-serif glyph set (no third-party font data)
+- `system/installer/nexora_install.c` - Phase 6A/10 freestanding GPT/FAT32/A-B slot/Argon2id/UEFI installer (`nexora-install`)
+- `system/include/nexora_input.h` - Phase 8B freestanding Linux `evdev` non-blocking mouse/keyboard reader
+- `system/services/nexora_audio.c` - Phase 11 freestanding ALSA/VirtIO-Sound, backlight, `dm-crypt`/`ptmx` status & safe-eject helper (`/usr/bin/nexora-audio`)
+- `system/services/nexora_vault.c` - Phase 13 freestanding encrypted BLAKE2b Keychain vault & privacy portals tool (`/usr/bin/nexora-vault`)
+- `system/net/nexora_net.c` - Phase 7 freestanding connectivity & network policy manager (`nexora-net`, Ethernet + virtual Wi-Fi `wlan0` discovery, airplane mode, per-app allowlist)
 - `system/auth/` - NEXORA Argon2id shims, password helper (`nexora-passwd`) and login (`nexora_login.c`)
 - `system/shell/` - NEXORA base CLI/interactive shell (`nexora_sh.c`)
 - `system/sandbox/` - NEXORA Landlock + seccomp launcher (`nexora_sandbox.c`) and verification probe (`nexora_probe.c`)
@@ -67,7 +76,8 @@ not copied from Windows, Apple, or any existing distribution:
   time with development Argon2id hashes)
 - `tools/nexora-sdk/` - NEXORA SDK (`include/nexora_app.h`, `build_app.py`,
   `build-app.sh`) and its generated profile manifests
-- `applications/welcome/` - NEXORA sample application source and manifests
+- `applications/welcome/` - NEXORA text-mode SDK sample application source and manifests
+- `applications/notes/` - NEXORA external sandboxed GUI SDK application (`nexora_notes.c`, `app.json`) rendering `NXSURF1` over `$HOME/.local/share/nexora-ipc/` under Landlock + seccomp
 - `kernel/config/` - NEXORA kernel fragment and generated configuration
 - `scripts/` - build (init, Argon2, TweetNaCl, system, packages, apps,
   updates, rootfs, keys, update keys, kernel, ISO), fetch, QEMU run, doctor,
