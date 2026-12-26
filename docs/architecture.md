@@ -1,4 +1,35 @@
-# NEXORA OS architecture (Phase 5)
+# NEXORA OS architecture (Phases 1–6A + 6B/7/8/10 QEMU baselines)
+
+> **2026-12-25 architecture update:** On top of the Phase 5 desktop baseline
+> documented below, this repository now also includes:
+> - **Phase 6A (`system/installer/nexora_install.c`, `init/nexora_init.c`):**
+>   freestanding GPT + 40 MiB FAT32 ESP + signed `EFI/BOOT/BOOTX64.EFI` + ext4
+>   rootfs installer with Argon2id user enrollment and UEFI `Boot0001` creation
+>   via `efivarfs`; stage 1 initramfs auto-discovers `/dev/vda2`,
+>   `/dev/nvme0n1p2`, `/dev/sda2`, raw `/dev/vda`, or live ISO `/dev/sr0` +
+>   `/dev/loop0`.
+> - **Phase 6B (QEMU controller baseline):** kernel enables NVMe, SATA/AHCI,
+>   USB xHCI/EHCI/HID/storage, `evdev` keyboard/mouse, ACPI battery/AC/button/
+>   thermal, DRM/simpledrm, CMOS RTC, `pstore`, local-only bounded
+>   `/var/log/nexora-boot.log`, and verified `-vga none` headless fallback.
+> - **Phase 7 (connectivity baseline, `system/net/nexora_net.c`):** Ethernet
+>   drivers (`virtio_net`, `e1000e`), Root CA anchor (`/etc/nexora/certs/ca-bundle.crt`),
+>   RTC reporting, airplane mode, and persistent per-app network allowlist
+>   (`/etc/nexora/network.conf`) while PID 1's inherited seccomp-BPF filter
+>   keeps default-deny networking enforced.
+> - **Phase 8 (UI & Settings baseline, `system/desktop/nexora_desktop.c`,
+>   `system/include/nexora_gfx.h`):** double-buffered RAM backbuffer,
+>   alpha-blended glass panels, macOS-inspired window chrome and 6-app Dock,
+>   persistent Settings Hub (`$HOME/.config/nexora/settings.conf` with
+>   Light/Dark, 4 accents, 4 wallpapers, High Contrast, Reduced Motion), live
+>   ext4 Files browser, Calculator, System Monitor RAM bar, and Lock Screen.
+> - **Phase 10 (hardening baseline):** `nexora-update` anti-rollback version
+>   enforcement, deterministic `KBUILD_BUILD_TIMESTAMP` kernel builds, and
+>   optional `NEXORA_RELEASE=1` KASLR.
+> - **Still deferred:** physical-laptop validation, FDE/LUKS2, production HSM
+>   key custody, Wi-Fi/Bluetooth radios + WPA2/WPA3 supplicant, TypeScript/React
+>   JS runtime, external GUI IPC broker, Brave browser (Phase 9), full PE/COFF
+>   UKI and A/B slots. See [roadmap.md](roadmap.md).
 
 NEXORA OS is an independent Linux distribution assembled from an unmodified,
 pinned upstream Linux kernel and NEXORA-owned userspace and system software.
