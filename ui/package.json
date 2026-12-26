@@ -1,0 +1,10 @@
+{
+  "name": "nexora-ui",
+  "version": "8.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NEXORA OS Phase 8 TypeScript UI source (host-compiled into signed NXUI1 bundles for the native C renderer; never ships Node.js or Electron)",
+  "scripts": {
+    "build": "node src/compiler.ts"
+  }
+}
