@@ -17,6 +17,8 @@
 
 #include "nexora_user.h"
 #include "nexora_font5x7.h"
+#include "nexora_font8x12.h"
+#include "nexora_font_aa.h"
 
 #ifndef NX_MAP_SHARED
 #define NX_MAP_SHARED 0x01
@@ -90,6 +92,7 @@ struct nx_fb {
     int bpp;
     unsigned int line_length;
     unsigned char *mem;
+    unsigned char *hw_mem;
     unsigned long map_len;
     struct nx_fb_var_screeninfo var;
 };
@@ -194,13 +197,60 @@ static inline int nx_gfx_open(struct nx_fb *fb, const char *path)
     return 0;
 }
 
+static inline int nx_gfx_enable_backbuffer(struct nx_fb *fb)
+{
+    long buf;
+
+    if (!fb->ready || fb->hw_mem != NULL)
+        return 0;
+    buf = nx_syscall6(NX_SYS_mmap, 0, (long)fb->map_len,
+                      NX_PROT_READ | NX_PROT_WRITE,
+                      NX_MAP_PRIVATE | NX_MAP_ANONYMOUS, -1, 0);
+    if (buf < 0 && buf > -4096)
+        return -1;
+    fb->hw_mem = fb->mem;
+    fb->mem = (unsigned char *)(unsigned long)buf;
+    return 0;
+}
+
+static inline void nx_gfx_present(struct nx_fb *fb)
+{
+    if (fb->ready && fb->hw_mem != NULL && fb->mem != NULL)
+        memcpy(fb->hw_mem, fb->mem, fb->map_len);
+}
+
+/* Dirty-rectangle partial VRAM blit for fast sub-5ms cursor & control updates. */
+static inline void nx_gfx_present_rect(struct nx_fb *fb, int x, int y, int w, int h)
+{
+    int dy, x0, x1, y0, y1;
+    unsigned long bytes_per_px;
+
+    if (!fb->ready || fb->hw_mem == NULL || fb->mem == NULL || w <= 0 || h <= 0)
+        return;
+    x0 = x < 0 ? 0 : x;
+    y0 = y < 0 ? 0 : y;
+    x1 = x + w; if (x1 > fb->width) x1 = fb->width;
+    y1 = y + h; if (y1 > fb->height) y1 = fb->height;
+    if (x0 >= x1 || y0 >= y1)
+        return;
+    bytes_per_px = (unsigned long)(fb->bpp / 8);
+    for (dy = y0; dy < y1; dy++) {
+        unsigned long off = (unsigned long)dy * (unsigned long)fb->line_length +
+                            (unsigned long)x0 * bytes_per_px;
+        memcpy(fb->hw_mem + off, fb->mem + off, (unsigned long)(x1 - x0) * bytes_per_px);
+    }
+}
+
 static inline void nx_gfx_close(struct nx_fb *fb)
 {
     if (fb->ready && fb->mem != NULL)
         (void)nx_syscall2(NX_SYS_munmap, (long)fb->mem, (long)fb->map_len);
+    if (fb->ready && fb->hw_mem != NULL)
+        (void)nx_syscall2(NX_SYS_munmap, (long)fb->hw_mem, (long)fb->map_len);
     if (fb->fd >= 0)
         nx_close(fb->fd);
     fb->mem = NULL;
+    fb->hw_mem = NULL;
     fb->ready = 0;
     fb->fd = -1;
 }
@@ -500,11 +550,619 @@ static inline void nx_gfx_hex_append(char *dst, nx_ulong cap, nx_ulong *pos,
     nx_append_ulong(dst, cap, pos, value);
 }
 
+static inline void nx_gfx_blend_rect(struct nx_fb *fb, int x, int y, int w,
+                                     int h, unsigned int rgb, int alpha)
+{
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = (x + w) > fb->width ? fb->width : (x + w);
+    int y1 = (y + h) > fb->height ? fb->height : (y + h);
+    unsigned int sr = (rgb >> 16) & 0xFFU;
+    unsigned int sg = (rgb >> 8) & 0xFFU;
+    unsigned int sb = rgb & 0xFFU;
+    unsigned int a = (unsigned int)(alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha));
+    unsigned int inv = 255U - a;
+    int py, px;
+
+    if (!fb->ready || x0 >= x1 || y0 >= y1)
+        return;
+    if (fb->bpp != 32 || a >= 255U) {
+        nx_gfx_rect(fb, x0, y0, x1 - x0, y1 - y0, rgb);
+        return;
+    }
+    for (py = y0; py < y1; py++) {
+        unsigned int *row = (unsigned int *)(fb->mem + (unsigned long)py *
+                                             (unsigned long)fb->line_length);
+        for (px = x0; px < x1; px++) {
+            unsigned int dst = row[px];
+            unsigned int dr = (dst >> 16) & 0xFFU;
+            unsigned int dg = (dst >> 8) & 0xFFU;
+            unsigned int db = dst & 0xFFU;
+            unsigned int rr = (sr * a + dr * inv) >> 8;
+            unsigned int rg = (sg * a + dg * inv) >> 8;
+            unsigned int rb = (sb * a + db * inv) >> 8;
+            row[px] = (rr << 16) | (rg << 8) | rb;
+        }
+    }
+}
+
+static inline void nx_gfx_blend_round_rect(struct nx_fb *fb, int x, int y,
+                                           int w, int h, int r,
+                                           unsigned int rgb, int alpha)
+{
+    int dy;
+
+    if (!fb->ready || w <= 0 || h <= 0)
+        return;
+    if (r < 0)
+        r = 0;
+    if (r * 2 > w)
+        r = w / 2;
+    if (r * 2 > h)
+        r = h / 2;
+    for (dy = 0; dy < h; dy++) {
+        int inset = 0;
+        if (dy < r) {
+            int d = r - 1 - dy;
+            inset = r - nx_gfx_isqrt(r * r - d * d);
+        } else if (dy >= h - r) {
+            int d = dy - (h - r);
+            inset = r - nx_gfx_isqrt(r * r - d * d);
+        }
+        nx_gfx_blend_rect(fb, x + inset, y + dy, w - inset * 2, 1, rgb, alpha);
+    }
+}
+
+/* Soft radial glow orb for macOS-inspired abstract aurora wallpapers. */
+static inline void nx_gfx_glow(struct nx_fb *fb, int cx, int cy, int r,
+                               unsigned int rgb, int max_alpha)
+{
+    int y0 = cy - r;
+    int y1 = cy + r;
+    int x0 = cx - r;
+    int x1 = cx + r;
+    unsigned int sr = (rgb >> 16) & 0xFFU;
+    unsigned int sg = (rgb >> 8) & 0xFFU;
+    unsigned int sb = rgb & 0xFFU;
+    long r2 = (long)r * (long)r;
+    int py, px;
+
+    if (!fb->ready || fb->bpp != 32 || r <= 0 || max_alpha <= 0)
+        return;
+    if (y0 < 0) y0 = 0;
+    if (y1 > fb->height) y1 = fb->height;
+    if (x0 < 0) x0 = 0;
+    if (x1 > fb->width) x1 = fb->width;
+    for (py = y0; py < y1; py++) {
+        long dy = (long)(py - cy);
+        long dy2 = dy * dy;
+        unsigned int *row = (unsigned int *)(fb->mem + (unsigned long)py *
+                                             (unsigned long)fb->line_length);
+        for (px = x0; px < x1; px++) {
+            long dx = (long)(px - cx);
+            long d2 = dx * dx + dy2;
+            if (d2 >= r2)
+                continue;
+            {
+                /* Smooth quadratic falloff */
+                unsigned int t = (unsigned int)(((r2 - d2) * 255L) / r2);
+                unsigned int a = (t * t * (unsigned int)max_alpha) >> 16;
+                unsigned int inv = 255U - a;
+                unsigned int dst = row[px];
+                unsigned int rr = (sr * a + (((dst >> 16) & 0xFFU) * inv)) >> 8;
+                unsigned int rg = (sg * a + (((dst >> 8) & 0xFFU) * inv)) >> 8;
+                unsigned int rb = (sb * a + ((dst & 0xFFU) * inv)) >> 8;
+                row[px] = (rr << 16) | (rg << 8) | rb;
+            }
+        }
+    }
+}
+
+static inline int nx_gfx_text12_width(const char *s, int scale)
+{
+    const struct nx_aa_glyph *tbl;
+    int w = 0;
+    int i;
+    if (scale <= 0)
+        return 0;
+    tbl = (scale >= 2) ? nx_font22_glyphs : nx_font14_glyphs;
+    for (i = 0; s[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 32 || c > 126) c = '?';
+        w += (int)tbl[c - 32].advance;
+    }
+    return w;
+}
+
+static inline void nx_gfx_text12(struct nx_fb *fb, int x, int y, int scale,
+                                 unsigned int rgb, const char *s)
+{
+    const struct nx_aa_glyph *tbl;
+    const unsigned char *alpha_buf;
+    int ascent, pen_x = x, i;
+    unsigned int sr = (rgb >> 16) & 0xFFU;
+    unsigned int sg = (rgb >> 8) & 0xFFU;
+    unsigned int sb = rgb & 0xFFU;
+
+    if (!fb->ready || scale <= 0)
+        return;
+    if (scale >= 2) {
+        tbl = nx_font22_glyphs;
+        alpha_buf = nx_font22_alpha;
+        ascent = NX_FONT22_ASCENT;
+    } else {
+        tbl = nx_font14_glyphs;
+        alpha_buf = nx_font14_alpha;
+        ascent = NX_FONT14_ASCENT;
+    }
+
+    for (i = 0; s[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)s[i];
+        const struct nx_aa_glyph *g;
+        const unsigned char *src;
+        int gx, gy, row, col;
+
+        if (c < 32 || c > 126) c = '?';
+        g = &tbl[c - 32];
+        src = alpha_buf + g->offset;
+        gx = pen_x + (int)g->left;
+        gy = y + ascent - (int)g->top;
+
+        for (row = 0; row < (int)g->h; row++) {
+            int py = gy + row;
+            if (py < 0 || py >= fb->height)
+                continue;
+            if (fb->bpp == 32) {
+                unsigned int *dst = (unsigned int *)(fb->mem + (unsigned long)py *
+                                                     (unsigned long)fb->line_length);
+                const unsigned char *srow = src + row * (int)g->w;
+                for (col = 0; col < (int)g->w; col++) {
+                    unsigned int a = srow[col];
+                    int px = gx + col;
+                    if (a == 0 || px < 0 || px >= fb->width)
+                        continue;
+                    if (a == 255) {
+                        dst[px] = rgb;
+                    } else {
+                        unsigned int bg = dst[px];
+                        unsigned int inv = 255U - a;
+                        unsigned int rr = (sr * a + (((bg >> 16) & 0xFFU) * inv)) >> 8;
+                        unsigned int rg = (sg * a + (((bg >> 8) & 0xFFU) * inv)) >> 8;
+                        unsigned int rb = (sb * a + ((bg & 0xFFU) * inv)) >> 8;
+                        dst[px] = (rr << 16) | (rg << 8) | rb;
+                    }
+                }
+            } else {
+                const unsigned char *srow = src + row * (int)g->w;
+                for (col = 0; col < (int)g->w; col++) {
+                    if (srow[col] >= 128)
+                        nx_gfx_pixel(fb, gx + col, py, rgb);
+                }
+            }
+        }
+        pen_x += (int)g->advance;
+    }
+}
+
+static inline void nx_gfx_text12_center(struct nx_fb *fb, int cx, int y,
+                                        int scale, unsigned int rgb,
+                                        const char *s)
+{
+    int w = nx_gfx_text12_width(s, scale);
+    nx_gfx_text12(fb, cx - w / 2, y, scale, rgb, s);
+}
+
+/* macOS-style pill toggle switch widget */
+static inline void nx_gfx_toggle(struct nx_fb *fb, int x, int y, int on,
+                                 unsigned int on_color, unsigned int off_color)
+{
+    int w = 42, h = 22;
+    nx_gfx_round_rect(fb, x, y, w, h, 11, on ? on_color : off_color);
+    nx_gfx_circle(fb, on ? (x + w - 11) : (x + 11), y + 11, 8,
+                  NX_RGB(0xFF, 0xFF, 0xFF));
+}
+
+/* macOS-style horizontal slider widget (pct: 0..100) */
+static inline void nx_gfx_slider(struct nx_fb *fb, int x, int y, int w, int pct,
+                                 unsigned int fill_color, unsigned int track_color)
+{
+    int p = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    int fw = (w * p) / 100;
+    if (fw < 8) fw = 8;
+    nx_gfx_round_rect(fb, x, y + 6, w, 6, 3, track_color);
+    nx_gfx_round_rect(fb, x, y + 6, fw, 6, 3, fill_color);
+    nx_gfx_circle(fb, x + fw, y + 9, 8, NX_RGB(0xFF, 0xFF, 0xFF));
+    nx_gfx_ring(fb, x + fw, y + 9, 8, 1, fill_color);
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 8 Liquid-Glass Engine: Cached Ribbon-Wave Wallpaper + Blur   */
+/* ------------------------------------------------------------------ */
+
+struct nx_wall_cache {
+    int ready;
+    int w;
+    int h;
+    unsigned int *sharp;
+    unsigned int *blurred;
+    unsigned long bytes;
+};
+
+/* Quarter-wave integer sine helper returning -128..+127 for phase 0..255 */
+static inline int nx_gfx_sin256(int phase)
+{
+    static const unsigned char qsin[65] = {
+          0,   3,   6,   9,  12,  16,  19,  22,  25,  28,  31,  34,  37,  40,  43,  46,
+         49,  51,  54,  57,  60,  63,  65,  68,  71,  73,  76,  78,  81,  83,  85,  88,
+         90,  92,  94,  96,  98, 100, 102, 104, 106, 107, 109, 111, 112, 113, 115, 116,
+        117, 118, 120, 121, 122, 122, 123, 124, 125, 125, 126, 126, 126, 127, 127, 127,
+        127
+    };
+    int p = phase & 255;
+    if (p < 64)  return (int)qsin[p];
+    if (p < 128) return (int)qsin[128 - p];
+    if (p < 192) return -(int)qsin[p - 128];
+    return -(int)qsin[256 - p];
+}
+
+static inline int nx_wall_cache_init_ex(struct nx_wall_cache *c, int w, int h,
+                                        int alloc_blur)
+{
+    unsigned long bytes = (unsigned long)w * (unsigned long)h * 4UL;
+    long m1, m2 = 0;
+
+    memset(c, 0, sizeof(*c));
+    m1 = nx_syscall6(NX_SYS_mmap, 0, (long)bytes, NX_PROT_READ | NX_PROT_WRITE,
+                     NX_MAP_PRIVATE | NX_MAP_ANONYMOUS, -1, 0);
+    if (m1 < 0 && m1 > -4096)
+        return -1;
+    if (alloc_blur) {
+        m2 = nx_syscall6(NX_SYS_mmap, 0, (long)bytes, NX_PROT_READ | NX_PROT_WRITE,
+                         NX_MAP_PRIVATE | NX_MAP_ANONYMOUS, -1, 0);
+        if (m2 < 0 && m2 > -4096) {
+            (void)nx_syscall2(NX_SYS_munmap, m1, (long)bytes);
+            return -1;
+        }
+        c->blurred = (unsigned int *)(unsigned long)m2;
+    }
+    c->sharp = (unsigned int *)(unsigned long)m1;
+    c->w = w;
+    c->h = h;
+    c->bytes = bytes;
+    c->ready = 1;
+    return 0;
+}
+
+static inline int nx_wall_cache_init(struct nx_wall_cache *c, int w, int h)
+{
+    return nx_wall_cache_init_ex(c, w, h, 1);
+}
+
+static inline void nx_wall_cache_free(struct nx_wall_cache *c)
+{
+    if (!c->ready)
+        return;
+    if (c->sharp)   (void)nx_syscall2(NX_SYS_munmap, (long)c->sharp, (long)c->bytes);
+    if (c->blurred) (void)nx_syscall2(NX_SYS_munmap, (long)c->blurred, (long)c->bytes);
+    memset(c, 0, sizeof(*c));
+}
+
+/* Render a layered diagonal ribbon-wave wallpaper into c->sharp and compute
+ * a fast 2-pass separable box blur into c->blurred for Liquid Glass panels. */
+static inline void nx_wall_cache_render(struct nx_wall_cache *c,
+                                        unsigned int sky_top, unsigned int sky_bot,
+                                        unsigned int w1, unsigned int w2,
+                                        unsigned int w3, unsigned int w4,
+                                        int reduced_motion)
+{
+    int w = c->w, h = c->h;
+    int x, y;
+    int y1[2048], y2[2048], y3[2048], y4[2048];
+
+    if (!c->ready || w > 2048 || h > 1200)
+        return;
+
+    /* Precompute 4 sweeping diagonal sine wave ribbon curves across x. */
+    for (x = 0; x < w; x++) {
+        int s1 = nx_gfx_sin256((x * 160) / w + 24);
+        int s2 = nx_gfx_sin256((x * 190) / w + 90);
+        int s3 = nx_gfx_sin256((x * 150) / w + 160);
+        int s4 = nx_gfx_sin256((x * 130) / w + 210);
+        int slope = (x * 160) / w;
+        y1[x] = (110 * h) / 720 + (slope * h) / 720 + (s1 * 56) / 128;
+        y2[x] = (220 * h) / 720 + (slope * h) / 720 + (s2 * 64) / 128;
+        y3[x] = (350 * h) / 720 + (slope * 3 * h) / (4 * 720) + (s3 * 58) / 128;
+        y4[x] = (480 * h) / 720 + (slope * h) / (2 * 720) + (s4 * 48) / 128;
+    }
+
+    for (y = 0; y < h; y++) {
+        unsigned int sky = nx_gfx_mix(sky_top, sky_bot, y, h);
+        unsigned int *row = c->sharp + (unsigned long)y * (unsigned long)w;
+        for (x = 0; x < w; x++) {
+            unsigned int col = sky;
+            if (y >= y4[x]) {
+                int t = y - y4[x];
+                col = nx_gfx_mix(w4, w3, t > 220 ? 220 : t, 260);
+                if (t < 6) col = nx_gfx_mix(w3, col, t, 6);
+            } else if (y >= y3[x]) {
+                int t = y - y3[x];
+                col = nx_gfx_mix(w3, w4, t > 200 ? 200 : t, 260);
+                if (t < 6) col = nx_gfx_mix(w2, col, t, 6);
+            } else if (y >= y2[x]) {
+                int t = y - y2[x];
+                col = nx_gfx_mix(w2, w3, t > 180 ? 180 : t, 240);
+                if (t < 6) col = nx_gfx_mix(w1, col, t, 6);
+            } else if (y >= y1[x]) {
+                int t = y - y1[x];
+                col = nx_gfx_mix(w1, w2, t > 160 ? 160 : t, 240);
+                if (t < 6) col = nx_gfx_mix(sky, col, t, 6);
+            }
+            row[x] = col;
+        }
+    }
+
+    if (!c->blurred)
+        return;
+
+    if (reduced_motion) {
+        memcpy(c->blurred, c->sharp, c->bytes);
+        return;
+    }
+
+    /* Fast O(N) horizontal + vertical separable box blur (radius 8). */
+    {
+        const int r = 8;
+        const int span = r * 2 + 1;
+        /* Pass 1: horizontal sharp -> blurred */
+        for (y = 0; y < h; y++) {
+            const unsigned int *src = c->sharp + (unsigned long)y * (unsigned long)w;
+            unsigned int *dst = c->blurred + (unsigned long)y * (unsigned long)w;
+            unsigned int sr = 0, sg = 0, sb = 0;
+            int k;
+            for (k = -r; k <= r; k++) {
+                int sx = k < 0 ? 0 : k;
+                unsigned int p = src[sx];
+                sr += (p >> 16) & 0xFFU;
+                sg += (p >> 8) & 0xFFU;
+                sb += p & 0xFFU;
+            }
+            for (x = 0; x < w; x++) {
+                int x_out = x - r;
+                int x_in  = x + r + 1;
+                unsigned int po, pi;
+                dst[x] = ((sr / (unsigned int)span) << 16) |
+                         ((sg / (unsigned int)span) << 8) |
+                         (sb / (unsigned int)span);
+                po = src[x_out < 0 ? 0 : x_out];
+                pi = src[x_in >= w ? (w - 1) : x_in];
+                sr = sr + ((pi >> 16) & 0xFFU) - ((po >> 16) & 0xFFU);
+                sg = sg + ((pi >> 8) & 0xFFU) - ((po >> 8) & 0xFFU);
+                sb = sb + (pi & 0xFFU) - (po & 0xFFU);
+            }
+        }
+        /* Pass 2: vertical in-place per column using a 1200-entry column temp */
+        {
+            unsigned int col_tmp[1200];
+            for (x = 0; x < w; x++) {
+                unsigned int sr = 0, sg = 0, sb = 0;
+                int k;
+                for (y = 0; y < h; y++)
+                    col_tmp[y] = c->blurred[(unsigned long)y * (unsigned long)w + (unsigned long)x];
+                for (k = -r; k <= r; k++) {
+                    int sy = k < 0 ? 0 : k;
+                    unsigned int p = col_tmp[sy];
+                    sr += (p >> 16) & 0xFFU;
+                    sg += (p >> 8) & 0xFFU;
+                    sb += p & 0xFFU;
+                }
+                for (y = 0; y < h; y++) {
+                    int y_out = y - r;
+                    int y_in  = y + r + 1;
+                    unsigned int po, pi;
+                    c->blurred[(unsigned long)y * (unsigned long)w + (unsigned long)x] =
+                        ((sr / (unsigned int)span) << 16) |
+                        ((sg / (unsigned int)span) << 8) |
+                        (sb / (unsigned int)span);
+                    po = col_tmp[y_out < 0 ? 0 : y_out];
+                    pi = col_tmp[y_in >= h ? (h - 1) : y_in];
+                    sr = sr + ((pi >> 16) & 0xFFU) - ((po >> 16) & 0xFFU);
+                    sg = sg + ((pi >> 8) & 0xFFU) - ((po >> 8) & 0xFFU);
+                    sb = sb + (pi & 0xFFU) - (po & 0xFFU);
+                }
+            }
+        }
+    }
+}
+
+/* Blit cached sharp wallpaper directly to fb (O(1) memcpy per row). */
+static inline void nx_wall_cache_blit(struct nx_fb *fb, const struct nx_wall_cache *c,
+                                      int ox, int oy)
+{
+    int y;
+    if (!fb->ready || !c->ready || fb->bpp != 32)
+        return;
+    for (y = 0; y < c->h; y++) {
+        int dy = oy + y;
+        if (dy < 0 || dy >= fb->height)
+            continue;
+        {
+            unsigned int *dst = (unsigned int *)(fb->mem + (unsigned long)dy *
+                                                 (unsigned long)fb->line_length);
+            const unsigned int *src = c->sharp + (unsigned long)y * (unsigned long)c->w;
+            int sx0 = ox < 0 ? -ox : 0;
+            int dx0 = ox < 0 ? 0 : ox;
+            int cw = c->w - sx0;
+            if (dx0 + cw > fb->width)
+                cw = fb->width - dx0;
+            if (cw > 0)
+                memcpy(dst + dx0, src + sx0, (unsigned long)cw * 4UL);
+        }
+    }
+}
+
+/* Draw a Liquid-Glass frosted rounded rectangle by sampling from c->blurred,
+ * tinting with (tint_rgb, tint_alpha) and adding a luminous specular rim. */
+static inline void nx_gfx_liquid_glass(struct nx_fb *fb, const struct nx_wall_cache *c,
+                                       int ox, int oy, int x, int y, int w, int h, int r,
+                                       unsigned int tint_rgb, int tint_alpha,
+                                       unsigned int rim_rgb)
+{
+    unsigned int tr = (tint_rgb >> 16) & 0xFFU;
+    unsigned int tg = (tint_rgb >> 8) & 0xFFU;
+    unsigned int tb = tint_rgb & 0xFFU;
+    unsigned int a = (unsigned int)(tint_alpha < 0 ? 0 : (tint_alpha > 255 ? 255 : tint_alpha));
+    unsigned int inv = 255U - a;
+    int dy;
+
+    if (!fb->ready || !c->ready || fb->bpp != 32 || w <= 0 || h <= 0)
+        return;
+    /* Low-end Fast Lite Mode: skip per-pixel blur reads when c->blurred is NULL. */
+    if (!c->blurred) {
+        nx_gfx_round_rect(fb, ox + x, oy + y, w, h, r, tint_rgb);
+        nx_gfx_round_outline(fb, ox + x, oy + y, w, h, r, 1, rim_rgb);
+        return;
+    }
+    if (r < 0) r = 0;
+    if (r * 2 > w) r = w / 2;
+    if (r * 2 > h) r = h / 2;
+
+    for (dy = 0; dy < h; dy++) {
+        int inset = 0;
+        int ly = y + dy;
+        int py = oy + ly;
+        if (py < 0 || py >= fb->height || ly < 0 || ly >= c->h)
+            continue;
+        if (dy < r) {
+            int d = r - 1 - dy;
+            inset = r - nx_gfx_isqrt(r * r - d * d);
+        } else if (dy >= h - r) {
+            int d = dy - (h - r);
+            inset = r - nx_gfx_isqrt(r * r - d * d);
+        }
+        {
+            int lx0 = x + inset;
+            int lx1 = x + w - inset;
+            int lx;
+            unsigned int *dst = (unsigned int *)(fb->mem + (unsigned long)py *
+                                                 (unsigned long)fb->line_length);
+            const unsigned int *bsrc = c->blurred + (unsigned long)ly * (unsigned long)c->w;
+            if (lx0 < 0) lx0 = 0;
+            if (lx1 > c->w) lx1 = c->w;
+            for (lx = lx0; lx < lx1; lx++) {
+                int px = ox + lx;
+                if (px < 0 || px >= fb->width)
+                    continue;
+                {
+                    unsigned int bp = bsrc[lx];
+                    unsigned int rr = (tr * a + (((bp >> 16) & 0xFFU) * inv)) >> 8;
+                    unsigned int rg = (tg * a + (((bp >> 8) & 0xFFU) * inv)) >> 8;
+                    unsigned int rb = (tb * a + ((bp & 0xFFU) * inv)) >> 8;
+                    dst[px] = (rr << 16) | (rg << 8) | rb;
+                }
+            }
+        }
+    }
+    nx_gfx_round_outline(fb, ox + x, oy + y, w, h, r, 1, rim_rgb);
+}
+
+/* Fast alpha-blended pixel write (32bpp) for anti-aliased glyphs, circles & cursor. */
+static inline void nx_gfx_blend_pixel(struct nx_fb *fb, int x, int y,
+                                      unsigned int rgb, unsigned int alpha)
+{
+    unsigned int *dst;
+    unsigned int bg, rr, rg, rb, inv;
+
+    if (!fb->ready || x < 0 || y < 0 || x >= fb->width || y >= fb->height || alpha == 0)
+        return;
+    if (alpha >= 255) {
+        nx_gfx_pixel(fb, x, y, rgb);
+        return;
+    }
+    if (fb->bpp != 32) {
+        if (alpha >= 128)
+            nx_gfx_pixel(fb, x, y, rgb);
+        return;
+    }
+    dst = (unsigned int *)(fb->mem + (unsigned long)y * (unsigned long)fb->line_length) + x;
+    bg = *dst;
+    inv = 255U - alpha;
+    rr = ((((rgb >> 16) & 0xFFU) * alpha) + (((bg >> 16) & 0xFFU) * inv)) >> 8;
+    rg = ((((rgb >> 8) & 0xFFU) * alpha) + (((bg >> 8) & 0xFFU) * inv)) >> 8;
+    rb = (((rgb & 0xFFU) * alpha) + ((bg & 0xFFU) * inv)) >> 8;
+    *dst = (rr << 16) | (rg << 8) | rb;
+}
+
+/* Anti-aliased SDF circle (crisp traffic lights, accent swatches, vector dots). */
+static inline void nx_gfx_aa_circle(struct nx_fb *fb, int cx, int cy, int r,
+                                    unsigned int rgb)
+{
+    int dy, dx;
+    int r_in = (r > 1) ? (r - 1) : 0;
+    int r2_in = r_in * r_in;
+    int r2_out = (r + 1) * (r + 1);
+    int span = r2_out - r2_in;
+
+    if (r <= 0 || span <= 0)
+        return;
+    for (dy = -r - 1; dy <= r + 1; dy++) {
+        for (dx = -r - 1; dx <= r + 1; dx++) {
+            int d2 = dx * dx + dy * dy;
+            if (d2 <= r2_in) {
+                nx_gfx_pixel(fb, cx + dx, cy + dy, rgb);
+            } else if (d2 < r2_out) {
+                unsigned int a = (unsigned int)((r2_out - d2) * 255 / span);
+                nx_gfx_blend_pixel(fb, cx + dx, cy + dy, rgb, a);
+            }
+        }
+    }
+}
+
+/* Smooth anti-aliased crisp pointer cursor (dark fill + luminous white rim). */
+static inline void nx_gfx_cursor(struct nx_fb *fb, int cx, int cy)
+{
+    static const char *arrow[15] = {
+        "W..............",
+        "WW.............",
+        "WBW............",
+        "WBBW...........",
+        "WBBBW..........",
+        "WBBBBW.........",
+        "WBBBBBW........",
+        "WBBBBBBW.......",
+        "WBBBBBBBW......",
+        "WBBBBWWWW......",
+        "WBBWBBW........",
+        "WBW.WBBW.......",
+        "WW..WBBW.......",
+        ".....WBBW......",
+        "......WW......."
+    };
+    int r, c;
+    for (r = 0; r < 15; r++) {
+        for (c = 0; c < 15; c++) {
+            char ch = arrow[r][c];
+            if (ch == 'W')
+                nx_gfx_pixel(fb, cx + c, cy + r, NX_RGB(0xFF, 0xFF, 0xFF));
+            else if (ch == 'B')
+                nx_gfx_pixel(fb, cx + c, cy + r, NX_RGB(0x11, 0x18, 0x27));
+        }
+    }
+}
+
+static inline void nx_gfx_present_cursor_dirty(struct nx_fb *fb,
+                                               int old_x, int old_y,
+                                               int new_x, int new_y)
+{
+    nx_gfx_present_rect(fb, old_x - 2, old_y - 2, 24, 24);
+    nx_gfx_present_rect(fb, new_x - 2, new_y - 2, 24, 24);
+}
+
 static inline void nx_gfx_heartbeat(struct nx_fb *fb)
 {
     /* Convenience visual sync point: writes to the final pixel. */
     nx_gfx_pixel(fb, fb->width - 1, fb->height - 1,
                  NX_RGB(0x0B, 0x1F, 0x33));
+    nx_gfx_present(fb);
 }
 
 #endif /* NEXORA_GFX_H */
