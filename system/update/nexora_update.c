@@ -845,6 +845,58 @@ static int rollback_transaction(void)
     return 0;
 }
 
+static int parse_ver_part(const char **p, unsigned long *val)
+{
+    unsigned long v = 0;
+    int digits = 0;
+
+    while (**p >= '0' && **p <= '9') {
+        v = v * 10UL + (unsigned long)(**p - '0');
+        (*p)++;
+        digits = 1;
+    }
+    if (**p == '.')
+        (*p)++;
+    *val = v;
+    return digits;
+}
+
+static int compare_versions(const char *a, const char *b)
+{
+    while (*a != '\0' || *b != '\0') {
+        unsigned long va = 0;
+        unsigned long vb = 0;
+        (void)parse_ver_part(&a, &va);
+        (void)parse_ver_part(&b, &vb);
+        if (va < vb)
+            return -1;
+        if (va > vb)
+            return 1;
+    }
+    return 0;
+}
+
+static int check_anti_rollback(const char *candidate)
+{
+    char state[96];
+    nx_ulong len = nx_read_file(UPD_STATE, state, sizeof(state));
+
+    if (len == 0)
+        return 0;
+    (void)nx_trim_trailing(state, len);
+    if (!nx_startswith(state, "version="))
+        return 0;
+    if (compare_versions(candidate, state + 8) <= 0) {
+        nx_puts_fd(2, "NEXORA-UPDATE: error: anti-rollback rejected version=");
+        nx_puts_fd(2, candidate);
+        nx_puts_fd(2, " (active=");
+        nx_puts_fd(2, state + 8);
+        nx_puts_fd(2, ")\n");
+        return -1;
+    }
+    return 0;
+}
+
 static int upd_apply(const char *path)
 {
     unsigned int i;
@@ -852,11 +904,16 @@ static int upd_apply(const char *path)
 
     if (require_root("apply") != 0)
         return 1;
-    if (nx_path_exists(UPD_JOURNAL)) {
-        upd_error("pending transaction exists; run rollback first");
+    if (load_bundle(path) != 0) {
+        close_bundle();
         return 1;
     }
-    if (load_bundle(path) != 0) {
+    if (check_anti_rollback(bundle.version) != 0) {
+        close_bundle();
+        return 1;
+    }
+    if (nx_path_exists(UPD_JOURNAL)) {
+        upd_error("pending transaction exists; run rollback first");
         close_bundle();
         return 1;
     }
