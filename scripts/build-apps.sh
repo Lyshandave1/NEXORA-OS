@@ -20,8 +20,12 @@ log "Building NEXORA SDK sample app welcome 1.0"
 bash "$REPO_ROOT/tools/nexora-sdk/build-app.sh" \
     "$REPO_ROOT/applications/welcome/app.json" "$apps_out"
 
+log "Building NEXORA SDK external sandboxed GUI app notes 1.0"
+bash "$REPO_ROOT/tools/nexora-sdk/build-app.sh" \
+    "$REPO_ROOT/applications/notes/app.json" "$apps_out"
+
 log "Building NEXORA SDK sample app welcome 1.1 (update staging)"
 bash "$REPO_ROOT/tools/nexora-sdk/build-app.sh" \
     "$REPO_ROOT/applications/welcome/app-1.1.json" "$update_nxp"
 
-log "App packages ready: $apps_out ($(ls -1 "$apps_out"/*.nxp | wc -l) package)"
+log "App packages ready: $apps_out ($(ls -1 "$apps_out"/*.nxp | wc -l) packages)"
