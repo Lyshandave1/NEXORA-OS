@@ -1,17 +1,15 @@
 /*
- * NEXORA OS - graphical boot splash service (Phase 5)
+ * NEXORA OS - minimal graphical boot splash service
  *
  * Freestanding oneshot service launched by PID 1 after boot-report. Renders
- * the NEXORA boot splash directly into /dev/fb0 using software rendering
- * (system/include/nexora_gfx.h) and holds it briefly so the display shows a
- * branded boot state before the graphical login screen is drawn by
- * nexora-login. Logs only to the serial console so the framebuffer artwork is
- * not overwritten by terminal text.
+ * a calm, minimal NEXORA emblem and smooth animated circular loading spinner
+ * directly into /dev/fb0 before transitioning straight into Sign In.
+ * Logs only to the serial console so the framebuffer is never overwritten.
  */
 
 #include "nexora_gfx.h"
 
-#define SPLASH_HOLD_MS 2500
+#define SPLASH_HOLD_MS 600
 
 static int serial_fd = -1;
 
@@ -40,11 +38,34 @@ static long now_ms(void)
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
+static void draw_spinner(struct nx_fb *fb, int cx, int cy, int phase_step)
+{
+    /* 12 precomputed radial unit offsets (radius = 18 px) for crisp spinner dots */
+    static const int dx12[12] = {   0,   9,  16,  18,  16,   9,   0,  -9, -16, -18, -16,  -9 };
+    static const int dy12[12] = { -18, -16,  -9,   0,   9,  16,  18,  16,   9,   0,  -9, -16 };
+    int i;
+
+    /* Clear spinner region with matching obsidian background */
+    nx_gfx_rect(fb, cx - 26, cy - 26, 52, 52, NX_RGB(0x0B, 0x11, 0x1D));
+    for (i = 0; i < 12; i++) {
+        int rel = (i - phase_step + 12) % 12;
+        /* Leading dots bright white/ice, trailing dots fade smoothly into slate */
+        unsigned int col;
+        if (rel == 0)      col = NX_RGB(0xF8, 0xFA, 0xFC);
+        else if (rel == 1) col = NX_RGB(0xCB, 0xD5, 0xE1);
+        else if (rel == 2) col = NX_RGB(0x94, 0xA3, 0xB8);
+        else if (rel == 3) col = NX_RGB(0x64, 0x74, 0x8B);
+        else if (rel == 4) col = NX_RGB(0x47, 0x55, 0x69);
+        else               col = NX_RGB(0x26, 0x32, 0x44);
+        nx_gfx_aa_circle(fb, cx + dx12[i], cy + dy12[i], rel <= 1 ? 3 : 2, col);
+    }
+}
+
 __attribute__((noreturn)) void splash_main(void)
 {
     struct nx_fb fb;
     long t0 = now_ms();
-    int cx, cy;
+    int cx, cy, step;
 
     serial_fd = nx_open("/dev/ttyS0", NX_O_WRONLY | NX_O_NOCTTY | NX_O_CLOEXEC);
     if (serial_fd < 0)
@@ -56,57 +77,23 @@ __attribute__((noreturn)) void splash_main(void)
         for (;;)
             ;
     }
+    (void)nx_gfx_enable_backbuffer(&fb);
     cx = fb.width / 2;
     cy = fb.height / 2;
 
-    /* Deep navy to teal vertical gradient background. */
+    /* Calm obsidian-to-midnight vertical gradient (zero clutter). */
     nx_gfx_gradient(&fb, 0, 0, fb.width, fb.height,
-                    NX_RGB(0x05, 0x12, 0x22), NX_RGB(0x0C, 0x2E, 0x4A));
+                    NX_RGB(0x08, 0x0C, 0x14), NX_RGB(0x0E, 0x16, 0x24));
 
-    /* Decorative brand rings behind the wordmark. */
-    nx_gfx_ring(&fb, fb.width - 170, fb.height - 150, 150, 2,
-                NX_RGB(0x16, 0x4E, 0x63));
-    nx_gfx_ring(&fb, fb.width - 170, fb.height - 150, 96, 2,
-                NX_RGB(0x18, 0x5E, 0x73));
-    nx_gfx_circle(&fb, 120, 130, 54, NX_RGB(0x0F, 0x3A, 0x55));
-    nx_gfx_ring(&fb, 120, 130, 54, 2, NX_RGB(0x2D, 0xD4, 0xBF));
+    /* Clean centered minimal geometric emblem + wordmark. */
+    nx_gfx_aa_circle(&fb, cx, cy - 58, 34, NX_RGB(0xF8, 0xFA, 0xFC));
+    nx_gfx_aa_circle(&fb, cx, cy - 58, 20, NX_RGB(0x0A, 0x10, 0x1C));
+    nx_gfx_aa_circle(&fb, cx + 8, cy - 66, 7, NX_RGB(0x0A, 0x84, 0xFF));
 
-    /* Brand card. */
-    {
-        int card_w = 760;
-        int card_h = 250;
-        int card_x = cx - card_w / 2;
-        int card_y = cy - card_h / 2 - 40;
+    nx_gfx_text12_center(&fb, cx, cy - 2, 3, NX_RGB(0xF8, 0xFA, 0xFC), "NEXORA");
 
-        nx_gfx_round_rect(&fb, card_x, card_y, card_w, card_h, 28,
-                          NX_RGB(0x0A, 0x1E, 0x33));
-        nx_gfx_round_outline(&fb, card_x, card_y, card_w, card_h, 28, 2,
-                             NX_RGB(0x2D, 0xD4, 0xBF));
-        nx_gfx_text_center(&fb, cx, card_y + 42, 8, NX_RGB(0xF2, 0xF7, 0xFA),
-                           "NEXORA OS");
-        nx_gfx_text_center(&fb, cx, card_y + 128, 2, NX_RGB(0x8F, 0xC9, 0xD8),
-                           "INDEPENDENT LINUX-BASED OPERATING SYSTEM");
-        nx_gfx_text_center(&fb, cx, card_y + 170, 2, NX_RGB(0x5E, 0xE0, 0xCE),
-                           "OWN USERSPACE  -  NO TELEMETRY  -  SECURE BOOT");
-    }
-
-    /* Progress bar and status line. */
-    {
-        int bar_w = 520;
-        int bar_x = cx - bar_w / 2;
-        int bar_y = cy + 190;
-
-        nx_gfx_round_rect(&fb, bar_x, bar_y, bar_w, 12, 6,
-                          NX_RGB(0x12, 0x33, 0x4C));
-        nx_gfx_round_rect(&fb, bar_x, bar_y, (bar_w * 72) / 100, 12, 6,
-                          NX_RGB(0x2D, 0xD4, 0xBF));
-        nx_gfx_text_center(&fb, cx, bar_y + 34, 2, NX_RGB(0xC9, 0xE3, 0xEE),
-                           "STARTING NEXORA OS");
-    }
-    nx_gfx_text(&fb, 42, fb.height - 42, 1, NX_RGB(0x6F, 0x9A, 0xB0),
-                "SECURE BOOT  |  INTEGRITY LOCKDOWN  |  DEFAULT-DENY NETWORK");
-    nx_gfx_text(&fb, fb.width - 118, 34, 1, NX_RGB(0x8F, 0xC9, 0xD8),
-                "PHASE 5");
+    /* Initial animated circular loading spinner frame. */
+    draw_spinner(&fb, cx, cy + 74, 0);
     nx_gfx_heartbeat(&fb);
 
     slog("NEXORA-SPLASH: rendered width=");
@@ -116,7 +103,13 @@ __attribute__((noreturn)) void splash_main(void)
     slog_num("", now_ms() - t0, " hold_ms=");
     slog_num("", SPLASH_HOLD_MS, "\n");
 
-    nx_sleep_ms(SPLASH_HOLD_MS);
+    /* Smooth 10-frame circular spin over 600ms (60ms per frame) */
+    for (step = 1; step <= 10; step++) {
+        nx_sleep_ms(SPLASH_HOLD_MS / 10);
+        draw_spinner(&fb, cx, cy + 74, step % 12);
+        nx_gfx_present_rect(&fb, cx - 28, cy + 46, 56, 56);
+    }
+
     nx_gfx_close(&fb);
     (void)nx_syscall1(NX_SYS_exit, 0);
     for (;;)
