@@ -43,6 +43,14 @@ fi
     --file "$NEXORA_KERNEL_OUT/.config" \
     --set-str INITRAMFS_SOURCE "$NEXORA_INITRAMFS_CPIO"
 
+# Phase 10 release hardening option: enable KASLR when NEXORA_RELEASE=1.
+# Default dev builds keep KASLR off so make debug GDB breakpoints stay deterministic.
+if [[ "${NEXORA_RELEASE:-0}" == "1" ]]; then
+    "$NEXORA_KERNEL_DIR/scripts/config" \
+        --file "$NEXORA_KERNEL_OUT/.config" \
+        --enable RANDOMIZE_BASE
+fi
+
 kernel_make olddefconfig
 
 # Catch configuration requests that silently dropped out due to dependencies.
@@ -89,7 +97,20 @@ check_config CONFIG_CPU_MITIGATIONS y
 check_config CONFIG_STRICT_KERNEL_RWX y
 check_config CONFIG_DEVMEM n
 check_config CONFIG_VIRTIO_BLK y
+check_config CONFIG_EFI_PARTITION y
 check_config CONFIG_EXT4_FS y
+check_config CONFIG_VFAT_FS y
+check_config CONFIG_ISO9660_FS y
+check_config CONFIG_BLK_DEV_LOOP y
+check_config CONFIG_SATA_AHCI y
+check_config CONFIG_BLK_DEV_SR y
+check_config CONFIG_BLK_DEV_NVME y
+check_config CONFIG_USB_XHCI_HCD y
+check_config CONFIG_USB_STORAGE y
+check_config CONFIG_INPUT_EVDEV y
+check_config CONFIG_DRM y
+check_config CONFIG_RTC_CLASS y
+check_config CONFIG_PSTORE y
 check_config CONFIG_EFIVAR_FS y
 check_config CONFIG_SECURITYFS y
 check_config CONFIG_SECURITY_LOCKDOWN_LSM y
@@ -103,8 +124,12 @@ check_config CONFIG_IPV6 n
 check_config CONFIG_MPTCP n
 check_config CONFIG_UNIX n
 check_config CONFIG_PACKET n
-check_config CONFIG_NETDEVICES n
-check_config CONFIG_VIRTIO_NET n
+check_config CONFIG_NETDEVICES y
+check_config CONFIG_VIRTIO_NET y
+check_config CONFIG_CFG80211 y
+check_config CONFIG_MAC80211 y
+check_config CONFIG_MAC80211_HWSIM y
+check_config CONFIG_BT y
 
 if ! grep -q '^CONFIG_INITRAMFS_SOURCE="' "$NEXORA_KERNEL_OUT/.config"; then
     die "initramfs source was not embedded into the kernel configuration"
@@ -113,6 +138,9 @@ fi
 jobs="${NEXORA_JOBS:-$(nproc)}"
 log "Building Linux $NEXORA_LINUX_VERSION (bzImage, jobs=$jobs, source=$config_origin)"
 build_start=$(date +%s)
+KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-Thu Dec 25 00:00:00 UTC 2026}" \
+KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-nexora}" \
+KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-nexora}" \
 kernel_make -j"$jobs" bzImage
 build_seconds=$(( $(date +%s) - build_start ))
 
