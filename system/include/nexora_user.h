@@ -24,6 +24,7 @@ typedef unsigned long nx_ulong;
 #define NX_SYS_write 1
 #define NX_SYS_open 2
 #define NX_SYS_close 3
+#define NX_SYS_poll 7
 #define NX_SYS_lseek 8
 #define NX_SYS_mmap 9
 #define NX_SYS_munmap 11
@@ -35,7 +36,10 @@ typedef unsigned long nx_ulong;
 #define NX_SYS_socket 41
 #define NX_SYS_connect 42
 #define NX_SYS_accept 43
+#define NX_SYS_sendto 44
+#define NX_SYS_recvfrom 45
 #define NX_SYS_bind 49
+#define NX_SYS_setsockopt 54
 #define NX_SYS_fork 57
 #define NX_SYS_execve 59
 #define NX_SYS_exit 60
@@ -51,6 +55,7 @@ typedef unsigned long nx_ulong;
 #define NX_SYS_rmdir 84
 #define NX_SYS_unlink 87
 #define NX_SYS_chmod 90
+#define NX_SYS_chown 92
 #define NX_SYS_umask 95
 #define NX_SYS_getuid 102
 #define NX_SYS_getgid 104
@@ -86,11 +91,25 @@ typedef unsigned long nx_ulong;
 #define NX_O_CREAT 0100
 #define NX_O_TRUNC 01000
 #define NX_O_APPEND 02000
+#define NX_O_NONBLOCK 04000
 #define NX_O_NOCTTY 0400
+
+#define NX_POLLIN 0x0001
+
+struct nx_pollfd {
+    int fd;
+    short events;
+    short revents;
+};
 #define NX_O_CLOEXEC 02000000
 #define NX_O_DIRECTORY 0200000
 #define NX_O_NOFOLLOW 0400000
 #define NX_O_PATH 010000000
+
+/* lseek whence */
+#define NX_SEEK_SET 0
+#define NX_SEEK_CUR 1
+#define NX_SEEK_END 2
 
 /* memory mapping */
 #define NX_PROT_READ 1
@@ -201,6 +220,11 @@ static inline long nx_syscall2(long nr, long a1, long a2)
 static inline long nx_syscall3(long nr, long a1, long a2, long a3)
 {
     return nx_syscall6(nr, a1, a2, a3, 0, 0, 0);
+}
+
+static inline long nx_poll(struct nx_pollfd *fds, unsigned long nfds, int timeout_ms)
+{
+    return nx_syscall3(NX_SYS_poll, (long)fds, (long)nfds, (long)timeout_ms);
 }
 
 static inline long nx_syscall4(long nr, long a1, long a2, long a3, long a4)
@@ -632,6 +656,46 @@ static inline long nx_munmap(void *addr, nx_ulong length)
 static inline long nx_getrandom(void *buf, nx_ulong len)
 {
     return nx_syscall3(NX_SYS_getrandom, (long)buf, (long)len, 0);
+}
+
+static inline long nx_read(int fd, void *buf, nx_ulong len)
+{
+    return nx_syscall3(NX_SYS_read, fd, (long)buf, (long)len);
+}
+
+static inline long nx_write(int fd, const void *buf, nx_ulong len)
+{
+    return nx_syscall3(NX_SYS_write, fd, (long)buf, (long)len);
+}
+
+static inline long nx_lseek(int fd, long offset, int whence)
+{
+    return nx_syscall3(NX_SYS_lseek, fd, offset, whence);
+}
+
+static inline long nx_ioctl(int fd, unsigned long req, unsigned long arg)
+{
+    return nx_syscall3(NX_SYS_ioctl, fd, (long)req, (long)arg);
+}
+
+static inline long nx_fsync(int fd)
+{
+    return nx_syscall1(NX_SYS_fsync, fd);
+}
+
+static inline void nx_sync(void)
+{
+    (void)nx_syscall1(NX_SYS_sync, 0);
+}
+
+static inline long nx_umount2(const char *target, int flags)
+{
+    return nx_syscall2(NX_SYS_umount2, (long)target, flags);
+}
+
+static inline int nx_chown(const char *path, long uid, long gid)
+{
+    return nx_syscall3(NX_SYS_chown, (long)path, uid, gid) < 0 ? -1 : 0;
 }
 
 static inline int nx_is_dir(const char *path)
