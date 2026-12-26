@@ -51,6 +51,11 @@ __attribute__((noreturn, used)) void _start(void)
     long pid = nx_syscall1(NX_SYS_getpid, 0);
 
     nx_console_init(&con);
+    /* Keep daemon logs on serial only so graphical Login/Desktop on tty0 stay clean. */
+    if (con.display >= 0) {
+        nx_close(con.display);
+        con.display = -1;
+    }
     (void)nx_syscall2(NX_SYS_mkdir, (long)STATE_DIR, 0755);
 
     if (nx_read_file(COUNT_PATH, buf, sizeof(buf)) > 0)
