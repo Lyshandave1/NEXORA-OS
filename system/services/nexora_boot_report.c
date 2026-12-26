@@ -18,6 +18,8 @@
 #define PREFIX "NEXORA-BOOT-REPORT"
 #define BOOT_COUNT_PATH "/var/lib/nexora/boot-count"
 #define BOOT_COUNT_TMP "/var/lib/nexora/boot-count.tmp"
+#define BOOT_LOG_PATH "/var/log/nexora-boot.log"
+#define BOOT_LOG_MAX_BYTES 16384UL
 #define SECURE_BOOT_VAR_NAME \
     "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 #define SECURE_BOOT_VAR_ALT "/run/nexora/efivars/" SECURE_BOOT_VAR_NAME
@@ -26,6 +28,28 @@
 #define LOCKDOWN_PATH_STD "/sys/kernel/security/lockdown"
 
 static struct nx_console con;
+
+static void append_local_log(const char *line, nx_ulong len)
+{
+    int fd = nx_open_mode(BOOT_LOG_PATH,
+                          NX_O_WRONLY | NX_O_CREAT | NX_O_APPEND | NX_O_CLOEXEC,
+                          0644);
+    if (fd < 0)
+        return;
+    {
+        long sz = nx_lseek(fd, 0, NX_SEEK_END);
+        if (sz > (long)BOOT_LOG_MAX_BYTES) {
+            nx_close(fd);
+            fd = nx_open_mode(BOOT_LOG_PATH,
+                              NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC,
+                              0644);
+            if (fd < 0)
+                return;
+        }
+    }
+    (void)nx_write(fd, line, len);
+    nx_close(fd);
+}
 
 static void report(const char *message)
 {
@@ -36,6 +60,30 @@ static void report(const char *message)
     nx_append(line, sizeof(line), &pos, message);
     nx_append(line, sizeof(line), &pos, "\n");
     nx_console_write(&con, line);
+    append_local_log(line, pos);
+}
+
+static void report_hardware(void)
+{
+    char message[256];
+    nx_ulong pos = 0;
+
+    nx_append(message, sizeof(message), &pos, "hw display=");
+    nx_append(message, sizeof(message), &pos,
+              nx_path_exists("/dev/fb0") ? "fb0" : "headless");
+    nx_append(message, sizeof(message), &pos, " input=");
+    nx_append(message, sizeof(message), &pos,
+              nx_path_exists("/dev/input/event0") ? "evdev" : "none");
+    nx_append(message, sizeof(message), &pos, " nvme=");
+    nx_append(message, sizeof(message), &pos,
+              nx_path_exists("/dev/nvme0n1") ? "present" : "none");
+    nx_append(message, sizeof(message), &pos, " rtc=");
+    nx_append(message, sizeof(message), &pos,
+              nx_path_exists("/dev/rtc0") ? "ok" : "none");
+    nx_append(message, sizeof(message), &pos, " pstore=");
+    nx_append(message, sizeof(message), &pos,
+              nx_is_dir("/sys/fs/pstore") ? "ok" : "none");
+    report(message);
 }
 
 static unsigned long bump_boot_count(void)
@@ -212,6 +260,7 @@ __attribute__((noreturn, used)) void _start(void)
     report_root();
     report_secure_boot();
     report_lockdown();
+    report_hardware();
 
     nx_console_close(&con);
     (void)nx_syscall1(NX_SYS_exit, 0);
