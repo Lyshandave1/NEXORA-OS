@@ -58,16 +58,29 @@ compile_freestanding "$REPO_ROOT/system/update/nexora_update.c" \
     "$out_dir/nexora-update" \
     "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" "$tweetnacl_obj" -Wl,--gc-sections
 
-log "Compiling NEXORA Phase 5 desktop (freestanding software renderer, M5)"
+log "Compiling NEXORA Phase 5/8 desktop (freestanding software renderer + NXUI1 verifier)"
 compile_freestanding "$REPO_ROOT/system/desktop/nexora_splash.c" \
     "$out_dir/nexora-splash"
 compile_freestanding "$REPO_ROOT/system/desktop/nexora_desktop.c" \
-    "$out_dir/nexora-desktop"
+    "$out_dir/nexora-desktop" \
+    "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" "$tweetnacl_obj" -Wl,--gc-sections
+
+log "Compiling NEXORA Phase 6A/7/11/13 installer, connectivity, audio & vault (freestanding)"
+compile_freestanding "$REPO_ROOT/system/installer/nexora_install.c" \
+    "$out_dir/nexora-install" "${argon2_objs[@]}" -Wl,--gc-sections
+compile_freestanding "$REPO_ROOT/system/net/nexora_net.c" \
+    "$out_dir/nexora-net"
+compile_freestanding "$REPO_ROOT/system/services/nexora_audio.c" \
+    "$out_dir/nexora-audio"
+compile_freestanding "$REPO_ROOT/system/services/nexora_vault.c" \
+    "$out_dir/nexora-vault" \
+    "$NEXORA_ARGON2_OBJ_DIR/blake2b.o" -Wl,--gc-sections
 
 : >"$out_dir/sizes.txt"
 for name in nexora-init nexora-boot-report nexora-heartbeat nexora-restart-probe \
             nexora-passwd nexora-login nexora-sh nexora-sandbox nexora-probe \
-            nexora-app nexora-pkg nexora-update nexora-splash nexora-desktop; do
+            nexora-app nexora-pkg nexora-update nexora-splash nexora-desktop \
+            nexora-install nexora-net nexora-audio nexora-vault; do
     bytes="$(stat -c %s -- "$out_dir/$name")"
     printf '%s %s bytes (static ELF64, no undefined symbols)\n' "$name" "$bytes" \
         >>"$out_dir/sizes.txt"
