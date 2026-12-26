@@ -312,6 +312,10 @@ static void mount_runtime_filesystems(void)
     if (ret < 0)
         log_msg("WARNING: tmpfs /tmp mount failed");
 
+    (void)nx_syscall2(NX_SYS_mkdir, (long)"/dev/pts", 0755);
+    (void)nx_mount("devpts", "/dev/pts", "devpts",
+                   NX_MS_NOSUID | NX_MS_NOEXEC, "gid=5,mode=620,ptmxmode=0666");
+
     /* Optional: only available on UEFI systems. Mounted under /run/nexora
      * (tmpfs) so the mount points can always be created; failures are
      * non-fatal and reported as "unavailable" by the boot-report service. */
