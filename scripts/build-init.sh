@@ -27,7 +27,7 @@ mkdir -p "$stage"
 log "Compiling freestanding NEXORA stage 1 init (no libc, static, x86_64)"
 compile_freestanding "$init_src" "$init_bin"
 
-for dir in dev proc sys tmp newroot; do
+for dir in dev proc sys tmp iso newroot; do
     mkdir -p -- "$stage/$dir"
     chmod 0755 -- "$stage/$dir"
 done
