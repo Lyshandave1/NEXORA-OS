@@ -1,5 +1,5 @@
 /*
- * NEXORA OS - Phase 8B TypeScript UI Compiler (NXUI2, host build tool only)
+ * MAWAX OS - Phase 8B TypeScript UI Compiler (NXUI2, host build tool only)
  *
  * Validates WCAG 2.2 AA contrast (>= 4.5:1) across Light and Dark semantic
  * token layers (Primitive -> Semantic -> Component) before compiling the
@@ -105,6 +105,6 @@ const payload = compilePayload();
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, payload);
 console.log(
-  `[nexora-ui-ts] Compiled NXUI2 TypeScript UI payload: ${payload.length} bytes ` +
+  `[mawax-ui-ts] Compiled NXUI2 TypeScript UI payload: ${payload.length} bytes ` +
   `(themes=${THEME_TOKENS.length}, wallpapers=${WALLPAPER_TOKENS.length}, categories=${SETTINGS_CATEGORIES.length}, wcag_aa=PASS)`
 );

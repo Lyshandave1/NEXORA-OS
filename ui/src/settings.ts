@@ -1,5 +1,5 @@
 /*
- * NEXORA OS - Phase 8 TypeScript System Settings Schema
+ * MAWAX OS - Phase 8 TypeScript System Settings Schema
  *
  * Defines the 10-category macOS-inspired System Settings sidebar and colors
  * compiled into the signed NXUI1 UI bundle.

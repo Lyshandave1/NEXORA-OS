@@ -1,10 +1,10 @@
 /*
- * NEXORA OS - Phase 8B Three-Layer TypeScript Design Tokens (NXUI2)
+ * MAWAX OS - Phase 8B Three-Layer TypeScript Design Tokens (NXUI2)
  *
  * Follows docs/ui-design-system.md (Primitive -> Semantic -> Component)
  * with compile-time WCAG 2.2 AA contrast validation (>= 4.5:1 text contrast).
  * Compiled on the host into an Ed25519-signed NXUI2 bundle verified post-auth
- * on-device by nexora-desktop.
+ * on-device by mawax-desktop.
  */
 
 /* 1. Primitive Tokens */
