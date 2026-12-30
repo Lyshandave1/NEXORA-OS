@@ -1,19 +1,19 @@
 /*
- * NEXORA OS - nexora-probe (Phase 3 verification helper)
+ * MAWAX OS - mawax-probe (Phase 3 verification helper)
  *
  * Small freestanding diagnostic used by the M3 QEMU tests:
  *   - reports uid/gid and uname
- *   - reads two development fixture files in /etc/nexora (both 0644, so DAC
+ *   - reads two development fixture files in /etc/mawax (both 0644, so DAC
  *     allows both; an enforcing Landlock ruleset denies probe-denied)
  *   - attempts socket(AF_INET, SOCK_STREAM, 0) to prove default-deny network
- *     (kernel has no INET protocol family; inside nexora-sandbox seccomp
+ *     (kernel has no INET protocol family; inside mawax-sandbox seccomp
  *     returns EPERM before the syscall reaches the network core)
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define PROBE_ALLOWED "/etc/nexora/probe-allowed"
-#define PROBE_DENIED "/etc/nexora/probe-denied"
+#define PROBE_ALLOWED "/etc/mawax/probe-allowed"
+#define PROBE_DENIED "/etc/mawax/probe-denied"
 
 static long read_fixture(const char *path, char *buf, nx_ulong cap)
 {
@@ -37,7 +37,7 @@ static void report_read(const char *label, const char *path)
     char data[128];
     long r = read_fixture(path, data, sizeof(data));
 
-    nx_puts_fd(1, "NEXORA-PROBE: ");
+    nx_puts_fd(1, "MAWAX-PROBE: ");
     nx_puts_fd(1, label);
     if (r == 0) {
         nx_puts_fd(1, " read=ok errno=0 data=\"");
@@ -57,7 +57,7 @@ __attribute__((noreturn, used)) void _start(void)
     nx_ulong pos = 0;
     long s;
 
-    nx_puts_fd(1, "NEXORA-PROBE: uid=");
+    nx_puts_fd(1, "MAWAX-PROBE: uid=");
     nx_put_ulong_fd(1, (unsigned long)nx_getuid());
     nx_puts_fd(1, " gid=");
     nx_put_ulong_fd(1, (unsigned long)nx_getgid());
@@ -80,9 +80,9 @@ __attribute__((noreturn, used)) void _start(void)
     s = nx_syscall3(NX_SYS_socket, 2 /* AF_INET */, 1 /* SOCK_STREAM */, 0);
     if (s >= 0) {
         nx_close((int)s);
-        nx_puts_fd(1, "NEXORA-PROBE: socket=open errno=0\n");
+        nx_puts_fd(1, "MAWAX-PROBE: socket=open errno=0\n");
     } else {
-        nx_puts_fd(1, "NEXORA-PROBE: socket=blocked errno=");
+        nx_puts_fd(1, "MAWAX-PROBE: socket=blocked errno=");
         nx_put_ulong_fd(1, (unsigned long)(-s));
         nx_puts_fd(1, "\n");
     }
