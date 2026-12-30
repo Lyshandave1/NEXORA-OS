@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Shared paths and helpers for NEXORA OS build scripts.
+# Shared paths and helpers for MAWAX OS build scripts.
 # All scripts are safe to run from any current directory.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ARTIFACT_DIR="${NEXORA_ARTIFACT_DIR:-$REPO_ROOT/build}"
-BUILD_DIR="${NEXORA_BUILD_DIR:-$HOME/.cache/nexora-os/build}"
+ARTIFACT_DIR="${MAWAX_ARTIFACT_DIR:-$REPO_ROOT/build}"
+BUILD_DIR="${MAWAX_BUILD_DIR:-$HOME/.cache/mawax-os/build}"
 
 # shellcheck source=../kernel/source.lock
 source "$REPO_ROOT/kernel/source.lock"
@@ -15,37 +15,37 @@ source "$REPO_ROOT/third_party/argon2.lock"
 # shellcheck source=../third_party/tweetnacl.lock
 source "$REPO_ROOT/third_party/tweetnacl.lock"
 
-NEXORA_ARGON2_DIR="$BUILD_DIR/third_party/phc-winner-argon2-$NEXORA_ARGON2_VERSION"
-NEXORA_ARGON2_OBJ_DIR="$BUILD_DIR/argon2-obj"
-NEXORA_TWEETNACL_DIR="$BUILD_DIR/third_party/tweetnacl-$NEXORA_TWEETNACL_VERSION"
-NEXORA_TWEETNACL_OBJ_DIR="$BUILD_DIR/tweetnacl-obj"
-NEXORA_UPDATE_KEY_DIR="${NEXORA_UPDATE_KEY_DIR:-$BUILD_DIR/update-keys}"
+MAWAX_ARGON2_DIR="$BUILD_DIR/third_party/phc-winner-argon2-$MAWAX_ARGON2_VERSION"
+MAWAX_ARGON2_OBJ_DIR="$BUILD_DIR/argon2-obj"
+MAWAX_TWEETNACL_DIR="$BUILD_DIR/third_party/tweetnacl-$MAWAX_TWEETNACL_VERSION"
+MAWAX_TWEETNACL_OBJ_DIR="$BUILD_DIR/tweetnacl-obj"
+MAWAX_UPDATE_KEY_DIR="${MAWAX_UPDATE_KEY_DIR:-$BUILD_DIR/update-keys}"
 
-NEXORA_KERNEL_DIR="$BUILD_DIR/src/linux-$NEXORA_LINUX_VERSION"
-NEXORA_KERNEL_OUT="$BUILD_DIR/kernel-out"
-NEXORA_KERNEL_CONFIG="$REPO_ROOT/kernel/config/nexora-x86_64.config"
-NEXORA_KERNEL_FRAGMENT="$REPO_ROOT/kernel/config/nexora-x86_64.fragment"
-NEXORA_INITRAMFS_STAGE="$BUILD_DIR/initramfs"
-NEXORA_INITRAMFS_CPIO="$BUILD_DIR/initramfs.cpio"
-NEXORA_ISO_STAGE="$BUILD_DIR/iso"
-NEXORA_ISO="$ARTIFACT_DIR/nexora.iso"
-NEXORA_UNSIGNED_ISO="$ARTIFACT_DIR/nexora-unsigned.iso"
-NEXORA_ROOTFS_IMAGE="$ARTIFACT_DIR/nexora-rootfs.ext4"
-NEXORA_KEY_DIR="${NEXORA_KEY_DIR:-$BUILD_DIR/secureboot-keys}"
+MAWAX_KERNEL_DIR="$BUILD_DIR/src/linux-$MAWAX_LINUX_VERSION"
+MAWAX_KERNEL_OUT="$BUILD_DIR/kernel-out"
+MAWAX_KERNEL_CONFIG="$REPO_ROOT/kernel/config/mawax-x86_64.config"
+MAWAX_KERNEL_FRAGMENT="$REPO_ROOT/kernel/config/mawax-x86_64.fragment"
+MAWAX_INITRAMFS_STAGE="$BUILD_DIR/initramfs"
+MAWAX_INITRAMFS_CPIO="$BUILD_DIR/initramfs.cpio"
+MAWAX_ISO_STAGE="$BUILD_DIR/iso"
+MAWAX_ISO="$ARTIFACT_DIR/mawax.iso"
+MAWAX_UNSIGNED_ISO="$ARTIFACT_DIR/mawax-unsigned.iso"
+MAWAX_ROOTFS_IMAGE="$ARTIFACT_DIR/mawax-rootfs.ext4"
+MAWAX_KEY_DIR="${MAWAX_KEY_DIR:-$BUILD_DIR/secureboot-keys}"
 
 # Secure Boot signature database owner GUIDs for this development key set.
 # These are only identifiers for PK/KEK/db entries in the OVMF variable store;
 # the actual trust anchors are the generated X.509 certificates.
-NEXORA_SB_GUID_PK="4e45584f-5241-0001-0001-000000000001"
-NEXORA_SB_GUID_KEK="4e45584f-5241-0002-0002-000000000002"
-NEXORA_SB_GUID_DB="4e45584f-5241-0003-0003-000000000003"
+MAWAX_SB_GUID_PK="4e45584f-5241-0001-0001-000000000001"
+MAWAX_SB_GUID_KEK="4e45584f-5241-0002-0002-000000000002"
+MAWAX_SB_GUID_DB="4e45584f-5241-0003-0003-000000000003"
 
 log() {
-    printf '[nexora] %s\n' "$*" >&2
+    printf '[mawax] %s\n' "$*" >&2
 }
 
 die() {
-    printf '[nexora] ERROR: %s\n' "$*" >&2
+    printf '[mawax] ERROR: %s\n' "$*" >&2
     exit 1
 }
 
@@ -53,7 +53,7 @@ require_command() {
     command -v "$1" >/dev/null 2>&1 || die "missing required command: $1 (run scripts/setup-wsl.sh inside WSL2)"
 }
 
-# Compile one NEXORA-owned freestanding binary (raw syscalls, no libc) and
+# Compile one MAWAX-owned freestanding binary (raw syscalls, no libc) and
 # audit it: no dynamic loader, no undefined symbols, ELF64 x86_64.
 compile_freestanding() {
     local src="$1" out="$2"
@@ -81,9 +81,9 @@ compile_freestanding() {
         -Wl,--build-id=none \
         -Wl,-e,_start \
         -I "$REPO_ROOT/system/include" \
-        -I "$NEXORA_ARGON2_DIR/include" \
-        -I "$NEXORA_ARGON2_DIR/src/blake2" \
-        -I "$NEXORA_TWEETNACL_DIR" \
+        -I "$MAWAX_ARGON2_DIR/include" \
+        -I "$MAWAX_ARGON2_DIR/src/blake2" \
+        -I "$MAWAX_TWEETNACL_DIR" \
         -o "$out" \
         "$src" "$@"
 
@@ -140,7 +140,7 @@ detect_ovmf() {
 
 # Locate Secure Boot-capable OVMF firmware. Prints:
 #   pflash:<code-path>:<vars-template-path>
-# Requires a separate writable vars template to enroll NEXORA keys.
+# Requires a separate writable vars template to enroll MAWAX keys.
 detect_ovmf_secboot() {
     local pair code vars
     local pairs=(
@@ -206,12 +206,12 @@ ovmf_qemu_args() {
 # Secure Boot development key set and variable store (Phase 2)
 # ------------------------------------------------------------------
 
-gen_nexora_cert() {
+gen_mawax_cert() {
     local name="$1" cn="$2" eku="$3" usage="$4"
     local args=(
         req -x509 -newkey rsa:3072 -nodes -sha256 -days 3650
-        -keyout "$NEXORA_KEY_DIR/$name.key"
-        -out "$NEXORA_KEY_DIR/$name.crt"
+        -keyout "$MAWAX_KEY_DIR/$name.key"
+        -out "$MAWAX_KEY_DIR/$name.crt"
         -subj "/CN=$cn"
         -addext "basicConstraints=critical,CA:TRUE"
         -addext "keyUsage=critical,$usage"
@@ -222,56 +222,56 @@ gen_nexora_cert() {
     openssl "${args[@]}" >/dev/null 2>&1
 }
 
-# Generate (once) the NEXORA development PK/KEK/db key set in the WSL build
+# Generate (once) the MAWAX development PK/KEK/db key set in the WSL build
 # cache. Keys never enter the repository or the ISO. This is a development
 # trust root; production key custody/enrollment is a later hardening task.
 ensure_secureboot_keys() {
     require_command openssl
     local name old_umask
 
-    if [[ -s "$NEXORA_KEY_DIR/pk.key" && -s "$NEXORA_KEY_DIR/pk.crt" &&
-          -s "$NEXORA_KEY_DIR/kek.key" && -s "$NEXORA_KEY_DIR/kek.crt" &&
-          -s "$NEXORA_KEY_DIR/db.key" && -s "$NEXORA_KEY_DIR/db.crt" ]]; then
+    if [[ -s "$MAWAX_KEY_DIR/pk.key" && -s "$MAWAX_KEY_DIR/pk.crt" &&
+          -s "$MAWAX_KEY_DIR/kek.key" && -s "$MAWAX_KEY_DIR/kek.crt" &&
+          -s "$MAWAX_KEY_DIR/db.key" && -s "$MAWAX_KEY_DIR/db.crt" ]]; then
         return 0
     fi
 
-    mkdir -p -- "$NEXORA_KEY_DIR"
-    log "Generating NEXORA development Secure Boot keys (PK, KEK, db) in $NEXORA_KEY_DIR"
+    mkdir -p -- "$MAWAX_KEY_DIR"
+    log "Generating MAWAX development Secure Boot keys (PK, KEK, db) in $MAWAX_KEY_DIR"
     old_umask="$(umask)"
     umask 077
-    rm -f -- "$NEXORA_KEY_DIR/pk.key" "$NEXORA_KEY_DIR/pk.crt" \
-             "$NEXORA_KEY_DIR/kek.key" "$NEXORA_KEY_DIR/kek.crt" \
-             "$NEXORA_KEY_DIR/db.key" "$NEXORA_KEY_DIR/db.crt"
-    gen_nexora_cert pk "NEXORA OS Platform Key" "" "keyCertSign,cRLSign"
-    gen_nexora_cert kek "NEXORA OS Key Exchange Key" "" \
+    rm -f -- "$MAWAX_KEY_DIR/pk.key" "$MAWAX_KEY_DIR/pk.crt" \
+             "$MAWAX_KEY_DIR/kek.key" "$MAWAX_KEY_DIR/kek.crt" \
+             "$MAWAX_KEY_DIR/db.key" "$MAWAX_KEY_DIR/db.crt"
+    gen_mawax_cert pk "MAWAX OS Platform Key" "" "keyCertSign,cRLSign"
+    gen_mawax_cert kek "MAWAX OS Key Exchange Key" "" \
         "keyCertSign,cRLSign,digitalSignature"
-    gen_nexora_cert db "NEXORA OS Image Signing Key" "codeSigning" \
+    gen_mawax_cert db "MAWAX OS Image Signing Key" "codeSigning" \
         "digitalSignature"
-    chmod 0600 -- "$NEXORA_KEY_DIR"/*.key
-    chmod 0644 -- "$NEXORA_KEY_DIR"/*.crt
+    chmod 0600 -- "$MAWAX_KEY_DIR"/*.key
+    chmod 0644 -- "$MAWAX_KEY_DIR"/*.crt
     umask "$old_umask"
     log "Secure Boot development keys created (RSA-3072, SHA-256, valid 3650 days)"
 }
 
-# Generate (once) the NEXORA development Ed25519 update signing key in the WSL
+# Generate (once) the MAWAX development Ed25519 update signing key in the WSL
 # build cache. The private key is never committed or shipped; the public key
 # (64 hex chars + newline) is staged into the rootfs as
-# /etc/nexora/update.pub. Development key only; production key custody is a
+# /etc/mawax/update.pub. Development key only; production key custody is a
 # later hardening phase.
 ensure_update_keys() {
     require_command openssl
     require_command xxd
-    local key="$NEXORA_UPDATE_KEY_DIR/update.key"
-    local pub="$NEXORA_UPDATE_KEY_DIR/update.pub.pem"
-    local raw="$NEXORA_UPDATE_KEY_DIR/update.pub"
+    local key="$MAWAX_UPDATE_KEY_DIR/update.key"
+    local pub="$MAWAX_UPDATE_KEY_DIR/update.pub.pem"
+    local raw="$MAWAX_UPDATE_KEY_DIR/update.pub"
     local old_umask
 
     if [[ -s "$key" && -s "$pub" && -s "$raw" ]] \
        && grep -Eq '^[0-9a-f]{64}$' "$raw"; then
         return 0
     fi
-    mkdir -p -- "$NEXORA_UPDATE_KEY_DIR"
-    log "Generating NEXORA development Ed25519 update signing key in $NEXORA_UPDATE_KEY_DIR"
+    mkdir -p -- "$MAWAX_UPDATE_KEY_DIR"
+    log "Generating MAWAX development Ed25519 update signing key in $MAWAX_UPDATE_KEY_DIR"
     old_umask="$(umask)"
     umask 077
     rm -f -- "$key" "$pub" "$raw" "$raw.tmp"
@@ -291,7 +291,7 @@ ensure_update_keys() {
     log "Update signing development key created (Ed25519, RFC 8032, deterministic signatures)"
 }
 
-# Create a writable OVMF variable store with the NEXORA PK/KEK/db enrolled
+# Create a writable OVMF variable store with the MAWAX PK/KEK/db enrolled
 # and Secure Boot enabled, used to boot signed images under OVMF Secure Boot.
 make_secureboot_vars() {
     local output="$1"
@@ -311,8 +311,8 @@ make_secureboot_vars() {
     virt-fw-vars \
         --input "$vars_template" \
         --output "$output" \
-        --set-pk "$NEXORA_SB_GUID_PK" "$NEXORA_KEY_DIR/pk.crt" \
-        --add-kek "$NEXORA_SB_GUID_KEK" "$NEXORA_KEY_DIR/kek.crt" \
-        --add-db "$NEXORA_SB_GUID_DB" "$NEXORA_KEY_DIR/db.crt" \
+        --set-pk "$MAWAX_SB_GUID_PK" "$MAWAX_KEY_DIR/pk.crt" \
+        --add-kek "$MAWAX_SB_GUID_KEK" "$MAWAX_KEY_DIR/kek.crt" \
+        --add-db "$MAWAX_SB_GUID_DB" "$MAWAX_KEY_DIR/db.crt" \
         --secure-boot >/dev/null
 }

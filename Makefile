@@ -1,25 +1,25 @@
-# NEXORA OS - Phase 5 build entry points
+# MAWAX OS - Phase 5 build entry points
 # Run from an Ubuntu WSL2 terminal in the repository root.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 test-m5 test-m6a test-m6b-m10 debug clean
+.PHONY: help doctor fetch keys init system packages apps updates rootfs kernel iso run test test-package test-update test-userland test-m4 test-m5 test-m6a test-m6b-m10 test-lowend test-interaction test-net test-audio-runtime debug clean
 
 help:
 	@printf '%s\n' \
-		'NEXORA OS - Phase 5 (M5) targets' \
+		'MAWAX OS - Phase 5 (M5) targets' \
 		'' \
 		'  make doctor        Check the WSL2 build/test environment' \
 		'  make fetch         Download + verify the pinned Linux kernel source' \
-		'  make keys          Generate the NEXORA development Secure Boot keys' \
-		'  make init          Build stage 1 nexora-init and the tiny initramfs' \
-		'  make system        Build the NEXORA system manager + service + userland + desktop binaries' \
+		'  make keys          Generate the MAWAX development Secure Boot keys' \
+		'  make init          Build stage 1 mawax-init and the tiny initramfs' \
+		'  make system        Build the MAWAX system manager + service + userland + desktop binaries' \
 		'  make packages      Build the signed deterministic .nxp demo package' \
 		'  make apps          Build the SDK sample app welcome as a signed .nxp package' \
 		'  make updates       Build signed packages, the SDK app and the signed update bundle' \
-		'  make rootfs        Build the persistent ext4 NEXORA root filesystems (desktop + shell variant)' \
-		'  make kernel        Build the NEXORA Linux kernel (embeds stage 1 initramfs)' \
+		'  make rootfs        Build the persistent ext4 MAWAX root filesystems (desktop + shell variant)' \
+		'  make kernel        Build the MAWAX Linux kernel (embeds stage 1 initramfs)' \
 		'  make iso           Build signed UEFI ISO + unsigned companion ISO' \
 		'  make run           Boot signed ISO in QEMU/OVMF Secure Boot' \
 		'  make test          Run package, update, boot, userland, M4 and M5 desktop tests' \
@@ -30,6 +30,9 @@ help:
 		'  make test-m5       Secure Boot QEMU Phase 5 graphical desktop/software render test' \
 		'  make test-m6a      Secure Boot QEMU Phase 6A installer + installed-disk sign-in test' \
 		'  make test-m6b-m10  Secure Boot QEMU Phases 6B/7/8/10 hardware, net, Settings UI & anti-rollback test' \
+		'  make test-lowend   Secure Boot QEMU 512 MB / 1 vCPU / no-GPU low-end test' \
+		'  make test-interaction Secure Boot QEMU real evdev/QMP mouse-keyboard interaction test' \
+		'  make test-net      Secure Boot QEMU live DHCPv4/Ethernet/DNS + seccomp test' \
 		'  make debug         Secure Boot QEMU + GDB breakpoint verification' \
 		'  make clean         Remove generated artifacts (keeps source cache)' \
 		'' \
@@ -80,6 +83,9 @@ test: iso
 	@python3 tests/qemu_m5_test.py
 	@python3 tests/qemu_m6a_test.py
 	@python3 tests/qemu_m6b_m10_test.py
+	@python3 tests/qemu_interaction_test.py
+	@python3 tests/qemu_net_test.py
+	@python3 tests/qemu_audio_runtime_test.py
 	@python3 tests/qemu_lowend_test.py
 
 test-package: updates
@@ -105,6 +111,15 @@ test-m6b-m10: iso
 
 test-lowend: iso
 	@python3 tests/qemu_lowend_test.py
+
+test-interaction: iso
+	@python3 tests/qemu_interaction_test.py
+
+test-net: iso
+	@python3 tests/qemu_net_test.py
+
+test-audio-runtime: iso
+	@python3 tests/qemu_audio_runtime_test.py
 
 debug: iso
 	@python3 tests/qemu_debug_test.py
