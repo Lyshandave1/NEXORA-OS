@@ -1,30 +1,30 @@
 /*
- * NEXORA OS - boot report oneshot service (Phase 2)
+ * MAWAX OS - boot report oneshot service (Phase 2)
  *
- * Runs once per boot from the NEXORA system manager. It:
- *   - increments the persistent boot counter in /var/lib/nexora/boot-count
+ * Runs once per boot from the MAWAX system manager. It:
+ *   - increments the persistent boot counter in /var/lib/mawax/boot-count
  *   - reports kernel release/machine, root filesystem type/options,
  *     UEFI Secure Boot state and active kernel lockdown level.
  *
- * All lines are prefixed with "NEXORA-BOOT-REPORT: " and written to both
+ * All lines are prefixed with "MAWAX-BOOT-REPORT: " and written to both
  * the serial and framebuffer consoles so they can be verified by the
  * automated tests and by a human watching the screen.
  *
  * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define PREFIX "NEXORA-BOOT-REPORT"
-#define BOOT_COUNT_PATH "/var/lib/nexora/boot-count"
-#define BOOT_COUNT_TMP "/var/lib/nexora/boot-count.tmp"
-#define BOOT_LOG_PATH "/var/log/nexora-boot.log"
+#define PREFIX "MAWAX-BOOT-REPORT"
+#define BOOT_COUNT_PATH "/var/lib/mawax/boot-count"
+#define BOOT_COUNT_TMP "/var/lib/mawax/boot-count.tmp"
+#define BOOT_LOG_PATH "/var/log/mawax-boot.log"
 #define BOOT_LOG_MAX_BYTES 16384UL
 #define SECURE_BOOT_VAR_NAME \
     "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
-#define SECURE_BOOT_VAR_ALT "/run/nexora/efivars/" SECURE_BOOT_VAR_NAME
+#define SECURE_BOOT_VAR_ALT "/run/mawax/efivars/" SECURE_BOOT_VAR_NAME
 #define SECURE_BOOT_VAR_STD "/sys/firmware/efi/efivars/" SECURE_BOOT_VAR_NAME
-#define LOCKDOWN_PATH_ALT "/run/nexora/security/lockdown"
+#define LOCKDOWN_PATH_ALT "/run/mawax/security/lockdown"
 #define LOCKDOWN_PATH_STD "/sys/kernel/security/lockdown"
 
 static struct nx_console con;

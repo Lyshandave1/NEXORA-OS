@@ -1,18 +1,18 @@
 /*
- * NEXORA OS - heartbeat daemon service (Phase 2)
+ * MAWAX OS - heartbeat daemon service (Phase 2)
  *
- * Supervised long-running service used to prove that the NEXORA system
+ * Supervised long-running service used to prove that the MAWAX system
  * manager starts, tracks and can restart daemons. Once per second it
- * rewrites /run/nexora/heartbeat with a tick counter and its PID.
+ * rewrites /run/mawax/heartbeat with a tick counter and its PID.
  *
  * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define PREFIX "NEXORA-HEARTBEAT"
-#define HEARTBEAT_DIR "/run/nexora"
-#define HEARTBEAT_PATH "/run/nexora/heartbeat"
+#define PREFIX "MAWAX-HEARTBEAT"
+#define HEARTBEAT_DIR "/run/mawax"
+#define HEARTBEAT_PATH "/run/mawax/heartbeat"
 
 __attribute__((noreturn, used)) void _start(void)
 {
