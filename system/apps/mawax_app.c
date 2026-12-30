@@ -1,8 +1,8 @@
 /*
- * NEXORA OS - nexora-app (Phase 4 application runtime)
+ * MAWAX OS - mawax-app (Phase 4 application runtime)
  *
  * Freestanding per-application launcher. Reads the root-owned profile
- * /etc/nexora/apps/<app>.conf and executes the app inside the NEXORA sandbox:
+ * /etc/mawax/apps/<app>.conf and executes the app inside the MAWAX sandbox:
  *
  *   name=<app id>
  *   exec=<absolute entry point>
@@ -11,22 +11,22 @@
  *
  * A leading "~/" (or "~") in ro=/rw= expands to the invoking user's HOME.
  * The profile's exec path is automatically granted read/execute if no ro=
- * entry already covers it. Then Landlock (shared nexora_landlock.h) and the
- * seccomp-BPF deny list (shared nexora_seccomp.h) are applied with
+ * entry already covers it. Then Landlock (shared mawax_landlock.h) and the
+ * seccomp-BPF deny list (shared mawax_seccomp.h) are applied with
  * no_new_privs; any failure exits 126 before executing the app.
  *
  * Usage:
- *   nexora-app run <app> [args...]
+ *   mawax-app run <app> [args...]
  *
  * Inherited from PID 1: the default-deny network seccomp filter (every
  * socket/io_uring syscall returns EPERM), so apps have no network access.
  */
 
-#include "nexora_user.h"
-#include "nexora_seccomp.h"
-#include "nexora_landlock.h"
+#include "mawax_user.h"
+#include "mawax_seccomp.h"
+#include "mawax_landlock.h"
 
-#define APP_PROFILE_DIR "/etc/nexora/apps/"
+#define APP_PROFILE_DIR "/etc/mawax/apps/"
 #define APP_MAX_RO 16
 #define APP_MAX_RW 8
 #define APP_NAME_MAX 32
@@ -47,7 +47,7 @@ __attribute__((noreturn)) static void exit_now(int code)
 
 static void usage(void)
 {
-    nx_puts_fd(2, "usage: nexora-app run <app> [args...]\n");
+    nx_puts_fd(2, "usage: mawax-app run <app> [args...]\n");
     exit_now(2);
 }
 
@@ -117,7 +117,7 @@ static int path_covered_by(const char *prefix, const char *path)
 
 static void profile_error(const char *what, const char *app)
 {
-    nx_puts_fd(2, "NEXORA-APP: error: ");
+    nx_puts_fd(2, "MAWAX-APP: error: ");
     nx_puts_fd(2, what);
     if (app != NULL) {
         nx_puts_fd(2, " app=");
@@ -295,15 +295,15 @@ __attribute__((used, noreturn)) void app_main(long argc, char **argv,
 
     if (nx_ll_install((const char *const *)ro, ro_count,
                       (const char *const *)rw, rw_count,
-                      "nexora-app", &abi) != 0)
+                      "mawax-app", &abi) != 0)
         exit_now(126);
     if (nx_seccomp_install_deny(app_blocked_syscalls,
                                 (unsigned int)NX_ARRAY_LEN(app_blocked_syscalls)) != 0) {
-        nx_puts_fd(2, "nexora-app: seccomp filter install failed\n");
+        nx_puts_fd(2, "mawax-app: seccomp filter install failed\n");
         exit_now(126);
     }
 
-    nx_puts_fd(1, "NEXORA-APP: policy applied app=");
+    nx_puts_fd(1, "MAWAX-APP: policy applied app=");
     nx_puts_fd(1, app);
     nx_puts_fd(1, " landlock_abi=");
     nx_put_ulong_fd(1, (unsigned long)abi);
@@ -340,7 +340,7 @@ __attribute__((used, noreturn)) void app_main(long argc, char **argv,
 
         (void)nx_execve(exec_buf, targv, tenvp);
     }
-    nx_puts_fd(2, "NEXORA-APP: exec failed app=");
+    nx_puts_fd(2, "MAWAX-APP: exec failed app=");
     nx_puts_fd(2, app);
     nx_puts_fd(2, "\n");
     exit_now(126);

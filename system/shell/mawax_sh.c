@@ -1,16 +1,16 @@
 /*
- * NEXORA OS - nexora-sh (Phase 3)
+ * MAWAX OS - mawax-sh (Phase 3)
  *
- * Minimal freestanding interactive shell for the NEXORA text console.
+ * Minimal freestanding interactive shell for the MAWAX text console.
  * Built-in utilities cover the base userland CLI: help, echo, id, whoami,
  * uname, pwd, cd, ls, cat, mkdir, rm and exit. Any other command is resolved
  * along PATH and executed with fork/execve.
  *
- * Started by nexora-login after Argon2id authentication and the gid/uid drop;
+ * Started by mawax-login after Argon2id authentication and the gid/uid drop;
  * argv[1] is the authenticated user name, argv[2] the home directory.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
 struct nx_shell_state {
     const char *user;
@@ -234,7 +234,7 @@ static int run_builtin(const struct nx_shell_state *sh, int argc, char **argv,
     }
     if (nx_strcmp(cmd, "help") == 0) {
         nx_puts_fd(1,
-            "NEXORA shell built-ins:\n"
+            "MAWAX shell built-ins:\n"
             "  help echo id whoami uname pwd cd ls cat mkdir rm clear exit\n"
             "External commands are resolved from /usr/bin, /sbin, /usr/sbin, /bin.\n");
         return 0;
@@ -345,7 +345,7 @@ static void run_external(const struct nx_shell_state *sh, int argc, char **argv)
     }
     (void)argc;
     if (pid < 0) {
-        nx_puts_fd(1, "nexora-sh: fork failed\n");
+        nx_puts_fd(1, "mawax-sh: fork failed\n");
         return;
     }
     for (;;) {
@@ -358,7 +358,7 @@ static void run_external(const struct nx_shell_state *sh, int argc, char **argv)
         break;
     }
     if (nx_wifexited(status) && nx_wexitstatus(status) == 127) {
-        nx_puts_fd(1, "nexora-sh: ");
+        nx_puts_fd(1, "mawax-sh: ");
         nx_puts_fd(1, argv[0]);
         nx_puts_fd(1, ": command not found\n");
     }
@@ -398,7 +398,7 @@ __attribute__((used, noreturn)) void sh_main(long argc, char **argv)
         char line[512];
         char *tokens[16];
 
-        nx_puts_fd(1, "NEXORA-SH: session user=");
+        nx_puts_fd(1, "MAWAX-SH: session user=");
         nx_puts_fd(1, user);
         print_num(" uid=", nx_getuid());
         print_num(" gid=", nx_getgid());
@@ -422,7 +422,7 @@ __attribute__((used, noreturn)) void sh_main(long argc, char **argv)
             if (nx_getcwd(cwd, sizeof(cwd)) < 0)
                 (void)nx_strlcpy(cwd, home, sizeof(cwd));
             nx_puts_fd(1, user);
-            nx_puts_fd(1, "@nexora:");
+            nx_puts_fd(1, "@mawax:");
             nx_puts_fd(1, cwd);
             nx_puts_fd(1, nx_getuid() == 0 ? "# " : "$ ");
 
@@ -438,7 +438,7 @@ __attribute__((used, noreturn)) void sh_main(long argc, char **argv)
             if (should_exit)
                 break;
         }
-        nx_puts_fd(1, "NEXORA-SH: session ended\n");
+        nx_puts_fd(1, "MAWAX-SH: session ended\n");
     }
     (void)nx_syscall1(NX_SYS_exit, 0);
     for (;;)

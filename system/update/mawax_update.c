@@ -1,9 +1,9 @@
 /*
- * NEXORA OS - nexora-update (Phase 4)
+ * MAWAX OS - mawax-update (Phase 4)
  *
  * Freestanding signed atomic update tool. Verifies signed NXUPD1 update
  * bundles and embedded signed NXPKG2 packages against the root-owned
- * Ed25519 development public key (/etc/nexora/update.pub), then applies all
+ * Ed25519 development public key (/etc/mawax/update.pub), then applies all
  * files as one all-or-nothing transaction with a rollback journal.
  *
  * NXUPD1 layout (big-endian, deterministic):
@@ -15,28 +15,28 @@
  *     package_count entries sorted by file name:
  *       u32 name_len, u64 nxp_len, name bytes, signed NXPKG2 bytes
  *
- * Apply backs up every target into /var/lib/nexora/updates/txn before any
+ * Apply backs up every target into /var/lib/mawax/updates/txn before any
  * modification, atomically writes each file (temp + rename), updates the
  * package database and records the active version. Any error rolls the
  * transaction back. `rollback` restores the previous state; a transaction
  * remains pending until explicitly rolled back.
  *
  * Usage:
- *   nexora-update apply <file.nxu>     (root only)
- *   nexora-update rollback             (root only)
- *   nexora-update status
+ *   mawax-update apply <file.nxu>     (root only)
+ *   mawax-update rollback             (root only)
+ *   mawax-update status
  */
 
-#include "nexora_user.h"
-#include "nexora_pkgfmt.h"
+#include "mawax_user.h"
+#include "mawax_pkgfmt.h"
 
-#define UPD_PUBKEY "/etc/nexora/update.pub"
-#define UPD_STATE "/var/lib/nexora/updates/state"
-#define UPD_TXN_DIR "/var/lib/nexora/updates/txn"
-#define UPD_BACKUP_DIR "/var/lib/nexora/updates/txn/backups"
-#define UPD_JOURNAL "/var/lib/nexora/updates/txn/journal"
-#define PKG_DB "/var/lib/nexora/packages.db"
-#define PKG_STORE "/var/lib/nexora/packages/"
+#define UPD_PUBKEY "/etc/mawax/update.pub"
+#define UPD_STATE "/var/lib/mawax/updates/state"
+#define UPD_TXN_DIR "/var/lib/mawax/updates/txn"
+#define UPD_BACKUP_DIR "/var/lib/mawax/updates/txn/backups"
+#define UPD_JOURNAL "/var/lib/mawax/updates/txn/journal"
+#define PKG_DB "/var/lib/mawax/packages.db"
+#define PKG_STORE "/var/lib/mawax/packages/"
 
 #define UPD_MAGIC "NXUPD1\n\0"
 #define UPD_MAGIC_LEN 8UL
@@ -114,7 +114,7 @@ __attribute__((noreturn)) static void exit_now(int code)
 
 static void upd_error(const char *msg)
 {
-    nx_puts_fd(1, "NEXORA-UPDATE: error: ");
+    nx_puts_fd(1, "MAWAX-UPDATE: error: ");
     nx_puts_fd(1, msg);
     nx_puts_fd(1, "\n");
 }
@@ -123,7 +123,7 @@ static int require_root(const char *operation)
 {
     if (nx_geteuid() == 0)
         return 0;
-    nx_puts_fd(1, "NEXORA-UPDATE: error: ");
+    nx_puts_fd(1, "MAWAX-UPDATE: error: ");
     nx_puts_fd(1, operation);
     nx_puts_fd(1, " requires root (uid=");
     nx_put_ulong_fd(1, (unsigned long)nx_getuid());
@@ -155,7 +155,7 @@ static int package_filename_ok(const char *name)
     nx_ulong len = nx_strlen(name);
     nx_ulong i;
 
-    if (len < 5 || len >= 96 || !nx_startswith(name, "nexora-"))
+    if (len < 5 || len >= 96 || !nx_startswith(name, "mawax-"))
         return 0;
     if (!(name[len - 4] == '.' && name[len - 3] == 'n' &&
           name[len - 2] == 'x' && name[len - 1] == 'p'))
@@ -839,7 +839,7 @@ static int rollback_transaction(void)
         upd_error("rollback failed; transaction kept");
         return -1;
     }
-    nx_puts_fd(1, "NEXORA-UPDATE: rolled back files=");
+    nx_puts_fd(1, "MAWAX-UPDATE: rolled back files=");
     nx_put_ulong_fd(1, (unsigned long)restored);
     nx_puts_fd(1, "\n");
     return 0;
@@ -887,7 +887,7 @@ static int check_anti_rollback(const char *candidate)
     if (!nx_startswith(state, "version="))
         return 0;
     if (compare_versions(candidate, state + 8) <= 0) {
-        nx_puts_fd(2, "NEXORA-UPDATE: error: anti-rollback rejected version=");
+        nx_puts_fd(2, "MAWAX-UPDATE: error: anti-rollback rejected version=");
         nx_puts_fd(2, candidate);
         nx_puts_fd(2, " (active=");
         nx_puts_fd(2, state + 8);
@@ -989,7 +989,7 @@ static int upd_apply(const char *path)
     }
     (void)nx_syscall1(NX_SYS_sync, 0);
 
-    nx_puts_fd(1, "NEXORA-UPDATE: applied version=");
+    nx_puts_fd(1, "MAWAX-UPDATE: applied version=");
     nx_puts_fd(1, bundle.version);
     nx_puts_fd(1, " packages=");
     nx_put_ulong_fd(1, (unsigned long)bundle.package_count);
@@ -1008,17 +1008,17 @@ static int upd_status(void)
     if (len > 0) {
         nx_trim_trailing(state, len);
         if (state[0] != '\0') {
-            nx_puts_fd(1, "NEXORA-UPDATE: active ");
+            nx_puts_fd(1, "MAWAX-UPDATE: active ");
             nx_puts_fd(1, state);
             nx_puts_fd(1, " rollback=available\n");
             return 0;
         }
     }
     if (nx_path_exists(UPD_JOURNAL)) {
-        nx_puts_fd(1, "NEXORA-UPDATE: pending transaction (run rollback)\n");
+        nx_puts_fd(1, "MAWAX-UPDATE: pending transaction (run rollback)\n");
         return 0;
     }
-    nx_puts_fd(1, "NEXORA-UPDATE: no active update\n");
+    nx_puts_fd(1, "MAWAX-UPDATE: no active update\n");
     return 0;
 }
 
@@ -1035,9 +1035,9 @@ __attribute__((used, noreturn)) void update_main(long argc, char **argv)
         exit_now(upd_status());
 
     nx_puts_fd(2,
-        "usage: nexora-update apply <file.nxu>\n"
-        "       nexora-update rollback\n"
-        "       nexora-update status\n");
+        "usage: mawax-update apply <file.nxu>\n"
+        "       mawax-update rollback\n"
+        "       mawax-update status\n");
     exit_now(2);
 }
 

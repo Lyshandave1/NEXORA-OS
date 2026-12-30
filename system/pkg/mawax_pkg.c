@@ -1,7 +1,7 @@
 /*
- * NEXORA OS - nexora-pkg (Phase 4)
+ * MAWAX OS - mawax-pkg (Phase 4)
  *
- * Freestanding package manager for signed NEXORA .nxp packages.
+ * Freestanding package manager for signed MAWAX .nxp packages.
  *
  * NXPKG2 container (all integers big-endian, deterministic/reproducible):
  *   64 bytes  Ed25519 signature (RFC 8032) covering the body
@@ -18,18 +18,18 @@
  *
  * Signature verification uses pinned TweetNaCl (public domain Ed25519),
  * payload hashing uses the pinned PHC Argon2 tree's BLAKE2b, and the
- * trusted development public key is /etc/nexora/update.pub.
+ * trusted development public key is /etc/mawax/update.pub.
  *
  * Usage:
- *   nexora-pkg verify <file.nxp>
- *   nexora-pkg install <file.nxp>   (root only; extracts to /usr, /etc/nexora)
- *   nexora-pkg list
+ *   mawax-pkg verify <file.nxp>
+ *   mawax-pkg install <file.nxp>   (root only; extracts to /usr, /etc/mawax)
+ *   mawax-pkg list
  */
 
-#include "nexora_pkgfmt.h"
+#include "mawax_pkgfmt.h"
 
-#define PKG_PUBKEY "/etc/nexora/update.pub"
-#define PKG_DB "/var/lib/nexora/packages.db"
+#define PKG_PUBKEY "/etc/mawax/update.pub"
+#define PKG_DB "/var/lib/mawax/packages.db"
 
 struct nx_signed_pkg {
     unsigned char *file;
@@ -62,7 +62,7 @@ static void put_hex(const unsigned char *buf, nx_ulong len)
 
 static void pkg_error(const char *what, const char *path)
 {
-    nx_puts_fd(1, "NEXORA-PKG: error: ");
+    nx_puts_fd(1, "MAWAX-PKG: error: ");
     nx_puts_fd(1, what);
     if (path != NULL) {
         nx_puts_fd(1, ": ");
@@ -123,7 +123,7 @@ static int open_signed(const char *path, struct nx_signed_pkg *sp,
 
 static void print_verified(const struct nx_pkg_view *view)
 {
-    nx_puts_fd(1, "NEXORA-PKG: verify ok name=");
+    nx_puts_fd(1, "MAWAX-PKG: verify ok name=");
     nx_puts_fd(1, view->name);
     nx_puts_fd(1, " version=");
     nx_puts_fd(1, view->version);
@@ -142,7 +142,7 @@ static int pkg_verify_only(const char *path)
     nx_ulong reason = 0;
 
     if (open_signed(path, &sp, &reason) != 0) {
-        nx_puts_fd(1, "NEXORA-PKG: verify failed path=");
+        nx_puts_fd(1, "MAWAX-PKG: verify failed path=");
         nx_puts_fd(1, path);
         nx_puts_fd(1, " reason=");
         nx_puts_fd(1, reason_text(reason));
@@ -218,13 +218,13 @@ static int pkg_install(const char *path)
     nx_ulong newline_len = 0;
 
     if (nx_geteuid() != 0) {
-        nx_puts_fd(1, "NEXORA-PKG: error: install requires root (uid=");
+        nx_puts_fd(1, "MAWAX-PKG: error: install requires root (uid=");
         nx_put_ulong_fd(1, (unsigned long)nx_getuid());
         nx_puts_fd(1, ")\n");
         return 1;
     }
     if (open_signed(path, &sp, &reason) != 0) {
-        nx_puts_fd(1, "NEXORA-PKG: install failed path=");
+        nx_puts_fd(1, "MAWAX-PKG: install failed path=");
         nx_puts_fd(1, path);
         nx_puts_fd(1, " reason=");
         nx_puts_fd(1, reason_text(reason));
@@ -233,7 +233,7 @@ static int pkg_install(const char *path)
         return 1;
     }
 
-    nx_puts_fd(1, "NEXORA-PKG: verify ok name=");
+    nx_puts_fd(1, "MAWAX-PKG: verify ok name=");
     nx_puts_fd(1, view->name);
     nx_puts_fd(1, " version=");
     nx_puts_fd(1, view->version);
@@ -249,7 +249,7 @@ static int pkg_install(const char *path)
     if (db_len == sizeof(db) - 1)
         db_len = 0;
     if (db_has_package(db, db_len, view->name, view->version)) {
-        nx_puts_fd(1, "NEXORA-PKG: already installed name=");
+        nx_puts_fd(1, "MAWAX-PKG: already installed name=");
         nx_puts_fd(1, view->name);
         nx_puts_fd(1, " version=");
         nx_puts_fd(1, view->version);
@@ -308,7 +308,7 @@ static int pkg_install(const char *path)
             pkg_error("cannot write file", file_path);
             goto fail;
         }
-        nx_puts_fd(1, "NEXORA-PKG: extracted ");
+        nx_puts_fd(1, "MAWAX-PKG: extracted ");
         nx_puts_fd(1, file_path);
         nx_puts_fd(1, "\n");
     }
@@ -345,7 +345,7 @@ static int pkg_install(const char *path)
         goto fail;
     }
 
-    nx_puts_fd(1, "NEXORA-PKG: installed name=");
+    nx_puts_fd(1, "MAWAX-PKG: installed name=");
     nx_puts_fd(1, view->name);
     nx_puts_fd(1, " version=");
     nx_puts_fd(1, view->version);
@@ -401,7 +401,7 @@ static int pkg_list(void)
                 line[p++] = '\0';
         }
         if (t >= 2) {
-            nx_puts_fd(1, "NEXORA-PKG: installed name=");
+            nx_puts_fd(1, "MAWAX-PKG: installed name=");
             nx_puts_fd(1, tok[0]);
             nx_puts_fd(1, " version=");
             nx_puts_fd(1, tok[1]);
@@ -414,7 +414,7 @@ static int pkg_list(void)
         }
     }
     if (count == 0)
-        nx_puts_fd(1, "NEXORA-PKG: no packages installed\n");
+        nx_puts_fd(1, "MAWAX-PKG: no packages installed\n");
     return 0;
 }
 
@@ -428,9 +428,9 @@ __attribute__((used, noreturn)) void pkg_main(long argc, char **argv)
         exit_now(pkg_list());
 
     nx_puts_fd(2,
-        "usage: nexora-pkg verify <file.nxp>\n"
-        "       nexora-pkg install <file.nxp>\n"
-        "       nexora-pkg list\n");
+        "usage: mawax-pkg verify <file.nxp>\n"
+        "       mawax-pkg install <file.nxp>\n"
+        "       mawax-pkg list\n");
     exit_now(2);
 }
 
