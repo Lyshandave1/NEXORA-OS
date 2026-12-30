@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the freestanding NEXORA stage 1 initramfs (Phase 2/3).
+# Build the freestanding MAWAX stage 1 initramfs (Phase 2/3).
 #
 # The initramfs is intentionally tiny: it only carries /init (stage 1) and
 # the mount-point directories needed to bring up devtmpfs/procfs/sysfs and
-# switch-root into the persistent NEXORA root filesystem. NEXORA userspace
+# switch-root into the persistent MAWAX root filesystem. MAWAX userspace
 # services live on the root filesystem, not in the initramfs.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,16 +15,16 @@ require_command cpio
 require_command find
 require_command sort
 
-init_src="$REPO_ROOT/init/nexora_init.c"
-init_bin="$BUILD_DIR/nexora-init-stage1"
-stage="$NEXORA_INITRAMFS_STAGE"
-archive="$NEXORA_INITRAMFS_CPIO"
+init_src="$REPO_ROOT/init/mawax_init.c"
+init_bin="$BUILD_DIR/mawax-init-stage1"
+stage="$MAWAX_INITRAMFS_STAGE"
+archive="$MAWAX_INITRAMFS_CPIO"
 
 mkdir -p "$BUILD_DIR"
 rm -rf -- "$stage"
 mkdir -p "$stage"
 
-log "Compiling freestanding NEXORA stage 1 init (no libc, static, x86_64)"
+log "Compiling freestanding MAWAX stage 1 init (no libc, static, x86_64)"
 compile_freestanding "$init_src" "$init_bin"
 
 for dir in dev proc sys tmp iso newroot; do
@@ -34,7 +34,7 @@ done
 chmod 1777 -- "$stage/tmp"
 
 install -m 0755 -- "$init_bin" "$stage/init"
-printf '%s\n' "nexora-init[stage1]: freestanding ELF64, undefined symbols: none" \
+printf '%s\n' "mawax-init[stage1]: freestanding ELF64, undefined symbols: none" \
     >"$BUILD_DIR/init-build.txt"
 
 # Deterministic newc archive with root ownership.
