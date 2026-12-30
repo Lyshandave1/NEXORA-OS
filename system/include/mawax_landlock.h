@@ -1,20 +1,20 @@
 /*
- * NEXORA OS - shared Landlock filesystem policy helper (Phase 3/4)
+ * MAWAX OS - shared Landlock filesystem policy helper (Phase 3/4)
  *
  * Freestanding wrapper around the upstream Linux Landlock LSM: create a
  * ruleset for the ABI-negotiated filesystem rights and grant only the paths
  * requested as read-only (--ro / ro=) or read-write (--rw / rw=). Requires
  * PR_SET_NO_NEW_PRIVS before landlock_restrict_self. Used by
- * nexora-sandbox (CLI policy foundation) and nexora-app (per-app profiles).
+ * mawax-sandbox (CLI policy foundation) and mawax-app (per-app profiles).
  *
  * Header-only, included by exactly one translation unit per binary
- * (nexora_user.h defines the shared mem/string helpers).
+ * (mawax_user.h defines the shared mem/string helpers).
  */
 
-#ifndef NEXORA_LANDLOCK_H
-#define NEXORA_LANDLOCK_H
+#ifndef MAWAX_LANDLOCK_H
+#define MAWAX_LANDLOCK_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
 #define NX_LL_CREATE_RULESET_VERSION 1
 #define NX_LL_RULE_PATH_BENEATH 1
@@ -159,4 +159,4 @@ static inline int nx_ll_install(const char *const *ro, int ro_count,
     return 0;
 }
 
-#endif /* NEXORA_LANDLOCK_H */
+#endif /* MAWAX_LANDLOCK_H */

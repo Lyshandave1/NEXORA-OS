@@ -1,5 +1,5 @@
 /*
- * NEXORA OS - shared seccomp-BPF filter builder (Phase 3)
+ * MAWAX OS - shared seccomp-BPF filter builder (Phase 3)
  *
  * Uses the standard Linux seccomp-BPF mechanism (no custom security
  * primitive): PR_SET_NO_NEW_PRIVS followed by seccomp(SECCOMP_SET_MODE_FILTER)
@@ -8,14 +8,14 @@
  *
  * The filter is inherited across fork/exec, cannot be removed, and stacks
  * with filters installed later by child processes (for example
- * nexora-sandbox). A missing seccomp facility is treated as a hard failure
+ * mawax-sandbox). A missing seccomp facility is treated as a hard failure
  * by callers (fail closed).
  */
 
-#ifndef NEXORA_SECCOMP_H
-#define NEXORA_SECCOMP_H
+#ifndef MAWAX_SECCOMP_H
+#define MAWAX_SECCOMP_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
 #define NX_SECCOMP_MAX_DENY 60
 
@@ -76,4 +76,4 @@ static int nx_seccomp_install_deny(const int *syscalls, unsigned int count)
     return 0;
 }
 
-#endif /* NEXORA_SECCOMP_H */
+#endif /* MAWAX_SECCOMP_H */
