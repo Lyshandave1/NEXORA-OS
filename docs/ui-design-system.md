@@ -1,14 +1,14 @@
-# NEXORA OS UI Design System & Anti-AI-Slop Quality Gate
+# MAWAX OS UI Design System & Anti-AI-Slop Quality Gate
 
 This document codifies the mandatory UI architecture, token hierarchy,
 interaction standards, accessibility thresholds, and visual QA checklist for
-NEXORA OS. Every desktop surface, system app, installer screen, and Settings
+MAWAX OS. Every desktop surface, system app, installer screen, and Settings
 panel must comply with these rules.
 
 ## 1. Design Intent
 
-NEXORA OS provides a calm, fast, keyboard-and-pointer-first desktop inspired by
-desktop Human Interface Guidelines — original NEXORA work with zero copied
+MAWAX OS provides a calm, fast, keyboard-and-pointer-first desktop inspired by
+desktop Human Interface Guidelines — original MAWAX work with zero copied
 Apple/Windows code, fonts, icons, wallpapers, or trademarks, running smoothly
 at 1280×720+ on CPU software rendering as well as hardware-accelerated displays.
 
