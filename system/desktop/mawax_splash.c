@@ -1,13 +1,13 @@
 /*
- * NEXORA OS - minimal graphical boot splash service
+ * MAWAX OS - minimal graphical boot splash service
  *
  * Freestanding oneshot service launched by PID 1 after boot-report. Renders
- * a calm, minimal NEXORA emblem and smooth animated circular loading spinner
+ * a calm, minimal MAWAX emblem and smooth animated circular loading spinner
  * directly into /dev/fb0 before transitioning straight into Sign In.
  * Logs only to the serial console so the framebuffer is never overwritten.
  */
 
-#include "nexora_gfx.h"
+#include "mawax_gfx.h"
 
 #define SPLASH_HOLD_MS 600
 
@@ -72,7 +72,7 @@ __attribute__((noreturn)) void splash_main(void)
         serial_fd = 1;
 
     if (nx_gfx_open(&fb, "/dev/fb0") != 0) {
-        slog("NEXORA-SPLASH: error: cannot open /dev/fb0\n");
+        slog("MAWAX-SPLASH: error: cannot open /dev/fb0\n");
         (void)nx_syscall1(NX_SYS_exit, 1);
         for (;;)
             ;
@@ -90,13 +90,13 @@ __attribute__((noreturn)) void splash_main(void)
     nx_gfx_aa_circle(&fb, cx, cy - 58, 20, NX_RGB(0x0A, 0x10, 0x1C));
     nx_gfx_aa_circle(&fb, cx + 8, cy - 66, 7, NX_RGB(0x0A, 0x84, 0xFF));
 
-    nx_gfx_text12_center(&fb, cx, cy - 2, 3, NX_RGB(0xF8, 0xFA, 0xFC), "NEXORA");
+    nx_gfx_text12_center(&fb, cx, cy - 2, 3, NX_RGB(0xF8, 0xFA, 0xFC), "MAWAX OS");
 
     /* Initial animated circular loading spinner frame. */
     draw_spinner(&fb, cx, cy + 74, 0);
     nx_gfx_heartbeat(&fb);
 
-    slog("NEXORA-SPLASH: rendered width=");
+    slog("MAWAX-SPLASH: rendered width=");
     slog_num("", fb.width, " height=");
     slog_num("", fb.height, " bpp=");
     slog_num("", fb.bpp, " logical=1280x720 render_ms=");
