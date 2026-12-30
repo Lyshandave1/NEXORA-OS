@@ -1,7 +1,7 @@
 /*
- * NEXORA OS - Phase 8 Liquid-Glass & Ribbon-Wave Desktop Shell
+ * MAWAX OS - Phase 8 Liquid-Glass & Ribbon-Wave Desktop Shell
  *
- * Original macOS-inspired NEXORA desktop driven by the Ed25519-signed
+ * Original macOS-inspired MAWAX desktop driven by the Ed25519-signed
  * TypeScript NXUI2 bundle (verified post-auth via pinned TweetNaCl + BLAKE2b):
  *   - Cached 1280x720 layered ribbon-wave wallpaper + 2-pass blurred glass buffer
  *   - Translucent 28px Liquid-Glass Menu Bar with live RTC date/time & status
@@ -9,16 +9,16 @@
  *   - Right Floating Liquid-Glass Control Center (Wi-Fi, BT, Focus, Sliders)
  *   - Center 2-column Liquid-Glass System Settings (10 categories, Auto/Light/Dark,
  *     8 circular accent swatches, 4 Icon & Widget styles, wallpaper tint, search,
- *     live Software Update badge, all persisted to ~/.config/nexora/settings.conf)
+ *     live Software Update badge, all persisted to ~/.config/mawax/settings.conf)
  *   - Floating Liquid-Glass Dock with drawn squircle icons & active tooltip pill
  *   - Live Files browser, Terminal, Activity Monitor, Calculator & Lock Screen
  *
  * Pure freestanding C, zero libc, zero GPU dependency, 100% M5/M6A compatible.
  */
 
-#include "nexora_gfx.h"
-#include "nexora_uibundle.h"
-#include "nexora_input.h"
+#include "mawax_gfx.h"
+#include "mawax_uibundle.h"
+#include "mawax_input.h"
 
 #define LOGICAL_W 1280
 #define LOGICAL_H 720
@@ -32,7 +32,9 @@ enum {
     APP_ABOUT = 5,
     APP_CALC = 6,
     APP_EXT = 7,
-    APP_EDITOR = 8
+    APP_EDITOR = 8,
+    APP_INSTALLER = 9,
+    APP_VIEWER = 10
 };
 
 enum {
@@ -54,6 +56,19 @@ enum {
     ICON_CLEAR = 2,
     ICON_TINTED = 3
 };
+
+enum {
+    SLIDER_NONE = 0,
+    SLIDER_BRIGHTNESS,
+    SLIDER_VOLUME,
+    SLIDER_POINTER,
+    SLIDER_KEYREPEAT,
+    SLIDER_CC_BRIGHTNESS,
+    SLIDER_CC_VOLUME
+};
+
+#define FOCUS_NONE 0
+#define FOCUS_SETTINGS_SEARCH 1
 
 struct nx_dirent64 {
     unsigned long d_ino;
@@ -83,6 +98,8 @@ struct nx_palette {
 
 struct nx_desktop {
     struct nx_fb fb;
+    struct nx_fb real_fb;
+    struct nx_canvas canvas;
     struct nx_wall_cache wall;
     int wall_dirty;
     int ox;
@@ -171,11 +188,40 @@ struct nx_desktop {
     int hover_dock;
     int quit_req;
     char term_in[64];
-    char term_out[6][96];
+    char term_out[14][104];
     int term_out_n;
-    char file_names[8][64];
-    int file_is_dir[8];
+    char term_hist[8][64];
+    int term_hist_n;
+    int term_hist_pos;
+    char viewer_path[128];
+    char file_names[32][64];
+    int file_is_dir[32];
     int file_count;
+    int file_scroll;
+    int file_sel;
+    /* Phase 14: complete interaction layer */
+    int focus;
+    int drag_kind;      /* 0=none, 1=window, 2=slider */
+    int drag_slider;    /* SLIDER_* id */
+    int lock_len;
+    char lock_buf[24];
+    char lock_msg[64];
+    int spot_app;       /* app launched by Spotlight Enter */
+    /* Graphical Installer Wizard state */
+    char inst_disks[6][32];
+    unsigned long inst_sizes_mb[6];
+    int inst_disk_count;
+    int inst_disk_sel;
+    char inst_user[32];
+    char inst_pass[40];
+    int inst_field;     /* 0=user, 1=pass */
+    char inst_status[96];
+    int cursor_saved;
+    int cursor_bg_x;
+    int cursor_bg_y;
+    int cursor_bg_w;
+    int cursor_bg_h;
+    unsigned char cursor_bg[16 * 16 * 4];
 };
 
 static struct nx_ui_bundle g_ui;
@@ -197,6 +243,77 @@ static const unsigned int fallback_dims[8] = {
 };
 static const char *power_names[3] = { "Low Power", "Balanced", "High Performance" };
 static const char *icon_style_names[4] = { "Default", "Dark", "Clear", "Tinted" };
+static const char *fallback_cats[10] = {
+    "Appearance", "Wi-Fi", "Bluetooth", "Network", "Display",
+    "Sound", "Battery & Power", "Keyboard & Mouse",
+    "Privacy & Security", "General & Updates"
+};
+
+static const char *settings_cat_title(int i)
+{
+    if (i < 0 || i > 9) i = 0;
+    return g_ui.loaded ? g_ui.cats[i].title : fallback_cats[i];
+}
+
+static int ci_alnum(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+/* Case-insensitive substring match ignoring spaces and punctuation, so
+ * "wifi" matches "Wi-Fi" and "power" matches "Battery & Power". */
+static int ci_contains(const char *hay, const char *needle)
+{
+    int start;
+    if (!needle || !needle[0]) return 1;
+    if (!hay) return 0;
+    for (start = 0; hay[start] != '\0'; start++) {
+        int hi = start, ni = 0;
+        for (;;) {
+            char a, b;
+            while (needle[ni] != '\0' && !ci_alnum(needle[ni])) ni++;
+            if (needle[ni] == '\0') return 1;
+            while (hay[hi] != '\0' && !ci_alnum(hay[hi])) hi++;
+            if (hay[hi] == '\0') break;
+            a = hay[hi];
+            b = needle[ni];
+            if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+            if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+            if (a != b) break;
+            hi++;
+            ni++;
+        }
+    }
+    return 0;
+}
+
+static int settings_cat_visible(const struct nx_desktop *d, int i)
+{
+    if (!d->search_q[0]) return 1;
+    return ci_contains(settings_cat_title(i), d->search_q);
+}
+
+static int settings_first_visible(const struct nx_desktop *d)
+{
+    int i;
+    for (i = 0; i < 10; i++)
+        if (settings_cat_visible(d, i)) return i;
+    return -1;
+}
+
+static int dock_slot_at(const struct nx_desktop *d, int x, int y)
+{
+    int dock_w = 456, dock_h = 64;
+    int dock_x = (d->sw - dock_w) / 2;
+    int dock_y = d->sh - dock_h - 10;
+    int i;
+    if (y < dock_y || y > dock_y + dock_h) return -1;
+    for (i = 0; i < 6; i++) {
+        int ix = dock_x + 22 + i * 72;
+        if (x >= ix - 8 && x <= ix + 52) return i;
+    }
+    return -1;
+}
 
 static const char *theme_name_at(int idx)
 {
@@ -298,6 +415,8 @@ static const char *app_name(int app)
     case APP_CALC: return "calc";
     case APP_EXT: return "external";
     case APP_EDITOR: return "editor";
+    case APP_INSTALLER: return "installer";
+    case APP_VIEWER: return "viewer";
     default: return "none";
     }
 }
@@ -313,7 +432,9 @@ static const char *window_title(int app)
     case APP_CALC: return "Calculator";
     case APP_EXT: return "External Sandboxed App";
     case APP_EDITOR: return "Text Editor";
-    default: return "NEXORA";
+    case APP_INSTALLER: return "Install Mawax OS";
+    case APP_VIEWER: return "Image Viewer";
+    default: return "Mawax OS";
     }
 }
 
@@ -340,14 +461,14 @@ static void append_kv_num(char *buf, nx_ulong cap, nx_ulong *pos, const char *k,
 }
 
 /* ------------------------------------------------------------------ */
-/* Persistent settings ($HOME/.config/nexora/settings.conf)           */
+/* Persistent settings ($HOME/.config/mawax/settings.conf)           */
 /* ------------------------------------------------------------------ */
 
 static void settings_path(const struct nx_desktop *d, char *out, nx_ulong cap)
 {
     nx_ulong pos = 0;
     nx_append(out, cap, &pos, d->home);
-    nx_append(out, cap, &pos, "/.config/nexora/settings.conf");
+    nx_append(out, cap, &pos, "/.config/mawax/settings.conf");
 }
 
 static void set_default_settings(struct nx_desktop *d)
@@ -452,7 +573,7 @@ static void save_settings(const struct nx_desktop *d)
 
     pos = 0; nx_append(dir1, sizeof(dir1), &pos, d->home); nx_append(dir1, sizeof(dir1), &pos, "/.config");
     (void)nx_mkdir(dir1, 0755);
-    pos = 0; nx_append(dir2, sizeof(dir2), &pos, d->home); nx_append(dir2, sizeof(dir2), &pos, "/.config/nexora");
+    pos = 0; nx_append(dir2, sizeof(dir2), &pos, d->home); nx_append(dir2, sizeof(dir2), &pos, "/.config/mawax");
     (void)nx_mkdir(dir2, 0755);
 
     settings_path(d, path, sizeof(path));
@@ -566,7 +687,20 @@ static void draw_menubar(struct nx_desktop *d, const struct nx_palette *t)
     nx_gfx_aa_circle(&d->fb, d->ox + 20, d->oy + 14, 5, t->text);
     nx_gfx_aa_circle(&d->fb, d->ox + 20, d->oy + 14, 2, t->accent);
     ui_t(d, 34, 8, 1, t->text, window_title(d->app));
-    ui_t(d, 166, 8, 1, t->muted, "File    Edit    View    Window    Help");
+    {
+        static const char *mlab[5] = { "File", "Edit", "View", "Window", "Help" };
+        static const int mxx[5] = { 166, 218, 274, 326, 396 };
+        int mi;
+        for (mi = 0; mi < 5; mi++) {
+            int tw = nx_gfx_text12_width(mlab[mi], 1);
+            if (d->active_menu == mi + 2) {
+                ui_round(d, mxx[mi] - 7, 4, tw + 14, 20, 6, t->accent);
+                ui_t(d, mxx[mi], 8, 1, NX_RGB(0xFF, 0xFF, 0xFF), mlab[mi]);
+            } else {
+                ui_t(d, mxx[mi], 8, 1, t->muted, mlab[mi]);
+            }
+        }
+    }
 
     if (nx_read_file("/sys/class/rtc/rtc0/time", rtc_t, sizeof(rtc_t)) >= 5) rtc_t[5] = '\0';
     else (void)nx_strlcpy(rtc_t, "12:00", sizeof(rtc_t));
@@ -661,19 +795,21 @@ static void draw_control_center(struct nx_desktop *d, const struct nx_palette *t
     int cw = 232;
     int cx = d->sw - cw - 18;
 
-    /* Wi-Fi Pill */
+    /* Wi-Fi Pill (honest label when no radio/firmware is available) */
     ui_glass_box(d, t, cx, 44, cw, 56, 20, d->light_mode ? 135 : 155);
     nx_gfx_circle(&d->fb, d->ox + cx + 28, d->oy + 72, 16, d->wifi_on ? t->accent : t->toggle_off);
     ui_t(d, cx + 24, 66, 1, NX_RGB(0xFF, 0xFF, 0xFF), "W");
     ui_t(d, cx + 54, 58, 1, t->text, "Wi-Fi");
-    ui_t(d, cx + 54, 74, 1, t->muted, d->wifi_on ? "Enabled" : "Off");
+    ui_t(d, cx + 54, 74, 1, t->muted,
+         nx_is_dir("/sys/class/net/wlan0") ? (d->wifi_on ? "Enabled" : "Off") : "No adapter (pref)");
 
     /* Bluetooth Pill */
     ui_glass_box(d, t, cx, 110, cw, 56, 20, d->light_mode ? 135 : 155);
     nx_gfx_circle(&d->fb, d->ox + cx + 28, d->oy + 138, 16, d->bt_on ? NX_RGB(0x0A, 0x84, 0xFF) : t->toggle_off);
     ui_t(d, cx + 25, 132, 1, NX_RGB(0xFF, 0xFF, 0xFF), "B");
     ui_t(d, cx + 54, 124, 1, t->text, "Bluetooth");
-    ui_t(d, cx + 54, 140, 1, t->muted, d->bt_on ? "On" : "Off");
+    ui_t(d, cx + 54, 140, 1, t->muted,
+         nx_is_dir("/sys/class/bluetooth/hci0") ? (d->bt_on ? "On" : "Off") : "No adapter (pref)");
 
     /* Focus / DND + Mode Split Pills */
     ui_glass_box(d, t, cx, 176, 110, 56, 20, d->light_mode ? 135 : 155);
@@ -689,11 +825,28 @@ static void draw_control_center(struct nx_desktop *d, const struct nx_palette *t
     /* Display Brightness Glass Slider */
     ui_glass_box(d, t, cx, 244, cw, 64, 18, d->light_mode ? 135 : 155);
     ui_t(d, cx + 16, 256, 1, t->text, "Display");
+    {
+        char pct[8]; nx_ulong pp = 0;
+        nx_append_ulong(pct, sizeof(pct), &pp, (unsigned long)d->brightness);
+        nx_append(pct, sizeof(pct), &pp, "%");
+        ui_t(d, cx + cw - 16 - nx_gfx_text12_width(pct, 1), 256, 1, t->muted, pct);
+    }
     nx_gfx_slider(&d->fb, d->ox + cx + 16, d->oy + 278, cw - 32, d->brightness, t->accent, t->toggle_off);
 
     /* Sound Volume Glass Slider */
     ui_glass_box(d, t, cx, 318, cw, 64, 18, d->light_mode ? 135 : 155);
-    ui_t(d, cx + 16, 330, 1, t->text, d->muted_audio ? "Sound (Muted)" : "Sound");
+    {
+        int has_pcm = nx_path_exists("/dev/snd/pcmC0D0p");
+        const char *slbl = has_pcm ? (d->muted_audio ? "Sound (Muted)" : "Sound")
+                                   : (d->muted_audio ? "Sound (Mute pref)" : "Sound (no device)");
+        ui_t(d, cx + 16, 330, 1, t->text, slbl);
+    }
+    {
+        char pct[8]; nx_ulong pp = 0;
+        nx_append_ulong(pct, sizeof(pct), &pp, (unsigned long)(d->muted_audio ? 0 : d->volume));
+        nx_append(pct, sizeof(pct), &pp, "%");
+        ui_t(d, cx + cw - 16 - nx_gfx_text12_width(pct, 1), 330, 1, t->muted, pct);
+    }
     nx_gfx_slider(&d->fb, d->ox + cx + 16, d->oy + 352, cw - 32,
                   d->muted_audio ? 0 : d->volume, t->accent, t->toggle_off);
 }
@@ -856,11 +1009,6 @@ static void draw_setting_row(struct nx_desktop *d, const struct nx_palette *t,
 static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
                               int wx, int wy, int ww, int wh)
 {
-    static const char *fb_cats[10] = {
-        "Appearance", "Wi-Fi", "Bluetooth", "Network", "Display",
-        "Sound", "Battery & Power", "Keyboard & Mouse",
-        "Privacy & Security", "General & Updates"
-    };
     static const unsigned int fb_cols[10] = {
         NX_RGB(0xEC, 0x48, 0x99), NX_RGB(0x0A, 0x84, 0xFF),
         NX_RGB(0x3B, 0x82, 0xF6), NX_RGB(0x06, 0xB6, 0xD4),
@@ -872,8 +1020,8 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
     int cx = wx + sb_w + 20;
     int cy = wy + 52;
     int cw = ww - sb_w - 40;
-    int has_upd = nx_path_exists("/var/lib/nexora/updates/nexora-update-1.1.nxu") &&
-                  !nx_path_exists("/var/lib/nexora/updates/state");
+    int has_upd = nx_path_exists("/var/lib/mawax/updates/mawax-update-1.1.nxu") &&
+                  !nx_path_exists("/var/lib/mawax/updates/state");
     int i;
 
     /* Frosted Liquid-Glass Left Sidebar */
@@ -881,15 +1029,27 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
                         wx + 1, wy + 40, sb_w, wh - 41, 0,
                         t->glass_tint, d->light_mode ? 170 : 185, t->border);
 
-    /* Search pill */
+    /* Search pill (editable; filters the category list live) */
     ui_round(d, wx + 12, wy + 50, sb_w - 24, 26, 8, t->row_bg);
-    ui_outline(d, wx + 12, wy + 50, sb_w - 24, 26, 8, 1, t->border);
-    ui_t(d, wx + 22, wy + 58, 1, t->muted, d->search_q[0] ? d->search_q : "Search");
+    ui_outline(d, wx + 12, wy + 50, sb_w - 24, 26, 8, d->focus == FOCUS_SETTINGS_SEARCH ? 2 : 1,
+               d->focus == FOCUS_SETTINGS_SEARCH ? t->accent : t->border);
+    {
+        char sq[40];
+        nx_ulong sp = 0;
+        if (d->search_q[0]) {
+            nx_append(sq, sizeof(sq), &sp, d->search_q);
+            if (d->focus == FOCUS_SETTINGS_SEARCH) nx_append(sq, sizeof(sq), &sp, "_");
+            ui_t(d, wx + 22, wy + 58, 1, t->text, sq);
+        } else {
+            ui_t(d, wx + 22, wy + 58, 1, d->focus == FOCUS_SETTINGS_SEARCH ? t->text : t->muted,
+                 d->focus == FOCUS_SETTINGS_SEARCH ? "_" : "Search");
+        }
+    }
 
     /* User Profile Row */
     nx_gfx_circle(&d->fb, d->ox + wx + 28, d->oy + wy + 98, 14, t->accent);
     ui_t(d, wx + 48, wy + 88, 1, t->text, d->user);
-    ui_t(d, wx + 48, wy + 102, 1, t->muted, "NEXORA Account");
+    ui_t(d, wx + 48, wy + 102, 1, t->muted, "Mawax Account");
 
     /* Update Badge if unapplied update exists */
     if (has_upd) {
@@ -899,20 +1059,31 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
         ui_t(d, wx + sb_w - 27, wy + 129, 1, NX_RGB(0xFF, 0xFF, 0xFF), "1");
     }
 
-    /* 10 Categories */
-    for (i = 0; i < 10; i++) {
-        int ry = wy + (has_upd ? 154 : 128) + i * 38;
-        int sel = (d->set_cat == i);
-        const char *ct = g_ui.loaded ? g_ui.cats[i].title : fb_cats[i];
-        unsigned int cc = g_ui.loaded ? g_ui.cats[i].icon_rgb : fb_cols[i];
-        if (sel)
-            ui_round(d, wx + 10, ry, sb_w - 20, 32, 8, t->accent);
-        ui_round(d, wx + 18, ry + 7, 18, 18, 5, sel ? NX_RGB(0xFF, 0xFF, 0xFF) : cc);
-        ui_t(d, wx + 44, ry + 10, 1, sel ? NX_RGB(0xFF, 0xFF, 0xFF) : t->text, ct);
+    /* Categories (filtered by the search field) */
+    {
+        int row = 0, shown = 0;
+        for (i = 0; i < 10; i++) {
+            int ry, sel;
+            const char *ct;
+            unsigned int cc;
+            if (!settings_cat_visible(d, i)) continue;
+            ry = wy + (has_upd ? 154 : 128) + row * 38;
+            sel = (d->set_cat == i);
+            ct = settings_cat_title(i);
+            cc = g_ui.loaded ? g_ui.cats[i].icon_rgb : fb_cols[i];
+            if (sel)
+                ui_round(d, wx + 10, ry, sb_w - 20, 32, 8, t->accent);
+            ui_round(d, wx + 18, ry + 7, 18, 18, 5, sel ? NX_RGB(0xFF, 0xFF, 0xFF) : cc);
+            ui_t(d, wx + 44, ry + 10, 1, sel ? NX_RGB(0xFF, 0xFF, 0xFF) : t->text, ct);
+            row++;
+            shown++;
+        }
+        if (shown == 0)
+            ui_t(d, wx + 20, wy + (has_upd ? 162 : 136), 1, t->muted, "No categories found");
     }
 
     /* Right Content Header */
-    ui_t(d, cx, cy, 2, t->text, g_ui.loaded ? g_ui.cats[d->set_cat].title : fb_cats[d->set_cat]);
+    ui_t(d, cx, cy, 2, t->text, settings_cat_title(d->set_cat));
 
     switch (d->set_cat) {
     case SET_APPEARANCE: {
@@ -983,9 +1154,9 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
     case SET_WIFI: {
         int has_wifi = nx_is_dir("/sys/class/net/wlan0");
         draw_setting_row(d, t, cx, cy + 40, cw, "Wi-Fi",
-                         has_wifi ? "Adapter detected" : "Hardware: No Wi-Fi adapter in QEMU");
+                         has_wifi ? "Adapter detected (preference only)" : "No Wi-Fi adapter — preference only");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 51, d->wifi_on, t->ok, t->toggle_off);
-        draw_setting_row(d, t, cx, cy + 96, cw, "MAC Randomization", "Private address on public Wi-Fi");
+        draw_setting_row(d, t, cx, cy + 96, cw, "MAC Randomization", "Saved preference (needs radio stack)");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 107, d->mac_rand, t->accent, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 152, cw, "Security", "WPA2/WPA3 audited crypto + default-deny firewall");
         break;
@@ -993,22 +1164,68 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
     case SET_BLUETOOTH: {
         int has_bt = nx_is_dir("/sys/class/bluetooth/hci0");
         draw_setting_row(d, t, cx, cy + 40, cw, "Bluetooth",
-                         has_bt ? "HCI adapter ready" : "Hardware: No Bluetooth adapter in QEMU");
+                         has_bt ? "HCI adapter ready (preference only)" : "No Bluetooth adapter — preference only");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 51, d->bt_on, t->accent, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 96, cw, "Paired Devices", "None paired (no background scanning)");
         break;
     }
     case SET_NETWORK: {
-        int has_eth = nx_is_dir("/sys/class/net/eth0") || nx_is_dir("/sys/class/net/ens3");
-        draw_setting_row(d, t, cx, cy + 40, cw, "Ethernet",
-                         has_eth ? "Interface ready (nexora-net)" : "No NIC (-nic none)");
-        draw_setting_row(d, t, cx, cy + 96, cw, "Default-Deny Firewall", "PID 1 seccomp-BPF enforced");
+        int has_eth = nx_is_dir("/sys/class/net/eth0") || nx_is_dir("/sys/class/net/ens3") ||
+                      nx_is_dir("/sys/class/net/ens33") || nx_is_dir("/sys/class/net/enp0s3");
+        char nstate[256], eth_desc[96], dns_desc[96];
+        (void)nx_strlcpy(eth_desc, has_eth ? "Interface ready (waiting for DHCP)" : "No NIC (-nic none)", sizeof(eth_desc));
+        (void)nx_strlcpy(dns_desc, "/etc/mawax/certs/ca-bundle.crt present", sizeof(dns_desc));
+        if (nx_read_file("/run/mawax/net.state", nstate, sizeof(nstate)) > 0) {
+            char *p = nstate;
+            char ip_s[32], gw_s[32], dns_s[32], st_s[24];
+            ip_s[0] = gw_s[0] = dns_s[0] = st_s[0] = '\0';
+            while (*p) {
+                char *e = p;
+                while (*e && *e != '\n') e++;
+                if (*e == '\n') *e++ = '\0';
+                if (nx_startswith(p, "status=")) (void)nx_strlcpy(st_s, p + 7, sizeof(st_s));
+                else if (nx_startswith(p, "ip=")) (void)nx_strlcpy(ip_s, p + 3, sizeof(ip_s));
+                else if (nx_startswith(p, "gw=")) (void)nx_strlcpy(gw_s, p + 3, sizeof(gw_s));
+                else if (nx_startswith(p, "dns=")) (void)nx_strlcpy(dns_s, p + 4, sizeof(dns_s));
+                p = e;
+            }
+            if (nx_strcmp(st_s, "connected") == 0 && ip_s[0]) {
+                nx_ulong pos = 0;
+                eth_desc[0] = '\0';
+                nx_append(eth_desc, sizeof(eth_desc), &pos, "Connected: ");
+                nx_append(eth_desc, sizeof(eth_desc), &pos, ip_s);
+                if (gw_s[0]) { nx_append(eth_desc, sizeof(eth_desc), &pos, "  GW "); nx_append(eth_desc, sizeof(eth_desc), &pos, gw_s); }
+                if (dns_s[0]) {
+                    pos = 0; dns_desc[0] = '\0';
+                    nx_append(dns_desc, sizeof(dns_desc), &pos, "DNS ");
+                    nx_append(dns_desc, sizeof(dns_desc), &pos, dns_s);
+                    nx_append(dns_desc, sizeof(dns_desc), &pos, " | CA store present");
+                }
+            } else if (nx_strcmp(st_s, "airplane-off") == 0) {
+                (void)nx_strlcpy(eth_desc, "Airplane mode enabled", sizeof(eth_desc));
+            }
+        }
+        draw_setting_row(d, t, cx, cy + 40, cw, "Ethernet", eth_desc);
+        draw_setting_row(d, t, cx, cy + 96, cw, "Default-Deny Firewall", "PID 1 seccomp-BPF enforced (userland)");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 107, 1, t->ok, t->toggle_off);
-        draw_setting_row(d, t, cx, cy + 152, cw, "Root CA Store", "/etc/nexora/certs/ca-bundle.crt present");
+        draw_setting_row(d, t, cx, cy + 152, cw, "DNS & Root CA", dns_desc);
         break;
     }
     case SET_DISPLAY: {
-        draw_setting_row(d, t, cx, cy + 40, cw, "Resolution", "1280x720 @ 32bpp (Cached Liquid-Glass)");
+        char res_desc[80];
+        nx_ulong rpos = 0;
+        res_desc[0] = '\0';
+        nx_append_ulong(res_desc, sizeof(res_desc), &rpos, (unsigned long)d->real_fb.width);
+        nx_append(res_desc, sizeof(res_desc), &rpos, "x");
+        nx_append_ulong(res_desc, sizeof(res_desc), &rpos, (unsigned long)d->real_fb.height);
+        nx_append(res_desc, sizeof(res_desc), &rpos, " @ ");
+        nx_append_ulong(res_desc, sizeof(res_desc), &rpos, (unsigned long)d->real_fb.bpp);
+        nx_append(res_desc, sizeof(res_desc), &rpos, "bpp");
+        if (d->real_fb.width != NX_CANVAS_W || d->real_fb.height != NX_CANVAS_H)
+            nx_append(res_desc, sizeof(res_desc), &rpos, " (Scaled 1280x720)");
+        else
+            nx_append(res_desc, sizeof(res_desc), &rpos, " (Native Liquid-Glass)");
+        draw_setting_row(d, t, cx, cy + 40, cw, "Resolution", res_desc);
         draw_setting_row(d, t, cx, cy + 96, cw, "Brightness", "Display brightness preference");
         nx_gfx_slider(&d->fb, d->ox + cx + cw - 170, d->oy + cy + 109, 154, d->brightness, t->accent, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 152, cw, "Night Shift", "Warmer evening color temperature");
@@ -1016,13 +1233,17 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
         break;
     }
     case SET_SOUND: {
-        draw_setting_row(d, t, cx, cy + 40, cw, "Output Volume", d->muted_audio ? "Muted" : "Saved per user");
+        int has_pcm = nx_path_exists("/dev/snd/pcmC0D0p");
+        const char *vdesc = has_pcm
+            ? (d->muted_audio ? "ALSA PCM output muted" : "ALSA PCM output active")
+            : (d->muted_audio ? "Muted preference (no audio device)" : "Saved preference (no audio device)");
+        draw_setting_row(d, t, cx, cy + 40, cw, "Output Volume", vdesc);
         nx_gfx_slider(&d->fb, d->ox + cx + cw - 170, d->oy + cy + 53, 154,
                       d->muted_audio ? 0 : d->volume, t->accent, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 96, cw, "Mute Audio", "Silence sound output");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 107, d->muted_audio, t->danger, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 152, cw, "Audio Hardware",
-                         nx_is_dir("/dev/snd") ? "ALSA ready" : "No audio device in QEMU");
+                         has_pcm ? "ALSA PCM (/dev/snd/pcmC0D0p) ready" : "No audio device in VM");
         break;
     }
     case SET_BATTERY: {
@@ -1048,10 +1269,8 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
         nx_gfx_slider(&d->fb, d->ox + cx + cw - 170, d->oy + cy + 109, 154, d->pointer_speed, t->accent, t->toggle_off);
         draw_setting_row(d, t, cx, cy + 152, cw, "Key Repeat Rate", "Keyboard repeat speed");
         nx_gfx_slider(&d->fb, d->ox + cx + cw - 170, d->oy + cy + 165, 154, d->key_repeat, t->accent, t->toggle_off);
-        draw_setting_row(d, t, cx, cy + 208, cw, "Natural Scrolling", "Track finger direction");
+        draw_setting_row(d, t, cx, cy + 208, cw, "Natural Scrolling", "Wheel direction (natural / classic)");
         nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 219, d->natural_scroll, t->accent, t->toggle_off);
-        draw_setting_row(d, t, cx, cy + 264, cw, "Tap to Click", "Touchpad single tap");
-        nx_gfx_toggle(&d->fb, d->ox + cx + cw - 54, d->oy + cy + 275, d->tap_click, t->accent, t->toggle_off);
         break;
     }
     case SET_PRIVACY: {
@@ -1067,11 +1286,11 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
     }
     default: {
         char upd[64];
-        if (nx_read_file("/var/lib/nexora/updates/state", upd, sizeof(upd)) > 0)
+        if (nx_read_file("/var/lib/mawax/updates/state", upd, sizeof(upd)) > 0)
             (void)nx_trim_trailing(upd, nx_strlen(upd));
         else
             (void)nx_strlcpy(upd, "Base image (signed NXUPD1 + anti-rollback)", sizeof(upd));
-        draw_setting_row(d, t, cx, cy + 40, cw, "NEXORA OS", "Independent Linux, Apache-2.0");
+        draw_setting_row(d, t, cx, cy + 40, cw, "Mawax OS", "Independent Linux, Apache-2.0");
         draw_setting_row(d, t, cx, cy + 96, cw, "Kernel", d->kernel);
         draw_setting_row(d, t, cx, cy + 152, cw, "Updates", upd);
         draw_setting_row(d, t, cx, cy + 208, cw, "Reset Settings", "Restore default appearance & preferences");
@@ -1088,7 +1307,7 @@ static void draw_settings_app(struct nx_desktop *d, const struct nx_palette *t,
 
 static void draw_welcome(struct nx_desktop *d, const struct nx_palette *t, int x, int y, int cw)
 {
-    ui_t(d, x, y, 2, t->text, "Welcome to NEXORA OS");
+    ui_t(d, x, y, 2, t->text, "Welcome to Mawax OS");
     ui_t(d, x, y + 30, 1, t->muted, "Independent, lightweight, Liquid-Glass desktop on Linux 6.18.70");
 
     draw_setting_row(d, t, x, y + 66, cw, "Liquid-Glass Desktop & Widgets",
@@ -1131,7 +1350,15 @@ static void draw_files(struct nx_desktop *d, const struct nx_palette *t, int wx,
     d->file_count = 0;
     ui_t(d, x, y, 2, t->text, d->files_dir);
 
-    /* Toolbar buttons: Up & New Folder */
+    /* Toolbar buttons: Trash, + File, Up & New Folder */
+    ui_round(d, x + cw - 322, y, 64, 28, 8, d->file_sel >= 0 ? t->danger : t->row_bg);
+    ui_outline(d, x + cw - 322, y, 64, 28, 8, 1, t->border);
+    ui_tc(d, x + cw - 322, y + 7, 64, 1, d->file_sel >= 0 ? NX_RGB(0xFF, 0xFF, 0xFF) : t->muted, "Trash");
+
+    ui_round(d, x + cw - 250, y, 64, 28, 8, t->row_bg);
+    ui_outline(d, x + cw - 250, y, 64, 28, 8, 1, t->border);
+    ui_tc(d, x + cw - 250, y + 7, 64, 1, t->text, "+ File");
+
     ui_round(d, x + cw - 178, y, 68, 28, 8, t->row_bg);
     ui_outline(d, x + cw - 178, y, 68, 28, 8, 1, t->border);
     ui_tc(d, x + cw - 178, y + 7, 68, 1, t->text, "Up");
@@ -1143,30 +1370,56 @@ static void draw_files(struct nx_desktop *d, const struct nx_palette *t, int wx,
 
     dir_fd = nx_open(d->files_dir, NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
     if (dir_fd >= 0) {
-        long n = nx_syscall3(NX_SYS_getdents64, dir_fd, (long)dents, sizeof(dents));
-        long off = 0;
-        while (off < n && row < 8) {
-            struct nx_dirent64 *ent = (struct nx_dirent64 *)(dents + off);
-            off += ent->d_reclen;
-            if (nx_strcmp(ent->d_name, ".") == 0 || nx_strcmp(ent->d_name, "..") == 0)
-                continue;
-            {
-                int ry = y + 46 + row * 42;
-                int is_dir = (ent->d_type == 4);
+        for (;;) {
+            long n = nx_syscall3(NX_SYS_getdents64, dir_fd, (long)dents, sizeof(dents));
+            long off = 0;
+            if (n <= 0) break;
+            while (off < n && row < 32) {
+                struct nx_dirent64 *ent = (struct nx_dirent64 *)(dents + off);
+                off += ent->d_reclen;
+                if (ent->d_reclen == 0) break;
+                if (nx_strcmp(ent->d_name, ".") == 0 || nx_strcmp(ent->d_name, "..") == 0)
+                    continue;
                 (void)nx_strlcpy(d->file_names[row], ent->d_name, 64);
-                d->file_is_dir[row] = is_dir;
-                d->file_count = row + 1;
-                ui_round(d, x, ry, cw, 36, 8, row % 2 == 0 ? t->row_bg : t->card_alt);
-                ui_round(d, x + 12, ry + 9, 18, 18, 5, is_dir ? NX_RGB(0x0A, 0x84, 0xFF) : t->muted);
-                ui_t(d, x + 38, ry + 11, 1, t->text, ent->d_name);
-                ui_t(d, x + cw - 72, ry + 11, 1, t->muted, is_dir ? "Folder" : "File");
+                d->file_is_dir[row] = (ent->d_type == 4);
                 row++;
+                d->file_count = row;
             }
+            if (row >= 32) break;
         }
         nx_close(dir_fd);
     }
-    if (row == 0)
-        ui_t(d, x + 12, y + 58, 1, t->muted, "This folder is empty");
+    {
+        int max_scroll = d->file_count > 8 ? d->file_count - 8 : 0;
+        int start = d->file_scroll;
+        int shown = 0;
+        if (start > max_scroll) start = max_scroll;
+        if (start < 0) start = 0;
+        d->file_scroll = start;
+        if (d->file_sel >= d->file_count) d->file_sel = -1;
+        for (i = start; i < d->file_count && shown < 8; i++, shown++) {
+            int ry = y + 46 + shown * 42;
+            int is_dir = d->file_is_dir[i];
+            int sel = (d->file_sel == i);
+            ui_round(d, x, ry, cw, 36, 8, shown % 2 == 0 ? t->row_bg : t->card_alt);
+            if (sel) ui_outline(d, x, ry, cw, 36, 8, 2, t->accent);
+            ui_round(d, x + 12, ry + 9, 18, 18, 5, is_dir ? NX_RGB(0x0A, 0x84, 0xFF) : t->muted);
+            ui_t(d, x + 38, ry + 11, 1, t->text, d->file_names[i]);
+            ui_t(d, x + cw - 72, ry + 11, 1, t->muted, is_dir ? "Folder" : "File");
+        }
+        if (d->file_count == 0)
+            ui_t(d, x + 12, y + 58, 1, t->muted, "This folder is empty");
+        if (d->file_count > 8) {
+            int track_y = y + 46;
+            int track_h = 8 * 42 - 6;
+            int thumb_h = (track_h * 8) / d->file_count;
+            int thumb_y;
+            if (thumb_h < 28) thumb_h = 28;
+            thumb_y = track_y + ((track_h - thumb_h) * start) / max_scroll;
+            ui_round(d, x + cw - 8, track_y, 4, track_h, 2, t->toggle_off);
+            ui_round(d, x + cw - 8, thumb_y, 4, thumb_h, 2, t->accent);
+        }
+    }
 }
 
 /* Clean macOS-Style Terminal (zero dev telemetry junk) */
@@ -1181,19 +1434,19 @@ static void draw_terminal(struct nx_desktop *d, const struct nx_palette *t, int 
 
     if (d->term_out_n == 0) {
         ui_t(d, x + 18, y + 18, 1, NX_RGB(0x94, 0xA3, 0xB8),
-             "NEXORA Shell — type 'help', 'ls', 'ps', 'uname', 'free', 'cat <file>', 'clear'");
+             "Mawax Shell — type 'help', 'ls', 'ip', 'nslookup <host>', or any /usr/bin command");
     }
-    for (i = 0; i < d->term_out_n && i < 12; i++)
-        ui_t(d, x + 18, y + 20 + i * 26, 1, NX_RGB(0xE2, 0xE8, 0xF0), d->term_out[i]);
+    for (i = 0; i < d->term_out_n && i < 14; i++)
+        ui_t(d, x + 18, y + 18 + i * 26, 1, NX_RGB(0xE2, 0xE8, 0xF0), d->term_out[i]);
 
     pos = 0;
     nx_append(line, sizeof(line), &pos, d->user);
-    nx_append(line, sizeof(line), &pos, "@nexora ");
+    nx_append(line, sizeof(line), &pos, "@mawazos ");
     nx_append(line, sizeof(line), &pos, d->files_dir);
     nx_append(line, sizeof(line), &pos, " % ");
     nx_append(line, sizeof(line), &pos, d->term_in);
     nx_append(line, sizeof(line), &pos, "_");
-    ui_t(d, x + 18, y + 24 + (d->term_out_n > 0 ? d->term_out_n : 1) * 26 + 10, 1,
+    ui_t(d, x + 18, y + 22 + (d->term_out_n > 0 ? d->term_out_n : 1) * 26 + 8, 1,
          NX_RGB(0x34, 0xD3, 0x99), line);
 }
 
@@ -1313,9 +1566,9 @@ static int launch_external_gui_app(struct nx_desktop *d, const char *name)
 
     pid = nx_fork();
     if (pid == 0) {
-        char *const argv[] = { (char *)"nexora-app", (char *)"run", (char *)name, NULL };
+        char *const argv[] = { (char *)"mawax-app", (char *)"run", (char *)name, NULL };
         char *const envp[] = { (char *)"PATH=/usr/bin:/sbin:/bin", home_env, user_env, NULL };
-        (void)nx_execve("/usr/bin/nexora-app", argv, envp);
+        (void)nx_execve("/usr/bin/mawax-app", argv, envp);
         (void)nx_syscall1(NX_SYS_exit, 127);
         for (;;) ;
     }
@@ -1328,7 +1581,7 @@ static int launch_external_gui_app(struct nx_desktop *d, const char *name)
 
     pos = 0;
     nx_append(surf_path, sizeof(surf_path), &pos, d->home);
-    nx_append(surf_path, sizeof(surf_path), &pos, "/.local/share/nexora-ipc/");
+    nx_append(surf_path, sizeof(surf_path), &pos, "/.local/share/mawax-ipc/");
     nx_append(surf_path, sizeof(surf_path), &pos, name);
     nx_append(surf_path, sizeof(surf_path), &pos, ".surface");
     if (nx_read_file(surf_path, buf, sizeof(buf)) == 0 || !nx_startswith(buf, "NXSURF1\n"))
@@ -1352,22 +1605,234 @@ static int launch_external_gui_app(struct nx_desktop *d, const char *name)
         }
     }
     d->app = APP_EXT;
-    log_line("NEXORA-DESKTOP: composited external sandboxed GUI app=");
+    log_line("MAWAX-DESKTOP: composited external sandboxed GUI app=");
     log_line(name);
     log_line("\n");
     return 0;
 }
 
+static void installer_scan_disks(struct nx_desktop *d)
+{
+    char dents[2048];
+    int dir_fd = nx_open("/sys/block", NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
+    d->inst_disk_count = 0;
+    if (dir_fd < 0) return;
+    for (;;) {
+        long n = nx_syscall3(NX_SYS_getdents64, dir_fd, (long)dents, sizeof(dents));
+        long off = 0;
+        if (n <= 0) break;
+        while (off < n && d->inst_disk_count < 6) {
+            struct nx_dirent64 *ent = (struct nx_dirent64 *)(dents + off);
+            const char *name = ent->d_name;
+            off += ent->d_reclen;
+            if (ent->d_reclen == 0) break;
+            if (name[0] == '.' || nx_startswith(name, "loop") ||
+                nx_startswith(name, "ram") || nx_startswith(name, "sr"))
+                continue;
+            {
+                char spath[128], sbuf[32];
+                nx_ulong p = 0, sectors = 0;
+                nx_append(spath, sizeof(spath), &p, "/sys/block/");
+                nx_append(spath, sizeof(spath), &p, name);
+                nx_append(spath, sizeof(spath), &p, "/size");
+                if (nx_read_file(spath, sbuf, sizeof(sbuf)) > 0) {
+                    const char *q = sbuf;
+                    while (*q >= '0' && *q <= '9') {
+                        sectors = sectors * 10UL + (unsigned long)(*q - '0');
+                        q++;
+                    }
+                }
+                if (sectors >= 450560UL) { /* >= 220 MiB */
+                    p = 0;
+                    d->inst_disks[d->inst_disk_count][0] = '\0';
+                    nx_append(d->inst_disks[d->inst_disk_count], 32, &p, "/dev/");
+                    nx_append(d->inst_disks[d->inst_disk_count], 32, &p, name);
+                    d->inst_sizes_mb[d->inst_disk_count] = sectors / 2048UL;
+                    d->inst_disk_count++;
+                }
+            }
+        }
+    }
+    nx_close(dir_fd);
+    if (d->inst_disk_sel >= d->inst_disk_count) d->inst_disk_sel = 0;
+}
+
+static void draw_installer(struct nx_desktop *d, const struct nx_palette *t, int x, int y, int cw)
+{
+    int i;
+    int has_media = nx_path_exists("/media/iso/mawax/rootfs.ext4");
+    int is_root = (nx_geteuid() == 0);
+    char mask[48];
+    nx_ulong mp;
+
+    installer_scan_disks(d);
+    ui_t(d, x, y, 2, t->text, "Install Mawax OS to Disk");
+    ui_t(d, x, y + 28, 1, has_media ? t->ok : t->warn,
+         has_media ? "Live ISO media detected (/media/iso/mawax)"
+                   : "Booted from installed disk (live ISO needed to reinstall)");
+
+    ui_t(d, x, y + 58, 1, t->muted, "1. Select Target Disk (GPT + FAT32 ESP + A/B ext4):");
+    if (d->inst_disk_count == 0) {
+        ui_round(d, x, y + 80, cw, 38, 8, t->row_bg);
+        ui_t(d, x + 14, y + 92, 1, t->muted, "No target disk >= 220 MiB detected");
+    } else {
+        for (i = 0; i < d->inst_disk_count && i < 3; i++) {
+            int ry = y + 80 + i * 44;
+            int sel = (d->inst_disk_sel == i);
+            char lbl[80]; nx_ulong p = 0;
+            lbl[0] = '\0';
+            nx_append(lbl, sizeof(lbl), &p, d->inst_disks[i]);
+            nx_append(lbl, sizeof(lbl), &p, "  (");
+            nx_append_ulong(lbl, sizeof(lbl), &p, d->inst_sizes_mb[i]);
+            nx_append(lbl, sizeof(lbl), &p, " MiB)");
+            ui_round(d, x, ry, cw, 38, 8, sel ? t->card_alt : t->row_bg);
+            ui_outline(d, x, ry, cw, 38, 8, sel ? 2 : 1, sel ? t->accent : t->border);
+            ui_t(d, x + 14, ry + 11, 1, t->text, lbl);
+            if (sel) ui_t(d, x + cw - 78, ry + 11, 1, t->accent, "Selected");
+        }
+    }
+
+    ui_t(d, x, y + 224, 1, t->muted, "2. Create Account (Argon2id encrypted):");
+    ui_round(d, x, y + 246, (cw - 16) / 2, 36, 8, t->row_bg);
+    ui_outline(d, x, y + 246, (cw - 16) / 2, 36, 8, d->inst_field == 0 ? 2 : 1,
+               d->inst_field == 0 ? t->accent : t->border);
+    ui_t(d, x + 12, y + 257, 1, d->inst_user[0] ? t->text : t->muted,
+         d->inst_user[0] ? d->inst_user : "Username (e.g. dave)");
+
+    mp = nx_strlen(d->inst_pass);
+    if (mp > 32) mp = 32;
+    for (i = 0; i < (int)mp; i++) mask[i] = '*';
+    mask[mp] = '\0';
+    ui_round(d, x + (cw + 16) / 2, y + 246, (cw - 16) / 2, 36, 8, t->row_bg);
+    ui_outline(d, x + (cw + 16) / 2, y + 246, (cw - 16) / 2, 36, 8, d->inst_field == 1 ? 2 : 1,
+               d->inst_field == 1 ? t->accent : t->border);
+    ui_t(d, x + (cw + 16) / 2 + 12, y + 257, 1, mp ? t->text : t->muted,
+         mp ? mask : "Password");
+
+    ui_round(d, x, y + 304, 196, 38, 10, (has_media && d->inst_disk_count > 0) ? t->accent : t->toggle_off);
+    ui_tc(d, x, y + 315, 196, 1, NX_RGB(0xFF, 0xFF, 0xFF),
+          is_root ? "Erase & Install Now" : "Prepare Install Cmd");
+
+    if (d->inst_status[0]) {
+        ui_round(d, x, y + 360, cw, 56, 10, t->row_bg);
+        ui_outline(d, x, y + 360, cw, 56, 10, 1, t->border);
+        ui_t(d, x + 14, y + 380, 1, t->text, d->inst_status);
+    } else if (!is_root) {
+        ui_t(d, x, y + 368, 1, t->muted,
+             "Desktop runs as uid 1000. Click button for exact root installer command.");
+    }
+}
+
+static void draw_viewer(struct nx_desktop *d, const struct nx_palette *t, int x, int y, int cw)
+{
+    static unsigned char img_hdr[128];
+    int fd;
+    ui_t(d, x, y, 2, t->text, d->viewer_path[0] ? d->viewer_path : "Image Viewer");
+    ui_round(d, x, y + 36, cw, 380, 12, NX_RGB(0x0B, 0x10, 0x1A));
+    ui_outline(d, x, y + 36, cw, 380, 12, 1, t->border);
+
+    if (!d->viewer_path[0]) {
+        ui_t(d, x + 20, y + 60, 1, t->muted, "Open a .ppm image or screenshot from Files");
+        return;
+    }
+    fd = nx_open(d->viewer_path, NX_O_RDONLY | NX_O_CLOEXEC);
+    if (fd < 0) {
+        ui_t(d, x + 20, y + 60, 1, t->danger, "Cannot open image file");
+        return;
+    }
+    {
+        long n = nx_read(fd, (char *)img_hdr, sizeof(img_hdr) - 1);
+        int iw = 0, ih = 0, maxv = 0, p = 0;
+        if (n > 54 && img_hdr[0] == 'B' && img_hdr[1] == 'M') {
+            int data_off = (int)((unsigned int)img_hdr[10] | ((unsigned int)img_hdr[11] << 8) |
+                                 ((unsigned int)img_hdr[12] << 16) | ((unsigned int)img_hdr[13] << 24));
+            int bw = (int)((unsigned int)img_hdr[18] | ((unsigned int)img_hdr[19] << 8) |
+                           ((unsigned int)img_hdr[20] << 16) | ((unsigned int)img_hdr[21] << 24));
+            int bh = (int)((unsigned int)img_hdr[22] | ((unsigned int)img_hdr[23] << 8) |
+                           ((unsigned int)img_hdr[24] << 16) | ((unsigned int)img_hdr[25] << 24));
+            int bpp = (int)((unsigned int)img_hdr[28] | ((unsigned int)img_hdr[29] << 8));
+            int top_down = 0;
+            if (bh < 0) { bh = -bh; top_down = 1; }
+            if (bw > 0 && bh > 0 && bw <= 1920 && bh <= 1080 && (bpp == 24 || bpp == 32)) {
+                int bpx = bpp / 8;
+                int row_stride = ((bw * bpx + 3) / 4) * 4;
+                int dw = cw - 24, dh = 356, ry, rx;
+                static unsigned char brow[1920 * 4];
+                for (ry = 0; ry < dh; ry++) {
+                    int sy = (ry * bh) / dh;
+                    int file_row = top_down ? sy : (bh - 1 - sy);
+                    long off = (long)data_off + (long)file_row * (long)row_stride;
+                    if (nx_syscall3(NX_SYS_lseek, fd, off, NX_SEEK_SET) < 0) break;
+                    if (nx_read(fd, (char *)brow, (nx_ulong)(bw * bpx)) < bw * bpx) break;
+                    for (rx = 0; rx < dw; rx++) {
+                        int sx = (rx * bw) / dw;
+                        unsigned int c = NX_RGB(brow[sx * bpx + 2], brow[sx * bpx + 1], brow[sx * bpx]);
+                        nx_gfx_pixel(&d->fb, d->ox + x + 12 + rx, d->oy + y + 48 + ry, c);
+                    }
+                }
+                nx_close(fd);
+                return;
+            }
+        }
+        if (n > 12 && img_hdr[0] == 'P' && img_hdr[1] == '6') {
+            p = 2;
+            while (p < n && (img_hdr[p] == ' ' || img_hdr[p] == '\n' || img_hdr[p] == '\r')) p++;
+            while (p < n && img_hdr[p] >= '0' && img_hdr[p] <= '9') { iw = iw * 10 + (img_hdr[p++] - '0'); }
+            while (p < n && (img_hdr[p] == ' ' || img_hdr[p] == '\n' || img_hdr[p] == '\r')) p++;
+            while (p < n && img_hdr[p] >= '0' && img_hdr[p] <= '9') { ih = ih * 10 + (img_hdr[p++] - '0'); }
+            while (p < n && (img_hdr[p] == ' ' || img_hdr[p] == '\n' || img_hdr[p] == '\r')) p++;
+            while (p < n && img_hdr[p] >= '0' && img_hdr[p] <= '9') { maxv = maxv * 10 + (img_hdr[p++] - '0'); }
+            if (p < n && (img_hdr[p] == '\n' || img_hdr[p] == ' ')) p++;
+        }
+        if (iw > 0 && ih > 0 && iw <= 1920 && ih <= 1080 && maxv == 255) {
+            int dw = cw - 24, dh = 356;
+            int ry, rx;
+            static unsigned char rowbuf[1920 * 3];
+            for (ry = 0; ry < dh; ry++) {
+                int sy = (ry * ih) / dh;
+                long off = (long)p + (long)sy * (long)iw * 3L;
+                if (nx_syscall3(NX_SYS_lseek, fd, off, NX_SEEK_SET) < 0) break;
+                if (nx_read(fd, (char *)rowbuf, (nx_ulong)(iw * 3)) < iw * 3) break;
+                for (rx = 0; rx < dw; rx++) {
+                    int sx = (rx * iw) / dw;
+                    unsigned int c = NX_RGB(rowbuf[sx * 3], rowbuf[sx * 3 + 1], rowbuf[sx * 3 + 2]);
+                    nx_gfx_pixel(&d->fb, d->ox + x + 12 + rx, d->oy + y + 48 + ry, c);
+                }
+            }
+        } else {
+            ui_t(d, x + 20, y + 60, 1, t->muted, "Unsupported image format (expected P6 PPM)");
+        }
+    }
+    nx_close(fd);
+}
+
 static void draw_editor(struct nx_desktop *d, const struct nx_palette *t, int x, int y, int cw)
 {
+    const char *p = d->edit_buf;
+    int row = 0;
     ui_t(d, x, y, 2, t->text, d->edit_path[0] ? d->edit_path : "Untitled.txt");
     ui_round(d, x + cw - 88, y, 88, 28, 8, t->accent);
     ui_tc(d, x + cw - 88, y + 8, 88, 1, NX_RGB(0xFF, 0xFF, 0xFF), "Save");
     ui_t(d, x, y + 32, 1, d->edit_dirty ? t->warn : t->ok,
-         d->edit_dirty ? "Unsaved changes — click Save" : "Saved");
+         d->edit_dirty ? "Unsaved changes — click Save or press Enter" : "Saved");
     ui_round(d, x, y + 54, cw, 340, 12, t->row_bg);
     ui_outline(d, x, y + 54, cw, 340, 12, 1, t->border);
-    ui_t(d, x + 16, y + 72, 1, t->text, d->edit_buf[0] ? d->edit_buf : "Type directly with your keyboard...");
+    if (!p[0]) {
+        ui_t(d, x + 16, y + 72, 1, t->muted, "Type directly with your keyboard...");
+        return;
+    }
+    while (*p && row < 13) {
+        char line[80];
+        int n = 0;
+        while (*p && *p != '\n' && n < 74) {
+            if (*p != '\r') line[n++] = *p;
+            p++;
+        }
+        line[n] = '\0';
+        if (*p == '\n') p++;
+        ui_t(d, x + 16, y + 72 + row * 24, 1, t->text, line);
+        row++;
+    }
 }
 
 static void draw_window_ex(struct nx_desktop *d, const struct nx_palette *t,
@@ -1393,6 +1858,10 @@ static void draw_window_ex(struct nx_desktop *d, const struct nx_palette *t,
     nx_gfx_aa_circle(&d->fb, d->ox + wx + 62, d->oy + wy + 20, 6, t->ok);
     ui_tc(d, wx, wy + 14, ww, 1, t->text, window_title(app));
     ui_rect(d, wx + 1, wy + 40, ww - 2, 1, t->border);
+    /* Resize grip (bottom-right corner) */
+    ui_rect(d, wx + ww - 18, wy + wh - 6, 10, 2, t->muted);
+    ui_rect(d, wx + ww - 13, wy + wh - 11, 2, 7, t->muted);
+    ui_rect(d, wx + ww - 8, wy + wh - 16, 2, 12, t->muted);
 
     if (app == APP_SETTINGS) {
         draw_settings_app(d, t, wx, wy, ww, wh);
@@ -1410,6 +1879,8 @@ static void draw_window_ex(struct nx_desktop *d, const struct nx_palette *t,
     case APP_CALC:     draw_calc(d, t, wx + 36, wy + 60); break;
     case APP_EXT:      draw_external_surface(d, t, wx + 36, wy + 60, ww - 72); break;
     case APP_EDITOR:   draw_editor(d, t, wx + 36, wy + 60, ww - 72); break;
+    case APP_INSTALLER: draw_installer(d, t, wx + 36, wy + 60, ww - 72); break;
+    case APP_VIEWER:   draw_viewer(d, t, wx + 36, wy + 60, ww - 72); break;
     default: break;
     }
 }
@@ -1427,21 +1898,21 @@ static void draw_window(struct nx_desktop *d, const struct nx_palette *t)
 /* Phase 8C: macOS HIG Menu Bar Dropdowns */
 static void draw_menu_dropdown(struct nx_desktop *d, const struct nx_palette *t)
 {
-    static const char *app_items[4]  = { "About NEXORA", "System Settings   Super+,", "Lock Screen       Super+L", "Quit              Super+Q" };
+    static const char *app_items[4]  = { "About Mawax OS", "System Settings   Super+,", "Lock Screen       Super+L", "Quit              Super+Q" };
     static const char *file_items[4] = { "New Document      Super+N", "Quick Look        Space", "Screenshot        Super+S", "Close Window      Super+W" };
     static const char *edit_items[4] = { "Copy              Super+C", "Paste             Super+V", "Spotlight Search  Super+Space", "Reset Settings" };
     static const char *view_items[4] = { "Light Appearance", "Dark Appearance", "Toggle Widgets", "Control Center" };
     static const char *win_items[4]  = { "Snap Left Half", "Snap Right Half", "Full Screen", "Restore Size" };
-    static const char *help_items[4] = { "Keyboard Shortcuts", "Security Status", "Workspace 1-4", "NEXORA OS Help" };
+    static const char *help_items[4] = { "Keyboard Shortcuts", "Security Status", "Workspace 1-4", "Mawax OS Help" };
     const char **items = app_items;
     int mx = 16, i;
 
     if (d->active_menu < 1 || d->active_menu > 6) return;
-    if (d->active_menu == 2) { items = file_items; mx = 110; }
-    else if (d->active_menu == 3) { items = edit_items; mx = 158; }
-    else if (d->active_menu == 4) { items = view_items; mx = 204; }
-    else if (d->active_menu == 5) { items = win_items; mx = 252; }
-    else if (d->active_menu == 6) { items = help_items; mx = 318; }
+    if (d->active_menu == 2) { items = file_items; mx = 166; }
+    else if (d->active_menu == 3) { items = edit_items; mx = 218; }
+    else if (d->active_menu == 4) { items = view_items; mx = 274; }
+    else if (d->active_menu == 5) { items = win_items; mx = 326; }
+    else if (d->active_menu == 6) { items = help_items; mx = 396; }
 
     ui_glass_box(d, t, mx, 30, 236, 132, 12, d->light_mode ? 228 : 230);
     for (i = 0; i < 4; i++)
@@ -1466,7 +1937,16 @@ static void draw_spotlight(struct nx_desktop *d, const struct nx_palette *t)
     int sx = 340, sy = 150, sw = 600, sh = 148;
     nx_gfx_blend_round_rect(&d->fb, d->ox + sx + 6, d->oy + sy + 10, sw, sh, 18, NX_RGB(0, 0, 0), 110);
     ui_glass_box(d, t, sx, sy, sw, sh, 18, d->light_mode ? 235 : 232);
-    ui_t(d, sx + 22, sy + 18, 2, t->text, d->spotlight_q[0] ? d->spotlight_q : "Spotlight Search");
+    {
+        char qbuf[44];
+        nx_ulong qp = 0;
+        if (d->spotlight_q[0])
+            nx_append(qbuf, sizeof(qbuf), &qp, d->spotlight_q);
+        else
+            nx_append(qbuf, sizeof(qbuf), &qp, "Spotlight");
+        nx_append(qbuf, sizeof(qbuf), &qp, "_");
+        ui_t(d, sx + 22, sy + 18, 2, d->spotlight_q[0] ? t->text : t->muted, qbuf);
+    }
     ui_rect(d, sx + 16, sy + 56, sw - 32, 1, t->border);
     ui_t(d, sx + 22, sy + 72, 1, t->accent, "Top Hit");
     ui_t(d, sx + 22, sy + 98, 1, t->text, d->spotlight_res[0] ? d->spotlight_res : "Type an app, setting, file, or math expression");
@@ -1506,11 +1986,72 @@ static void draw_lock_screen(struct nx_desktop *d, const struct nx_palette *t)
 {
     nx_gfx_liquid_glass(&d->fb, &d->wall, d->ox, d->oy, 0, 0, LOGICAL_W, LOGICAL_H, 0,
                         t->glass_tint, 140, t->glass_rim);
-    ui_glass_box(d, t, 420, 200, 440, 290, 24, d->light_mode ? 190 : 210);
-    nx_gfx_aa_circle(&d->fb, d->ox + 640, d->oy + 286, 36, t->accent);
-    ui_tc(d, 420, 344, 440, 2, t->text, d->user);
-    ui_tc(d, 420, 386, 440, 1, t->muted, "Session Locked");
-    ui_tc(d, 420, 434, 440, 1, t->accent, "Type 'unlock' to resume or 'q' to log out");
+    ui_glass_box(d, t, 420, 190, 440, 310, 24, d->light_mode ? 190 : 210);
+    nx_gfx_aa_circle(&d->fb, d->ox + 640, d->oy + 278, 36, t->accent);
+    ui_tc(d, 420, 324, 440, 2, t->text, d->user);
+    ui_tc(d, 420, 360, 440, 1, t->muted, "Session Locked");
+    ui_round(d, 462, 392, 356, 38, 10, t->row_bg);
+    ui_outline(d, 462, 392, 356, 38, 10, d->lock_len > 0 ? 2 : 1,
+               d->lock_len > 0 ? t->accent : t->border);
+    {
+        char stars[32];
+        int i, n = d->lock_len;
+        if (n > 20) n = 20;
+        for (i = 0; i < n; i++) stars[i] = '*';
+        stars[n++] = '_';
+        stars[n] = '\0';
+        ui_t(d, 478, 406, 1, d->lock_len > 0 ? t->text : t->muted,
+             d->lock_len > 0 ? stars : "Type password...");
+    }
+    ui_tc(d, 420, 446, 440, 1,
+          d->lock_msg[0] && d->lock_buf[0] == '\0' && d->lock_msg[0] == 'I' ? t->danger : t->accent,
+          d->lock_msg[0] ? d->lock_msg : "Type 'unlock' and press Enter (or 'q' to log out)");
+}
+
+/* Apply brightness (80 == neutral) and optional warm Night Shift tint. */
+static void apply_display_effect(struct nx_desktop *d)
+{
+    int bright = d->brightness;
+    int x, y;
+
+    if (!d->fb.mem || d->fb.bpp != 32) return;
+    if (bright == 80 && !d->night_shift) return;
+    if (bright < 10) bright = 10;
+    if (bright > 100) bright = 100;
+
+    for (y = 0; y < d->fb.height; y++) {
+        unsigned int *row = (unsigned int *)(d->fb.mem +
+                              (unsigned long)y * (unsigned long)d->fb.line_length);
+        if (d->night_shift) {
+            for (x = 0; x < d->fb.width; x++) {
+                unsigned int v = row[x];
+                int r = (int)((v >> 16) & 0xFFU);
+                int g = (int)((v >> 8) & 0xFFU);
+                int b = (int)(v & 0xFFU);
+                r = r * bright / 80;
+                g = g * bright * 240 / (80 * 256);
+                b = b * bright * 200 / (80 * 256);
+                if (r > 255) r = 255;
+                if (g > 255) g = 255;
+                if (b > 255) b = 255;
+                row[x] = ((unsigned int)r << 16) | ((unsigned int)g << 8) | (unsigned int)b;
+            }
+        } else {
+            for (x = 0; x < d->fb.width; x++) {
+                unsigned int v = row[x];
+                int r = (int)((v >> 16) & 0xFFU);
+                int g = (int)((v >> 8) & 0xFFU);
+                int b = (int)(v & 0xFFU);
+                r = r * bright / 80;
+                g = g * bright / 80;
+                b = b * bright / 80;
+                if (r > 255) r = 255;
+                if (g > 255) g = 255;
+                if (b > 255) b = 255;
+                row[x] = ((unsigned int)r << 16) | ((unsigned int)g << 8) | (unsigned int)b;
+            }
+        }
+    }
 }
 
 static void render_frame(struct nx_desktop *d)
@@ -1548,7 +2089,8 @@ static void render_frame(struct nx_desktop *d)
         if (d->cursor_visible)
             nx_gfx_cursor(&d->fb, d->ox + d->input.x, d->oy + d->input.y);
     }
-    nx_gfx_heartbeat(&d->fb);
+    apply_display_effect(d);
+    nx_canvas_present(&d->canvas);
 }
 
 static void set_last(struct nx_desktop *d, const char *text)
@@ -1596,6 +2138,7 @@ static int command_app(const char *cmd)
     if (nx_strcmp(cmd, "5") == 0 || nx_strcmp(cmd, "about") == 0) return APP_ABOUT;
     if (nx_strcmp(cmd, "6") == 0 || nx_strcmp(cmd, "calc") == 0) return APP_CALC;
     if (nx_strcmp(cmd, "7") == 0 || nx_strcmp(cmd, "editor") == 0) return APP_EDITOR;
+    if (nx_strcmp(cmd, "8") == 0 || nx_strcmp(cmd, "install") == 0 || nx_strcmp(cmd, "installer") == 0) return APP_INSTALLER;
     return -1;
 }
 
@@ -1645,7 +2188,7 @@ static void clipboard_save(struct nx_desktop *d, const char *text)
     (void)nx_mkdir(dir, 0700);
     pos = 0; nx_append(dir, sizeof(dir), &pos, d->home); nx_append(dir, sizeof(dir), &pos, "/.local/share");
     (void)nx_mkdir(dir, 0700);
-    pos = 0; nx_append(dir, sizeof(dir), &pos, d->home); nx_append(dir, sizeof(dir), &pos, "/.local/share/nexora-ipc");
+    pos = 0; nx_append(dir, sizeof(dir), &pos, d->home); nx_append(dir, sizeof(dir), &pos, "/.local/share/mawax-ipc");
     (void)nx_mkdir(dir, 0700);
     pos = 0; nx_append(path, sizeof(path), &pos, dir); nx_append(path, sizeof(path), &pos, "/clipboard.txt");
     {
@@ -1660,15 +2203,32 @@ static void clipboard_save(struct nx_desktop *d, const char *text)
 static void spotlight_search(struct nx_desktop *d, const char *q)
 {
     d->spotlight_open = 1;
+    d->spot_app = -1;
     (void)nx_strlcpy(d->spotlight_q, q, sizeof(d->spotlight_q));
     if (nx_strcmp(q, "settings") == 0 || nx_strcmp(q, "wifi") == 0 || nx_strcmp(q, "display") == 0) {
         (void)nx_strlcpy(d->spotlight_res, "System Settings — Appearance, Wi-Fi, Display, Security", sizeof(d->spotlight_res));
+        d->spot_app = APP_SETTINGS;
     } else if (nx_strcmp(q, "files") == 0) {
         (void)nx_strlcpy(d->spotlight_res, "Files — Browse home directory and Trash", sizeof(d->spotlight_res));
+        d->spot_app = APP_FILES;
     } else if (nx_strcmp(q, "terminal") == 0) {
-        (void)nx_strlcpy(d->spotlight_res, "Terminal — NEXORA freestanding shell", sizeof(d->spotlight_res));
+        (void)nx_strlcpy(d->spotlight_res, "Terminal — Mawax freestanding shell", sizeof(d->spotlight_res));
+        d->spot_app = APP_TERMINAL;
     } else if (nx_strcmp(q, "editor") == 0) {
         (void)nx_strlcpy(d->spotlight_res, "Text Editor — Create and edit documents", sizeof(d->spotlight_res));
+        d->spot_app = APP_EDITOR;
+    } else if (nx_strcmp(q, "install") == 0 || nx_strcmp(q, "installer") == 0) {
+        (void)nx_strlcpy(d->spotlight_res, "Install Mawax OS — GPT/ESP/ext4 disk installer wizard", sizeof(d->spotlight_res));
+        d->spot_app = APP_INSTALLER;
+    } else if (nx_strcmp(q, "calc") == 0 || nx_strcmp(q, "calculator") == 0) {
+        (void)nx_strlcpy(d->spotlight_res, "Calculator — Type expressions or click keys", sizeof(d->spotlight_res));
+        d->spot_app = APP_CALC;
+    } else if (nx_strcmp(q, "about") == 0 || nx_strcmp(q, "monitor") == 0 || nx_strcmp(q, "activity") == 0) {
+        (void)nx_strlcpy(d->spotlight_res, "Activity Monitor — Live process table & memory", sizeof(d->spotlight_res));
+        d->spot_app = APP_ABOUT;
+    } else if (nx_strcmp(q, "welcome") == 0 || nx_strcmp(q, "help") == 0) {
+        (void)nx_strlcpy(d->spotlight_res, "Welcome — Getting started with Mawax OS", sizeof(d->spotlight_res));
+        d->spot_app = APP_WELCOME;
     } else if (q[0] >= '0' && q[0] <= '9') {
         nx_ulong pos = 0;
         eval_calc(d, q);
@@ -1676,10 +2236,12 @@ static void spotlight_search(struct nx_desktop *d, const char *q)
         nx_append(d->spotlight_res, sizeof(d->spotlight_res), &pos, q);
         nx_append(d->spotlight_res, sizeof(d->spotlight_res), &pos, " = ");
         nx_append(d->spotlight_res, sizeof(d->spotlight_res), &pos, d->calc_res);
+        d->spot_app = APP_CALC;
     } else if (nx_path_exists(q)) {
         nx_ulong pos = 0;
         nx_append(d->spotlight_res, sizeof(d->spotlight_res), &pos, "File found: ");
         nx_append(d->spotlight_res, sizeof(d->spotlight_res), &pos, q);
+        d->spot_app = nx_is_dir(q) ? APP_FILES : APP_EDITOR;
     } else {
         (void)nx_strlcpy(d->spotlight_res, "No matching app or file", sizeof(d->spotlight_res));
     }
@@ -1695,7 +2257,7 @@ static int save_screenshot_ppm(struct nx_desktop *d)
     if (!d->fb.ready || d->fb.bpp != 32) return -1;
     nx_append(dir, sizeof(dir), &pos, d->home); nx_append(dir, sizeof(dir), &pos, "/Pictures");
     (void)nx_mkdir(dir, 0755);
-    pos = 0; nx_append(path, sizeof(path), &pos, dir); nx_append(path, sizeof(path), &pos, "/nexora-shot.ppm");
+    pos = 0; nx_append(path, sizeof(path), &pos, dir); nx_append(path, sizeof(path), &pos, "/mawax-shot.ppm");
     fd = nx_open_mode(path, NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC, 0644);
     if (fd < 0) return -1;
 
@@ -1720,18 +2282,119 @@ static int save_screenshot_ppm(struct nx_desktop *d)
 static void term_push(struct nx_desktop *d, const char *line)
 {
     int i;
-    if (d->term_out_n < 6) {
-        (void)nx_strlcpy(d->term_out[d->term_out_n++], line, 96);
+    if (d->term_out_n < 14) {
+        (void)nx_strlcpy(d->term_out[d->term_out_n++], line, 104);
     } else {
-        for (i = 0; i < 5; i++)
-            (void)nx_strlcpy(d->term_out[i], d->term_out[i + 1], 96);
-        (void)nx_strlcpy(d->term_out[5], line, 96);
+        for (i = 0; i < 13; i++)
+            (void)nx_strlcpy(d->term_out[i], d->term_out[i + 1], 104);
+        (void)nx_strlcpy(d->term_out[13], line, 104);
     }
+}
+
+static int term_run_exec(struct nx_desktop *d, const char *cmdline)
+{
+    static const char *dirs[4] = { "/usr/bin/", "/sbin/", "/bin/", "/usr/libexec/" };
+    char copy[128], path[160];
+    char *argv[10];
+    int argc = 0, i, pfd[2];
+    char *p;
+    long pid;
+
+    (void)nx_strlcpy(copy, cmdline, sizeof(copy));
+    p = copy;
+    while (*p && argc < 9) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        argv[argc++] = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        if (*p) *p++ = '\0';
+    }
+    argv[argc] = NULL;
+    if (argc == 0) return 0;
+
+    path[0] = '\0';
+    if (argv[0][0] == '/' && nx_path_exists(argv[0])) {
+        (void)nx_strlcpy(path, argv[0], sizeof(path));
+    } else {
+        for (i = 0; i < 4; i++) {
+            nx_ulong pos = 0;
+            nx_append(path, sizeof(path), &pos, dirs[i]);
+            nx_append(path, sizeof(path), &pos, argv[0]);
+            if (nx_path_exists(path)) break;
+            path[0] = '\0';
+        }
+    }
+    if (!path[0]) return 0;
+
+    if (nx_pipe2(pfd, NX_O_CLOEXEC) != 0) {
+        term_push(d, "error: pipe failed");
+        return 1;
+    }
+    pid = nx_fork();
+    if (pid == 0) {
+        char home_env[160];
+        char *envp[4];
+        nx_ulong ep = 0;
+        nx_append(home_env, sizeof(home_env), &ep, "HOME=");
+        nx_append(home_env, sizeof(home_env), &ep, d->home);
+        envp[0] = "PATH=/sbin:/usr/sbin:/bin:/usr/bin";
+        envp[1] = home_env;
+        envp[2] = "TERM=vt100";
+        envp[3] = NULL;
+        (void)nx_chdir(d->files_dir);
+        (void)nx_dup2(pfd[1], 1);
+        (void)nx_dup2(pfd[1], 2);
+        nx_close(pfd[0]);
+        nx_close(pfd[1]);
+        (void)nx_execve(path, argv, envp);
+        (void)nx_syscall1(NX_SYS_exit, 127);
+        for (;;) ;
+    }
+    nx_close(pfd[1]);
+    if (pid > 0) {
+        char outbuf[1024], linebuf[104];
+        int lpos = 0, rounds = 0, got_any = 0, st = 0;
+        struct nx_pollfd pf;
+        pf.fd = pfd[0];
+        pf.events = NX_POLLIN;
+        while (rounds++ < 12) {
+            long pr = nx_poll(&pf, 1, 80);
+            if (pr <= 0) break;
+            long n = nx_read(pfd[0], outbuf, sizeof(outbuf));
+            if (n <= 0) break;
+            got_any = 1;
+            for (long k = 0; k < n; k++) {
+                char c = outbuf[k];
+                if (c == '\r') continue;
+                if (c == '\n') {
+                    linebuf[lpos] = '\0';
+                    if (lpos > 0) term_push(d, linebuf);
+                    lpos = 0;
+                } else if (c >= 32 && c <= 126 && lpos < 103) {
+                    linebuf[lpos++] = c;
+                }
+            }
+        }
+        if (lpos > 0) {
+            linebuf[lpos] = '\0';
+            term_push(d, linebuf);
+        }
+        nx_close(pfd[0]);
+        if (nx_wait4(pid, &st, NX_WNOHANG) == 0) {
+            (void)nx_kill(pid, 9);
+            (void)nx_wait4(pid, &st, 0);
+        }
+        if (!got_any) term_push(d, "(done)");
+    } else {
+        nx_close(pfd[0]);
+        term_push(d, "error: fork failed");
+    }
+    return 1;
 }
 
 static void term_exec(struct nx_desktop *d, const char *cmd)
 {
-    char echo[96];
+    char echo[104];
     nx_ulong pos = 0;
     if (nx_strcmp(cmd, "clear") == 0) {
         d->term_out_n = 0;
@@ -1742,7 +2405,79 @@ static void term_exec(struct nx_desktop *d, const char *cmd)
     term_push(d, echo);
 
     if (nx_strcmp(cmd, "help") == 0) {
-        term_push(d, "Commands: help, ls, ps, cd <dir>, cat <file>, uname, free, date, clear");
+        term_push(d, "Built-ins: help, ls, cd, pwd, cat, mkdir, touch, rm, ps, free, date, ip, nslookup, clear");
+        term_push(d, "Binaries: mawax-net, mawax-pkg, mawax-audio, mawax-update, mawax-vault, mawax-probe");
+    } else if (nx_strcmp(cmd, "id") == 0) {
+        char b[96]; pos = 0;
+        nx_append(b, sizeof(b), &pos, "uid="); nx_append_ulong(b, sizeof(b), &pos, (unsigned long)nx_getuid());
+        nx_append(b, sizeof(b), &pos, "("); nx_append(b, sizeof(b), &pos, d->user);
+        nx_append(b, sizeof(b), &pos, ") gid="); nx_append_ulong(b, sizeof(b), &pos, (unsigned long)nx_getgid());
+        term_push(d, b);
+    } else if (nx_strcmp(cmd, "hostname") == 0) {
+        char h[64];
+        if (nx_read_file("/proc/sys/kernel/hostname", h, sizeof(h)) > 0) {
+            (void)nx_trim_trailing(h, nx_strlen(h));
+            term_push(d, h);
+        } else {
+            term_push(d, "mawazos");
+        }
+    } else if (nx_startswith(cmd, "mkdir ")) {
+        char pth[192]; pos = 0;
+        if (cmd[6] == '/') (void)nx_strlcpy(pth, cmd + 6, sizeof(pth));
+        else { nx_append(pth, sizeof(pth), &pos, d->files_dir); if (pos > 1) nx_append(pth, sizeof(pth), &pos, "/"); nx_append(pth, sizeof(pth), &pos, cmd + 6); }
+        term_push(d, nx_mkdir(pth, 0755) == 0 ? "Created directory" : "mkdir failed");
+    } else if (nx_startswith(cmd, "touch ")) {
+        char pth[192]; int fd; pos = 0;
+        if (cmd[6] == '/') (void)nx_strlcpy(pth, cmd + 6, sizeof(pth));
+        else { nx_append(pth, sizeof(pth), &pos, d->files_dir); if (pos > 1) nx_append(pth, sizeof(pth), &pos, "/"); nx_append(pth, sizeof(pth), &pos, cmd + 6); }
+        fd = nx_open_mode(pth, NX_O_WRONLY | NX_O_CREAT | NX_O_CLOEXEC, 0644);
+        if (fd >= 0) { nx_close(fd); term_push(d, "Created file"); }
+        else term_push(d, "touch failed");
+    } else if (nx_startswith(cmd, "rm ")) {
+        char pth[192]; pos = 0;
+        if (cmd[3] == '/') (void)nx_strlcpy(pth, cmd + 3, sizeof(pth));
+        else { nx_append(pth, sizeof(pth), &pos, d->files_dir); if (pos > 1) nx_append(pth, sizeof(pth), &pos, "/"); nx_append(pth, sizeof(pth), &pos, cmd + 3); }
+        if (nx_unlink(pth) == 0 || nx_rmdir(pth) == 0) term_push(d, "Removed");
+        else term_push(d, "rm failed");
+    } else if (nx_strcmp(cmd, "ip") == 0 || nx_strcmp(cmd, "net") == 0) {
+        char ns[256];
+        if (nx_read_file("/run/mawax/net.state", ns, sizeof(ns)) > 0) {
+            char *p = ns;
+            while (*p) {
+                char *e = p;
+                while (*e && *e != '\n') e++;
+                if (*e == '\n') *e++ = '\0';
+                if (*p) term_push(d, p);
+                p = e;
+            }
+        } else {
+            term_push(d, "netd not active (no /run/mawax/net.state)");
+        }
+    } else if (nx_startswith(cmd, "nslookup ")) {
+        char req[128], rep[128];
+        int waited = 0;
+        pos = 0;
+        nx_append(req, sizeof(req), &pos, "resolve ");
+        nx_append(req, sizeof(req), &pos, cmd + 9);
+        nx_append(req, sizeof(req), &pos, "\n");
+        (void)nx_unlink("/run/mawax/net.reply");
+        if (nx_write_file_atomic("/run/mawax/net.cmd", req, pos, 0666) == 0) {
+            while (waited++ < 15) {
+                nx_sleep_ms(100);
+                if (nx_read_file("/run/mawax/net.reply", rep, sizeof(rep)) > 0) {
+                    (void)nx_trim_trailing(rep, nx_strlen(rep));
+                    term_push(d, rep);
+                    waited = 99;
+                    break;
+                }
+            }
+            if (waited < 99) term_push(d, "DNS lookup timed out (check Ethernet / netd)");
+        } else {
+            term_push(d, "Cannot contact mawax-netd");
+        }
+    } else if (nx_strcmp(cmd, "install") == 0) {
+        d->app = APP_INSTALLER;
+        term_push(d, "Opened Install Mawax OS wizard");
     } else if (nx_strcmp(cmd, "ps") == 0) {
         char dents[1024], b[96];
         int pfd = nx_open("/proc", NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
@@ -1820,8 +2555,310 @@ static void term_exec(struct nx_desktop *d, const char *cmd)
         }
         term_push(d, b[0] ? b : "(empty)");
     } else {
-        term_push(d, "Unknown command — type 'help'");
+        if (!term_run_exec(d, cmd))
+            term_push(d, "Unknown command — type 'help'");
     }
+}
+
+static void reset_lock_state(struct nx_desktop *d)
+{
+    d->lock_len = 0;
+    d->lock_buf[0] = '\0';
+    (void)nx_strlcpy(d->lock_msg, "Type 'unlock' and press Enter (or 'q' to log out)",
+                     sizeof(d->lock_msg));
+}
+
+static void lock_session(struct nx_desktop *d)
+{
+    d->locked = 1;
+    d->focus = FOCUS_NONE;
+    d->active_menu = 0;
+    d->ctx_open = 0;
+    d->spotlight_open = 0;
+    d->ql_open = 0;
+    d->cc_open = 0;
+    d->notif_open = 0;
+    d->drag_kind = 0;
+    d->dragging = 0;
+    reset_lock_state(d);
+    set_last(d, "SESSION LOCKED");
+}
+
+static void unlock_session(struct nx_desktop *d)
+{
+    d->locked = 0;
+    reset_lock_state(d);
+    set_last(d, "SESSION UNLOCKED");
+}
+
+static int slider_at(struct nx_desktop *d, int x, int y)
+{
+    if (d->locked) return SLIDER_NONE;
+    if (d->cc_open) {
+        int cw = 232, cx = d->sw - cw - 18;
+        if (x >= cx && x <= cx + cw) {
+            if (y >= 244 && y <= 308) return SLIDER_CC_BRIGHTNESS;
+            if (y >= 318 && y <= 382) return SLIDER_CC_VOLUME;
+        }
+    }
+    if (d->app == APP_SETTINGS) {
+        int sb_w = 204;
+        int cx = d->win_x + sb_w + 20;
+        int cy = d->win_y + 52;
+        int cw = d->win_w - sb_w - 40;
+        int tx = cx + cw - 170;
+        if (x >= tx - 8 && x <= tx + 154 + 8) {
+            if (d->set_cat == SET_DISPLAY && y >= cy + 96 && y <= cy + 142)
+                return SLIDER_BRIGHTNESS;
+            if (d->set_cat == SET_SOUND && y >= cy + 40 && y <= cy + 86)
+                return SLIDER_VOLUME;
+            if (d->set_cat == SET_INPUT) {
+                if (y >= cy + 96 && y <= cy + 142) return SLIDER_POINTER;
+                if (y >= cy + 152 && y <= cy + 198) return SLIDER_KEYREPEAT;
+            }
+        }
+    }
+    return SLIDER_NONE;
+}
+
+static int slider_clamp(int x, int tx, int tw, int lo, int hi)
+{
+    int v;
+    if (tw < 1) tw = 1;
+    v = ((x - tx) * 100) / tw;
+    if (v < lo) v = lo;
+    if (v > hi) v = hi;
+    return v;
+}
+
+static void backlight_sync(int pct)
+{
+    char dents[1024];
+    int dir_fd = nx_open("/sys/class/backlight", NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
+    if (dir_fd < 0) return;
+    {
+        long n = nx_syscall3(NX_SYS_getdents64, dir_fd, (long)dents, sizeof(dents));
+        long off = 0;
+        while (off < n) {
+            struct nx_dirent64 *ent = (struct nx_dirent64 *)(dents + off);
+            off += ent->d_reclen;
+            if (ent->d_reclen == 0) break;
+            if (ent->d_name[0] == '.') continue;
+            {
+                char mp[128], bp[128], mbuf[32], vbuf[32];
+                nx_ulong p = 0, maxv = 0, val = 0;
+                nx_append(mp, sizeof(mp), &p, "/sys/class/backlight/");
+                nx_append(mp, sizeof(mp), &p, ent->d_name);
+                nx_append(mp, sizeof(mp), &p, "/max_brightness");
+                if (nx_read_file(mp, mbuf, sizeof(mbuf)) > 0) {
+                    const char *q = mbuf;
+                    while (*q >= '0' && *q <= '9') { maxv = maxv * 10UL + (unsigned long)(*q - '0'); q++; }
+                }
+                if (maxv > 0) {
+                    val = (maxv * (unsigned long)pct) / 100UL;
+                    if (val == 0) val = 1;
+                    p = 0;
+                    nx_append(bp, sizeof(bp), &p, "/sys/class/backlight/");
+                    nx_append(bp, sizeof(bp), &p, ent->d_name);
+                    nx_append(bp, sizeof(bp), &p, "/brightness");
+                    p = 0;
+                    vbuf[0] = '\0';
+                    nx_append_ulong(vbuf, sizeof(vbuf), &p, val);
+                    nx_append(vbuf, sizeof(vbuf), &p, "\n");
+                    {
+                        int bfd = nx_open(bp, NX_O_WRONLY | NX_O_CLOEXEC);
+                        if (bfd >= 0) { (void)nx_write_all(bfd, vbuf, p); nx_close(bfd); }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    nx_close(dir_fd);
+}
+
+static void audio_sync_state(int vol, int muted, int play_chime)
+{
+    char buf[64], vstr[16];
+    nx_ulong pos = 0;
+    buf[0] = '\0';
+    nx_append(buf, sizeof(buf), &pos, "volume=");
+    nx_append_ulong(buf, sizeof(buf), &pos, (unsigned long)vol);
+    nx_append(buf, sizeof(buf), &pos, "\nmuted=");
+    nx_append(buf, sizeof(buf), &pos, muted ? "1\n" : "0\n");
+    (void)nx_write_file_atomic("/run/mawax/audio.state", buf, pos, 0666);
+
+    if (play_chime && !muted && vol > 0 && nx_path_exists("/dev/snd/pcmC0D0p")) {
+        long pid = nx_fork();
+        if (pid == 0) {
+            char *argv[4];
+            char *envp[2] = { "PATH=/usr/bin:/bin", NULL };
+            pos = 0;
+            vstr[0] = '\0';
+            nx_append_ulong(vstr, sizeof(vstr), &pos, (unsigned long)vol);
+            argv[0] = "/usr/bin/mawax-audio";
+            argv[1] = "chime";
+            argv[2] = vstr;
+            argv[3] = NULL;
+            (void)nx_execve("/usr/bin/mawax-audio", argv, envp);
+            (void)nx_syscall1(NX_SYS_exit, 127);
+            for (;;) ;
+        }
+    }
+}
+
+static void apply_slider(struct nx_desktop *d, int id, int x, int save)
+{
+    int sb_w = 204;
+    int cx = d->win_x + sb_w + 20;
+    int cw = d->win_w - sb_w - 40;
+    int tx, v;
+
+    if (id == SLIDER_NONE) return;
+    if (id == SLIDER_CC_BRIGHTNESS || id == SLIDER_CC_VOLUME) {
+        int ccw = 232;
+        tx = d->sw - ccw - 18 + 16;
+        v = slider_clamp(x, tx, ccw - 32, 0, 100);
+    } else {
+        tx = cx + cw - 170;
+        v = slider_clamp(x, tx, 154, 0, 100);
+    }
+
+    switch (id) {
+    case SLIDER_BRIGHTNESS:
+    case SLIDER_CC_BRIGHTNESS:
+        if (v < 10) v = 10;
+        d->brightness = v;
+        backlight_sync(d->brightness);
+        set_last(d, "BRIGHTNESS");
+        break;
+    case SLIDER_VOLUME:
+    case SLIDER_CC_VOLUME:
+        d->volume = v;
+        d->muted_audio = (v == 0) ? 1 : 0;
+        audio_sync_state(d->volume, d->muted_audio, save);
+        set_last(d, "VOLUME");
+        break;
+    case SLIDER_POINTER:
+        if (v < 10) v = 10;
+        d->pointer_speed = v;
+        set_last(d, "POINTER SPEED");
+        break;
+    case SLIDER_KEYREPEAT:
+        if (v < 10) v = 10;
+        d->key_repeat = v;
+        set_last(d, "KEY REPEAT");
+        break;
+    default:
+        break;
+    }
+    if (save) save_settings(d);
+}
+
+static void scroll_files(struct nx_desktop *d, int delta)
+{
+    int maxs = d->file_count > 8 ? d->file_count - 8 : 0;
+    int v = d->file_scroll + delta;
+    if (v < 0) v = 0;
+    if (v > maxs) v = maxs;
+    if (v != d->file_scroll) {
+        d->file_scroll = v;
+        set_last(d, "FILES SCROLL");
+    }
+}
+
+static int save_editor_file(struct nx_desktop *d)
+{
+    int fd;
+    if (!d->edit_path[0]) {
+        nx_ulong p = 0;
+        nx_append(d->edit_path, sizeof(d->edit_path), &p, d->home);
+        nx_append(d->edit_path, sizeof(d->edit_path), &p, "/Untitled.txt");
+    }
+    fd = nx_open_mode(d->edit_path, NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC, 0644);
+    if (fd < 0) return -1;
+    {
+        nx_ulong len = nx_strlen(d->edit_buf);
+        if (nx_write_all(fd, d->edit_buf, len) != 0) {
+            nx_close(fd);
+            return -1;
+        }
+    }
+    /* Make the saved document durable before reporting success. */
+    (void)nx_fsync(fd);
+    nx_close(fd);
+    nx_sync();
+    d->edit_dirty = 0;
+    set_last(d, "FILE SAVED");
+    return 0;
+}
+
+static void buf_append_ch(char *buf, nx_ulong cap, char ch)
+{
+    nx_ulong len = nx_strlen(buf);
+    if (len + 1 < cap) {
+        buf[len] = ch;
+        buf[len + 1] = '\0';
+    }
+}
+
+static void buf_backspace(char *buf)
+{
+    nx_ulong len = nx_strlen(buf);
+    if (len > 0) buf[len - 1] = '\0';
+}
+
+static void buf_append_str(char *buf, nx_ulong cap, const char *s)
+{
+    nx_ulong len = nx_strlen(buf);
+    while (*s && len + 1 < cap) buf[len++] = *s++;
+    buf[len] = '\0';
+}
+
+static void open_quicklook_path(struct nx_desktop *d, const char *path)
+{
+    (void)nx_strlcpy(d->ql_path, path, sizeof(d->ql_path));
+    d->ql_preview[0] = '\0';
+    (void)nx_read_file(d->ql_path, d->ql_preview, sizeof(d->ql_preview));
+    d->ql_open = 1;
+    set_last(d, "QUICK LOOK OPEN");
+}
+
+static void spotlight_activate(struct nx_desktop *d)
+{
+    int app = d->spot_app;
+    if (app <= 0) {
+        set_last(d, "SPOTLIGHT NO MATCH");
+        return;
+    }
+    d->spotlight_open = 0;
+    d->focus = FOCUS_NONE;
+    d->active_menu = 0;
+    d->cc_open = 0;
+    d->split_app = APP_NONE;
+    if (app == APP_SETTINGS) {
+        d->app = APP_SETTINGS;
+        if (nx_strcmp(d->spotlight_q, "wifi") == 0) d->set_cat = SET_WIFI;
+        else if (nx_strcmp(d->spotlight_q, "display") == 0) d->set_cat = SET_DISPLAY;
+        else d->set_cat = SET_APPEARANCE;
+    } else if (app == APP_CALC && d->spotlight_q[0] >= '0' && d->spotlight_q[0] <= '9') {
+        d->app = APP_CALC;
+        eval_calc(d, d->spotlight_q);
+    } else if (app == APP_FILES && d->spotlight_q[0] == '/' && nx_is_dir(d->spotlight_q)) {
+        d->app = APP_FILES;
+        (void)nx_strlcpy(d->files_dir, d->spotlight_q, sizeof(d->files_dir));
+        d->file_scroll = 0;
+        d->file_sel = -1;
+    } else if (app == APP_EDITOR && d->spotlight_q[0] == '/' && nx_path_exists(d->spotlight_q)) {
+        d->app = APP_EDITOR;
+        (void)nx_strlcpy(d->edit_path, d->spotlight_q, sizeof(d->edit_path));
+        d->edit_buf[0] = '\0';
+        (void)nx_read_file(d->edit_path, d->edit_buf, sizeof(d->edit_buf));
+        d->edit_dirty = 0;
+    } else {
+        d->app = app;
+    }
+    set_last(d, window_title(d->app));
 }
 
 static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_btn)
@@ -1838,8 +2875,9 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
     d->cursor_visible = 1;
 
     if (d->locked) {
-        d->locked = 0;
-        set_last(d, "SESSION UNLOCKED");
+        (void)nx_strlcpy(d->lock_msg, "Type 'unlock' and press Enter (or 'q' to log out)",
+                         sizeof(d->lock_msg));
+        set_last(d, "LOCKED");
         return;
     }
 
@@ -1874,56 +2912,162 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
         }
     }
 
+    /* Top Menu Bar click (0..28px) — anchors match draw_menubar labels */
+    if (y < 28) {
+        int prev = d->active_menu;
+        d->active_menu = 0;
+        if (x >= 150 && x < 210) d->active_menu = (prev == 2) ? 0 : 2;
+        else if (x >= 210 && x < 266) d->active_menu = (prev == 3) ? 0 : 3;
+        else if (x >= 266 && x < 318) d->active_menu = (prev == 4) ? 0 : 4;
+        else if (x >= 318 && x < 386) d->active_menu = (prev == 5) ? 0 : 5;
+        else if (x >= 386 && x < 450) d->active_menu = (prev == 6) ? 0 : 6;
+        else if (x < 150) d->active_menu = (prev == 1) ? 0 : 1;
+        else if (x >= d->sw - 120) {
+            d->notif_open = !d->notif_open;
+            d->cc_open = 0;
+            set_last(d, d->notif_open ? "NOTIFICATIONS OPEN" : "NOTIFICATIONS CLOSED");
+            return;
+        } else if (x >= d->sw - 300) {
+            d->cc_open = !d->cc_open;
+            d->notif_open = 0;
+            set_last(d, d->cc_open ? "CONTROL CENTER OPEN" : "CONTROL CENTER CLOSED");
+            return;
+        }
+        set_last(d, "MENUBAR CLICK");
+        return;
+    }
+
     /* Active Menu Bar Dropdown clicks */
     if (d->active_menu >= 1 && d->active_menu <= 6) {
-        static const int mx_tbl[7] = { 0, 16, 110, 158, 204, 252, 318 };
+        static const int mx_tbl[7] = { 0, 16, 166, 218, 274, 326, 396 };
         int mx = mx_tbl[d->active_menu];
         int m = d->active_menu;
         d->active_menu = 0;
         if (x >= mx && x <= mx + 236 && y >= 30 && y <= 162) {
             int row = (y - 38) / 28;
+            if (row < 0) row = 0;
+            if (row > 3) row = 3;
             if (m == 1) { /* App */
-                if (row == 0) d->app = APP_ABOUT;
-                else if (row == 1) d->app = APP_SETTINGS;
-                else if (row == 2) d->locked = 1;
+                if (row == 0) d->app = APP_WELCOME;
+                else if (row == 1) { d->app = APP_SETTINGS; d->focus = FOCUS_NONE; }
+                else if (row == 2) lock_session(d);
                 else if (row == 3) d->quit_req = 1;
             } else if (m == 2) { /* File */
-                if (row == 0) { d->app = APP_EDITOR; (void)nx_strlcpy(d->edit_path, "/home/nexora/Untitled.txt", sizeof(d->edit_path)); }
-                else if (row == 1) { (void)nx_strlcpy(d->ql_path, "/etc/nexora-release", sizeof(d->ql_path)); (void)nx_read_file(d->ql_path, d->ql_preview, sizeof(d->ql_preview)); d->ql_open = 1; }
-                else if (row == 2) { (void)save_screenshot_ppm(d); push_notification(d, "Screenshot Saved", "Saved to Pictures/nexora-shot.ppm"); }
-                else if (row == 3) { d->app = APP_NONE; d->split_app = APP_NONE; }
+                if (row == 0) {
+                    nx_ulong p = 0;
+                    d->app = APP_EDITOR;
+                    d->focus = FOCUS_NONE;
+                    nx_append(d->edit_path, sizeof(d->edit_path), &p, d->home);
+                    nx_append(d->edit_path, sizeof(d->edit_path), &p, "/Untitled.txt");
+                    d->edit_buf[0] = '\0';
+                    d->edit_dirty = 0;
+                } else if (row == 1) {
+                    if (!d->edit_path[0] || !nx_path_exists(d->edit_path)) {
+                        nx_ulong p = 0;
+                        nx_append(d->ql_path, sizeof(d->ql_path), &p, d->home);
+                        nx_append(d->ql_path, sizeof(d->ql_path), &p, "/.config/mawax/settings.conf");
+                        if (nx_path_exists(d->ql_path)) {
+                            d->ql_preview[0] = '\0';
+                            (void)nx_read_file(d->ql_path, d->ql_preview, sizeof(d->ql_preview));
+                            d->ql_open = 1;
+                            set_last(d, "QUICK LOOK OPEN");
+                        } else {
+                            (void)nx_strlcpy(d->ql_path, "/etc/mawax-release", sizeof(d->ql_path));
+                            d->ql_preview[0] = '\0';
+                            (void)nx_read_file(d->ql_path, d->ql_preview, sizeof(d->ql_preview));
+                            d->ql_open = 1;
+                            set_last(d, "QUICK LOOK OPEN");
+                        }
+                    } else {
+                        open_quicklook_path(d, d->edit_path);
+                    }
+                } else if (row == 2) {
+                    if (save_screenshot_ppm(d) == 0) {
+                        push_notification(d, "Screenshot Saved", "Saved to Pictures/mawax-shot.ppm");
+                        set_last(d, "SCREENSHOT SAVED");
+                    } else {
+                        set_last(d, "SCREENSHOT FAILED");
+                    }
+                } else if (row == 3) {
+                    d->app = APP_NONE;
+                    d->split_app = APP_NONE;
+                    d->focus = FOCUS_NONE;
+                }
             } else if (m == 3) { /* Edit */
-                if (row == 2) { d->spotlight_open = 1; }
-                else if (row == 3) { set_default_settings(d); d->wall_dirty = 1; save_settings(d); }
+                if (row == 0) {
+                    if (d->app == APP_EDITOR) clipboard_save(d, d->edit_buf);
+                    else if (d->app == APP_TERMINAL && d->term_out_n > 0) clipboard_save(d, d->term_out[d->term_out_n - 1]);
+                    else clipboard_save(d, d->files_dir);
+                    set_last(d, "CLIPBOARD COPIED");
+                } else if (row == 1) {
+                    if (d->app == APP_EDITOR) {
+                        buf_append_str(d->edit_buf, sizeof(d->edit_buf), d->clipboard);
+                        d->edit_dirty = 1;
+                    } else if (d->app == APP_TERMINAL) {
+                        buf_append_str(d->term_in, sizeof(d->term_in), d->clipboard);
+                    } else if (d->app == APP_CALC) {
+                        int k; for (k = 0; d->clipboard[k]; k++)
+                            if ((d->clipboard[k] >= '0' && d->clipboard[k] <= '9') ||
+                                d->clipboard[k] == '+' || d->clipboard[k] == '-' ||
+                                d->clipboard[k] == '*' || d->clipboard[k] == '/' ||
+                                d->clipboard[k] == '.')
+                                buf_append_ch(d->calc_expr, sizeof(d->calc_expr), d->clipboard[k]);
+                    }
+                    set_last(d, "PASTED");
+                } else if (row == 2) {
+                    d->spotlight_open = 1;
+                    d->spotlight_q[0] = '\0';
+                    d->spotlight_res[0] = '\0';
+                    d->spot_app = -1;
+                    d->cc_open = 0;
+                    d->ql_open = 0;
+                    set_last(d, "SPOTLIGHT OPEN");
+                } else if (row == 3) {
+                    set_default_settings(d);
+                    d->wall_dirty = 1;
+                    save_settings(d);
+                    set_last(d, "SETTINGS RESET");
+                }
             } else if (m == 4) { /* View */
                 if (row == 0) { d->appearance_mode = 1; d->light_mode = 1; d->wall_dirty = 1; save_settings(d); }
                 else if (row == 1) { d->appearance_mode = 0; d->light_mode = 0; d->wall_dirty = 1; save_settings(d); }
                 else if (row == 2) { d->widgets_on = !d->widgets_on; save_settings(d); }
                 else if (row == 3) { d->cc_open = !d->cc_open; }
+                set_last(d, "MENU ACTION");
             } else if (m == 5) { /* Window */
                 if (row == 0) apply_window_snap(d, 1);
                 else if (row == 1) apply_window_snap(d, 2);
                 else if (row == 2) apply_window_snap(d, 3);
                 else if (row == 3) apply_window_snap(d, 0);
+                set_last(d, "MENU ACTION");
             } else if (m == 6) { /* Help */
-                d->app = APP_WELCOME;
+                if (row == 0) {
+                    push_notification(d, "Keyboard Shortcuts", "Super+Space Spotlight | Super+, Settings | Super+L Lock");
+                    d->notif_open = 1;
+                } else if (row == 1) {
+                    d->app = APP_SETTINGS;
+                    d->set_cat = SET_PRIVACY;
+                    d->focus = FOCUS_NONE;
+                } else if (row == 2) {
+                    d->workspace = (d->workspace % 4) + 1;
+                } else if (row == 3) {
+                    d->app = APP_WELCOME;
+                    d->focus = FOCUS_NONE;
+                }
+                set_last(d, "MENU ACTION");
             }
-            set_last(d, "MENU ACTION");
+            if (m == 1 && row == 2) set_last(d, "SESSION LOCKED");
+            if (m == 2 && row == 0) set_last(d, "NEW DOCUMENT");
+            if (m == 2 && row == 3) set_last(d, "WINDOW CLOSED");
+            if (m == 1 && row == 1) set_last(d, "System Settings");
+            if (m == 1 && row == 3) set_last(d, "QUIT REQUESTED");
+            if (m == 1 && row == 0) set_last(d, "Welcome");
+            if (m == 6 && row == 0) set_last(d, "NOTIFICATION SENT");
+            if (m == 6 && row == 1) set_last(d, "SETTINGS CATEGORY");
+            if (m == 6 && row == 2) set_last(d, "WORKSPACE SWITCHED");
+            if (m == 6 && row == 3) set_last(d, "Welcome");
             return;
         }
-    }
-
-    /* Top Menu Bar click (0..28px) */
-    if (y < 28) {
-        if (x < 150) d->active_menu = (d->active_menu == 1) ? 0 : 1;
-        else if (x < 208) d->active_menu = (d->active_menu == 2) ? 0 : 2;
-        else if (x < 258) d->active_menu = (d->active_menu == 3) ? 0 : 3;
-        else if (x < 312) d->active_menu = (d->active_menu == 4) ? 0 : 4;
-        else if (x < 380) d->active_menu = (d->active_menu == 5) ? 0 : 5;
-        else if (x < 430) d->active_menu = (d->active_menu == 6) ? 0 : 6;
-        else if (x >= d->sw - 260) { d->cc_open = !d->cc_open; d->active_menu = 0; }
-        else d->active_menu = 0;
-        set_last(d, "MENUBAR CLICK");
         return;
     }
 
@@ -1938,18 +3082,8 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
                 else { d->light_mode = !d->light_mode; d->appearance_mode = d->light_mode ? 1 : 0; d->wall_dirty = 1; save_settings(d); set_last(d, "THEME TOGGLED"); }
                 return;
             }
-            if (y >= 244 && y <= 308) {
-                int v = ((x - (cx + 16)) * 100) / (cw - 32);
-                if (v < 10) v = 10;
-                if (v > 100) v = 100;
-                d->brightness = v; save_settings(d); set_last(d, "BRIGHTNESS"); return;
-            }
-            if (y >= 318 && y <= 382) {
-                int v = ((x - (cx + 16)) * 100) / (cw - 32);
-                if (v < 0) v = 0;
-                if (v > 100) v = 100;
-                d->volume = v; d->muted_audio = (v == 0); save_settings(d); set_last(d, "VOLUME"); return;
-            }
+            if (y >= 244 && y <= 308) { apply_slider(d, SLIDER_CC_BRIGHTNESS, x, 1); return; }
+            if (y >= 318 && y <= 382) { apply_slider(d, SLIDER_CC_VOLUME, x, 1); return; }
         } else {
             d->cc_open = 0;
         }
@@ -1957,14 +3091,26 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
 
     /* Dismiss Quick Look / Spotlight on outside click */
     if (d->ql_open) { d->ql_open = 0; return; }
-    if (d->spotlight_open) { d->spotlight_open = 0; return; }
+    if (d->spotlight_open) {
+        if (x >= 340 && x <= 940 && y >= 220 && y <= 280) {
+            spotlight_activate(d);
+        } else {
+            d->spotlight_open = 0;
+        }
+        return;
+    }
+    if (d->notif_open && !(x >= 948 && x <= 1264 && y >= 42 && y <= 382))
+        d->notif_open = 0;
 
     /* Dock click (centered dynamically, 6 real apps) */
-    if (y >= dock_y && y <= dock_y + dock_h && x >= dock_x && x <= dock_x + dock_w) {
-        int slot = (x - (dock_x + 12)) / 72;
+    if (y >= dock_y - 6 && y <= dock_y + dock_h && x >= dock_x && x <= dock_x + dock_w) {
+        int slot = dock_slot_at(d, x, y);
         if (slot >= 0 && slot < 6) {
             d->app = dock_apps[slot];
             d->split_app = APP_NONE;
+            d->focus = FOCUS_NONE;
+            d->active_menu = 0;
+            d->cc_open = 0;
             set_last(d, window_title(d->app));
             return;
         }
@@ -1997,19 +3143,41 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
     if (d->app == APP_SETTINGS) {
         int wx = d->win_x, wy = d->win_y, ww = d->win_w;
         int sb_w = 204, cx = wx + sb_w + 20, cy = wy + 52, cw = ww - sb_w - 40;
-        int has_upd = nx_path_exists("/var/lib/nexora/updates/nexora-update-1.1.nxu") &&
-                      !nx_path_exists("/var/lib/nexora/updates/state");
-        /* Sidebar 10 categories */
+        int has_upd = nx_path_exists("/var/lib/mawax/updates/mawax-update-1.1.nxu") &&
+                      !nx_path_exists("/var/lib/mawax/updates/state");
+        /* Editable search pill */
+        if (x >= wx + 10 && x <= wx + sb_w - 10 && y >= wy + 48 && y <= wy + 80) {
+            d->focus = FOCUS_SETTINGS_SEARCH;
+            set_last(d, "SEARCH FOCUS");
+            return;
+        }
+        if (d->focus == FOCUS_SETTINGS_SEARCH)
+            d->focus = FOCUS_NONE;
+        /* Sidebar categories (mapped through the active search filter) */
         if (x >= wx + 8 && x <= wx + sb_w - 8) {
             int base_y = wy + (has_upd ? 154 : 128);
-            if (y >= base_y && y < base_y + 10 * 38) {
-                d->set_cat = (y - base_y) / 38;
-                set_last(d, "SETTINGS CATEGORY");
-                return;
+            if (y >= base_y) {
+                int row = (y - base_y) / 38;
+                int vi = 0, cat = -1, j;
+                for (j = 0; j < 10; j++) {
+                    if (!settings_cat_visible(d, j)) continue;
+                    if (vi == row) { cat = j; break; }
+                    vi++;
+                }
+                if (cat >= 0) {
+                    d->set_cat = cat;
+                    set_last(d, "SETTINGS CATEGORY");
+                    return;
+                }
             }
         }
         /* Right content pane */
         if (x >= cx && x <= cx + cw) {
+            int slid = slider_at(d, x, y);
+            if (slid != SLIDER_NONE) {
+                apply_slider(d, slid, x, 1);
+                return;
+            }
             if (d->set_cat == SET_APPEARANCE) {
                 if (y >= cy + 44 && y <= cy + 126) {
                     if (x >= cx + 140 && x <= cx + 240) { d->appearance_mode = 2; d->light_mode = 1; d->wall_dirty = 1; save_settings(d); set_last(d, "MODE AUTO"); return; }
@@ -2037,21 +3205,9 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
             } else if (d->set_cat == SET_BLUETOOTH) {
                 if (y >= cy + 40 && y <= cy + 86) { d->bt_on = !d->bt_on; save_settings(d); set_last(d, "BT TOGGLED"); return; }
             } else if (d->set_cat == SET_DISPLAY) {
-                if (y >= cy + 96 && y <= cy + 142 && x >= cx + cw - 176) {
-                    int v = ((x - (cx + cw - 170)) * 100) / 154;
-                    if (v < 10) v = 10;
-                    if (v > 100) v = 100;
-                    d->brightness = v; save_settings(d); set_last(d, "BRIGHTNESS"); return;
-                }
                 if (y >= cy + 152 && y <= cy + 198) { d->night_shift = !d->night_shift; save_settings(d); set_last(d, "NIGHT SHIFT"); return; }
             } else if (d->set_cat == SET_SOUND) {
-                if (y >= cy + 40 && y <= cy + 86 && x >= cx + cw - 176) {
-                    int v = ((x - (cx + cw - 170)) * 100) / 154;
-                    if (v < 0) v = 0;
-                    if (v > 100) v = 100;
-                    d->volume = v; d->muted_audio = (v == 0); save_settings(d); set_last(d, "VOLUME"); return;
-                }
-                if (y >= cy + 96 && y <= cy + 142) { d->muted_audio = !d->muted_audio; save_settings(d); set_last(d, "MUTE TOGGLED"); return; }
+                if (y >= cy + 96 && y <= cy + 142) { d->muted_audio = !d->muted_audio; audio_sync_state(d->volume, d->muted_audio, 0); save_settings(d); set_last(d, "MUTE TOGGLED"); return; }
             } else if (d->set_cat == SET_BATTERY) {
                 if (y >= cy + 96 && y <= cy + 142) {
                     int idx = (x - (cx + cw - 222)) / 72;
@@ -2065,20 +3221,7 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
                     d->wall_dirty = 1; save_settings(d); set_last(d, d->lite_active ? "LITE ON" : "LITE OFF"); return;
                 }
             } else if (d->set_cat == SET_INPUT) {
-                if (y >= cy + 96 && y <= cy + 142 && x >= cx + cw - 176) {
-                    int v = ((x - (cx + cw - 170)) * 100) / 154;
-                    if (v < 10) v = 10;
-                    if (v > 100) v = 100;
-                    d->pointer_speed = v; save_settings(d); set_last(d, "POINTER SPEED"); return;
-                }
-                if (y >= cy + 152 && y <= cy + 198 && x >= cx + cw - 176) {
-                    int v = ((x - (cx + cw - 170)) * 100) / 154;
-                    if (v < 10) v = 10;
-                    if (v > 100) v = 100;
-                    d->key_repeat = v; save_settings(d); set_last(d, "KEY REPEAT"); return;
-                }
                 if (y >= cy + 208 && y <= cy + 254) { d->natural_scroll = !d->natural_scroll; save_settings(d); set_last(d, "SCROLL TOGGLED"); return; }
-                if (y >= cy + 264 && y <= cy + 310) { d->tap_click = !d->tap_click; save_settings(d); set_last(d, "TAP TOGGLED"); return; }
             } else if (d->set_cat == SET_GENERAL) {
                 if (y >= cy + 208 && y <= cy + 254 && x >= cx + cw - 100) {
                     set_default_settings(d); d->wall_dirty = 1; save_settings(d); set_last(d, "SETTINGS RESET"); return;
@@ -2134,20 +3277,65 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
                 nx_append(d->files_dir, sizeof(d->files_dir), &p, d->home); nx_append(d->files_dir, sizeof(d->files_dir), &p, "/Pictures");
                 (void)nx_mkdir(d->files_dir, 0755);
             } else if (fav == 3) {
-                (void)nx_strlcpy(d->files_dir, "/etc/nexora", sizeof(d->files_dir));
+                (void)nx_strlcpy(d->files_dir, "/etc/mawax", sizeof(d->files_dir));
             } else if (fav == 4) {
                 nx_append(d->files_dir, sizeof(d->files_dir), &p, d->home); nx_append(d->files_dir, sizeof(d->files_dir), &p, "/.Trash");
                 (void)nx_mkdir(d->files_dir, 0700);
             }
+            d->file_scroll = 0;
+            d->file_sel = -1;
             set_last(d, "FILES FAVORITE");
             return;
         }
         if (y >= fy && y <= fy + 30) {
+            if (x >= fx + fw - 322 && x <= fx + fw - 258 && d->file_sel >= 0 && d->file_sel < d->file_count) {
+                char src[192], dst[192], trashdir[160];
+                nx_ulong p = 0;
+                nx_append(src, sizeof(src), &p, d->files_dir);
+                if (p > 1) nx_append(src, sizeof(src), &p, "/");
+                nx_append(src, sizeof(src), &p, d->file_names[d->file_sel]);
+                p = 0;
+                nx_append(trashdir, sizeof(trashdir), &p, d->home);
+                nx_append(trashdir, sizeof(trashdir), &p, "/.Trash");
+                if (nx_strcmp(d->files_dir, trashdir) == 0) {
+                    (void)nx_unlink(src);
+                    (void)nx_rmdir(src);
+                    set_last(d, "DELETED");
+                } else {
+                    (void)nx_mkdir(trashdir, 0700);
+                    p = 0;
+                    nx_append(dst, sizeof(dst), &p, trashdir);
+                    nx_append(dst, sizeof(dst), &p, "/");
+                    nx_append(dst, sizeof(dst), &p, d->file_names[d->file_sel]);
+                    (void)nx_rename(src, dst);
+                    set_last(d, "MOVED TO TRASH");
+                }
+                d->file_sel = -1;
+                return;
+            }
+            if (x >= fx + fw - 250 && x <= fx + fw - 186) {
+                char nf[192]; nx_ulong p = 0;
+                int fd;
+                nx_append(nf, sizeof(nf), &p, d->files_dir);
+                if (p > 1) nx_append(nf, sizeof(nf), &p, "/");
+                nx_append(nf, sizeof(nf), &p, "note.txt");
+                fd = nx_open_mode(nf, NX_O_WRONLY | NX_O_CREAT | NX_O_CLOEXEC, 0644);
+                if (fd >= 0) nx_close(fd);
+                d->app = APP_EDITOR;
+                (void)nx_strlcpy(d->edit_path, nf, sizeof(d->edit_path));
+                d->edit_buf[0] = '\0';
+                (void)nx_read_file(d->edit_path, d->edit_buf, sizeof(d->edit_buf));
+                d->edit_dirty = 0;
+                set_last(d, "FILE CREATED");
+                return;
+            }
             if (x >= fx + fw - 178 && x <= fx + fw - 110) {
                 nx_ulong len = nx_strlen(d->files_dir);
                 while (len > 1 && d->files_dir[len - 1] != '/') len--;
                 if (len > 1) d->files_dir[len - 1] = '\0';
                 else (void)nx_strlcpy(d->files_dir, "/", sizeof(d->files_dir));
+                d->file_scroll = 0;
+                d->file_sel = -1;
                 set_last(d, "DIR UP");
                 return;
             }
@@ -2157,30 +3345,95 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
                 if (p > 1) nx_append(nf, sizeof(nf), &p, "/");
                 nx_append(nf, sizeof(nf), &p, "NewFolder");
                 (void)nx_mkdir(nf, 0755);
+                d->file_scroll = 0;
                 set_last(d, "FOLDER CREATED");
                 return;
             }
         }
-        if (x >= fx && x <= fx + fw && y >= fy + 46 && y < fy + 46 + d->file_count * 42) {
-            int row = (y - (fy + 46)) / 42;
+        if (x >= fx && x <= fx + fw && y >= fy + 46 && y < fy + 46 + 8 * 42) {
+            int vi = (y - (fy + 46)) / 42;
+            int row = d->file_scroll + vi;
             if (row >= 0 && row < d->file_count) {
                 char target[192]; nx_ulong p = 0;
+                d->file_sel = row;
                 nx_append(target, sizeof(target), &p, d->files_dir);
                 if (p > 1) nx_append(target, sizeof(target), &p, "/");
                 nx_append(target, sizeof(target), &p, d->file_names[row]);
                 if (d->file_is_dir[row]) {
                     (void)nx_strlcpy(d->files_dir, target, sizeof(d->files_dir));
+                    d->file_scroll = 0;
+                    d->file_sel = -1;
                     set_last(d, "OPENED FOLDER");
                 } else {
-                    d->app = APP_EDITOR;
-                    (void)nx_strlcpy(d->edit_path, target, sizeof(d->edit_path));
-                    d->edit_buf[0] = '\0';
-                    (void)nx_read_file(d->edit_path, d->edit_buf, sizeof(d->edit_buf));
-                    d->edit_dirty = 0;
-                    set_last(d, "OPENED FILE");
+                    nx_ulong tlen = nx_strlen(target);
+                    if (tlen > 4 && (nx_strcmp(target + tlen - 4, ".ppm") == 0 ||
+                                     nx_strcmp(target + tlen - 4, ".bmp") == 0)) {
+                        d->app = APP_VIEWER;
+                        (void)nx_strlcpy(d->viewer_path, target, sizeof(d->viewer_path));
+                        set_last(d, "OPENED IMAGE");
+                    } else {
+                        d->app = APP_EDITOR;
+                        (void)nx_strlcpy(d->edit_path, target, sizeof(d->edit_path));
+                        d->edit_buf[0] = '\0';
+                        (void)nx_read_file(d->edit_path, d->edit_buf, sizeof(d->edit_buf));
+                        d->edit_dirty = 0;
+                        set_last(d, "OPENED FILE");
+                    }
                 }
                 return;
             }
+        }
+    }
+
+    /* Inside Graphical Installer Wizard */
+    if (d->app == APP_INSTALLER) {
+        int ix = d->win_x + 36, iy = d->win_y + 60, iw = d->win_w - 72;
+        if (x >= ix && x <= ix + iw && y >= iy + 80 && y < iy + 80 + 3 * 44) {
+            int sel = (y - (iy + 80)) / 44;
+            if (sel >= 0 && sel < d->inst_disk_count) {
+                d->inst_disk_sel = sel;
+                set_last(d, "INSTALL DISK");
+                return;
+            }
+        }
+        if (y >= iy + 246 && y <= iy + 282) {
+            if (x >= ix && x <= ix + (iw - 16) / 2) {
+                d->inst_field = 0;
+                set_last(d, "INSTALL USER");
+                return;
+            }
+            if (x >= ix + (iw + 16) / 2 && x <= ix + iw) {
+                d->inst_field = 1;
+                set_last(d, "INSTALL PASS");
+                return;
+            }
+        }
+        if (x >= ix && x <= ix + 196 && y >= iy + 304 && y <= iy + 342) {
+            if (d->inst_disk_count == 0 || !d->inst_user[0] || !d->inst_pass[0]) {
+                (void)nx_strlcpy(d->inst_status, "Select a disk and enter username + password first.",
+                                 sizeof(d->inst_status));
+            } else if (nx_geteuid() == 0 && nx_path_exists("/media/iso/mawax/rootfs.ext4")) {
+                char cmd[192]; nx_ulong p = 0;
+                nx_append(cmd, sizeof(cmd), &p, "/usr/bin/mawax-install --batch ");
+                nx_append(cmd, sizeof(cmd), &p, d->inst_disks[d->inst_disk_sel]);
+                nx_append(cmd, sizeof(cmd), &p, " ");
+                nx_append(cmd, sizeof(cmd), &p, d->inst_user);
+                nx_append(cmd, sizeof(cmd), &p, " ");
+                nx_append(cmd, sizeof(cmd), &p, d->inst_pass);
+                (void)term_run_exec(d, cmd);
+                (void)nx_strlcpy(d->inst_status, "Install finished! Check Terminal or reboot from disk.",
+                                 sizeof(d->inst_status));
+            } else {
+                nx_ulong p = 0;
+                d->inst_status[0] = '\0';
+                nx_append(d->inst_status, sizeof(d->inst_status), &p, "Root cmd: mawax-install --batch ");
+                nx_append(d->inst_status, sizeof(d->inst_status), &p, d->inst_disks[d->inst_disk_sel]);
+                nx_append(d->inst_status, sizeof(d->inst_status), &p, " ");
+                nx_append(d->inst_status, sizeof(d->inst_status), &p, d->inst_user);
+                nx_append(d->inst_status, sizeof(d->inst_status), &p, " <pass>");
+            }
+            set_last(d, "INSTALL ACTION");
+            return;
         }
     }
 
@@ -2188,17 +3441,7 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
     if (d->app == APP_EDITOR) {
         int ex = d->win_x + 36, ey = d->win_y + 60, ew = d->win_w - 72;
         if (x >= ex + ew - 88 && x <= ex + ew && y >= ey && y <= ey + 30) {
-            if (!d->edit_path[0])
-                (void)nx_strlcpy(d->edit_path, "/home/nexora/Untitled.txt", sizeof(d->edit_path));
-            {
-                int fd = nx_open_mode(d->edit_path, NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC, 0644);
-                if (fd >= 0) {
-                    (void)nx_write_all(fd, d->edit_buf, nx_strlen(d->edit_buf));
-                    nx_close(fd);
-                    d->edit_dirty = 0;
-                    set_last(d, "FILE SAVED");
-                }
-            }
+            if (save_editor_file(d) != 0) set_last(d, "FILE SAVE FAILED");
             return;
         }
     }
@@ -2215,12 +3458,302 @@ static void handle_pointer_click(struct nx_desktop *d, int x, int y, int right_b
     }
 }
 
+static void handle_keyboard_input(struct nx_desktop *d)
+{
+    unsigned short key = d->input.last_key;
+    int mod = d->input.last_mod_ctrl || d->input.last_mod_meta;
+    int i;
+
+    if (d->locked) {
+        for (i = 0; i < d->input.char_count; i++) {
+            if (d->lock_len + 1 < (int)sizeof(d->lock_buf))
+                buf_append_ch(d->lock_buf, sizeof(d->lock_buf), d->input.chars[i]);
+        }
+        d->lock_len = (int)nx_strlen(d->lock_buf);
+        if (key == NX_KEY_BACKSPACE && d->lock_len > 0) {
+            buf_backspace(d->lock_buf);
+            d->lock_len = (int)nx_strlen(d->lock_buf);
+        }
+        if (key == NX_KEY_ENTER) {
+            if (nx_strcmp(d->lock_buf, "unlock") == 0) {
+                unlock_session(d);
+            } else if (nx_strcmp(d->lock_buf, "q") == 0) {
+                d->quit_req = 1;
+                set_last(d, "QUIT REQUESTED");
+            } else {
+                (void)nx_strlcpy(d->lock_msg, "Incorrect. Type 'unlock' and press Enter",
+                                 sizeof(d->lock_msg));
+                d->lock_len = 0;
+                d->lock_buf[0] = '\0';
+                set_last(d, "LOCKED");
+            }
+        }
+        return;
+    }
+
+    if (key == NX_KEY_ESC) {
+        if (d->ctx_open) d->ctx_open = 0;
+        else if (d->active_menu) d->active_menu = 0;
+        else if (d->ql_open) d->ql_open = 0;
+        else if (d->spotlight_open) d->spotlight_open = 0;
+        else if (d->cc_open) d->cc_open = 0;
+        else if (d->notif_open) d->notif_open = 0;
+        else if (d->focus != FOCUS_NONE) d->focus = FOCUS_NONE;
+        set_last(d, "ESCAPE");
+        return;
+    }
+
+    if (mod) {
+        if (key == NX_KEY_SPACE) {
+            if (d->spotlight_open) {
+                d->spotlight_open = 0;
+                set_last(d, "SPOTLIGHT CLOSED");
+            } else {
+                d->spotlight_open = 1;
+                d->spotlight_q[0] = '\0';
+                d->spotlight_res[0] = '\0';
+                d->spot_app = -1;
+                d->active_menu = 0;
+                d->ctx_open = 0;
+                d->ql_open = 0;
+                d->cc_open = 0;
+                set_last(d, "SPOTLIGHT OPEN");
+            }
+        } else if (key == NX_KEY_COMMA) {
+            d->app = APP_SETTINGS;
+            d->set_cat = SET_APPEARANCE;
+            d->focus = FOCUS_NONE;
+            d->active_menu = 0;
+            d->cc_open = 0;
+            d->split_app = APP_NONE;
+            set_last(d, "System Settings");
+        } else if (key == NX_KEY_W) {
+            d->app = APP_NONE;
+            d->split_app = APP_NONE;
+            d->focus = FOCUS_NONE;
+            d->active_menu = 0;
+            set_last(d, "WINDOW CLOSED");
+        } else if (key == NX_KEY_Q) {
+            d->quit_req = 1;
+            set_last(d, "QUIT REQUESTED");
+        } else if (key == NX_KEY_L) {
+            lock_session(d);
+        } else if (key == NX_KEY_N) {
+            nx_ulong p = 0;
+            d->app = APP_EDITOR;
+            d->split_app = APP_NONE;
+            d->focus = FOCUS_NONE;
+            d->edit_path[0] = '\0';
+            nx_append(d->edit_path, sizeof(d->edit_path), &p, d->home);
+            nx_append(d->edit_path, sizeof(d->edit_path), &p, "/Untitled.txt");
+            d->edit_buf[0] = '\0';
+            d->edit_dirty = 0;
+            set_last(d, "NEW DOCUMENT");
+        } else if (key == NX_KEY_S) {
+            if (save_screenshot_ppm(d) == 0) {
+                push_notification(d, "Screenshot Saved", "Saved to Pictures/mawax-shot.ppm");
+                set_last(d, "SCREENSHOT SAVED");
+            } else {
+                set_last(d, "SCREENSHOT FAILED");
+            }
+        } else if (key == NX_KEY_C) {
+            if (d->app == APP_EDITOR) clipboard_save(d, d->edit_buf);
+            else if (d->app == APP_TERMINAL && d->term_out_n > 0) clipboard_save(d, d->term_out[d->term_out_n - 1]);
+            else if (d->app == APP_CALC) clipboard_save(d, d->calc_res[0] ? d->calc_res : "0");
+            else clipboard_save(d, d->files_dir);
+            set_last(d, "CLIPBOARD COPIED");
+        } else if (key == NX_KEY_V) {
+            if (d->app == APP_EDITOR) {
+                buf_append_str(d->edit_buf, sizeof(d->edit_buf), d->clipboard);
+                d->edit_dirty = 1;
+                set_last(d, "PASTED");
+            } else if (d->app == APP_TERMINAL) {
+                buf_append_str(d->term_in, sizeof(d->term_in), d->clipboard);
+                set_last(d, "PASTED");
+            } else if (d->app == APP_CALC) {
+                int k;
+                for (k = 0; d->clipboard[k]; k++) {
+                    char ch = d->clipboard[k];
+                    if ((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' ||
+                        ch == '*' || ch == '/' || ch == '.')
+                        buf_append_ch(d->calc_expr, sizeof(d->calc_expr), ch);
+                }
+                set_last(d, "PASTED");
+            } else if (d->focus == FOCUS_SETTINGS_SEARCH) {
+                buf_append_str(d->search_q, sizeof(d->search_q), d->clipboard);
+                set_last(d, "PASTED");
+            } else {
+                set_last(d, "PASTE NOTHING TO PASTE");
+            }
+        }
+        return;
+    }
+
+    if (d->spotlight_open) {
+        int changed = 0;
+        for (i = 0; i < d->input.char_count; i++) {
+            if (nx_strlen(d->spotlight_q) + 1 < 28) {
+                buf_append_ch(d->spotlight_q, sizeof(d->spotlight_q), d->input.chars[i]);
+                changed = 1;
+            }
+        }
+        if (key == NX_KEY_BACKSPACE && d->spotlight_q[0]) {
+            buf_backspace(d->spotlight_q);
+            changed = 1;
+        }
+        if (changed) spotlight_search(d, d->spotlight_q);
+        if (key == NX_KEY_ENTER) spotlight_activate(d);
+        return;
+    }
+
+    if (d->ql_open) {
+        if (key == NX_KEY_SPACE) d->ql_open = 0;
+        set_last(d, "QUICK LOOK CLOSED");
+        return;
+    }
+
+    if (d->ctx_open || d->active_menu)
+        return;
+
+    if (d->focus == FOCUS_SETTINGS_SEARCH && d->app == APP_SETTINGS) {
+        int changed = 0;
+        for (i = 0; i < d->input.char_count; i++) {
+            if (nx_strlen(d->search_q) + 1 < sizeof(d->search_q)) {
+                buf_append_ch(d->search_q, sizeof(d->search_q), d->input.chars[i]);
+                changed = 1;
+            }
+        }
+        if (key == NX_KEY_BACKSPACE && d->search_q[0]) {
+            buf_backspace(d->search_q);
+            changed = 1;
+        }
+        if (changed) set_last(d, "SEARCH EDITED");
+        if (key == NX_KEY_ENTER) {
+            int cat = settings_first_visible(d);
+            if (cat >= 0) d->set_cat = cat;
+            d->focus = FOCUS_NONE;
+            set_last(d, "SETTINGS SEARCH");
+        }
+        return;
+    }
+
+    if (d->app == APP_INSTALLER) {
+        char *dst = (d->inst_field == 0) ? d->inst_user : d->inst_pass;
+        nx_ulong cap = (d->inst_field == 0) ? sizeof(d->inst_user) : sizeof(d->inst_pass);
+        if (key == NX_KEY_TAB) {
+            d->inst_field = 1 - d->inst_field;
+            set_last(d, "INSTALL FIELD");
+            return;
+        }
+        for (i = 0; i < d->input.char_count; i++) {
+            if (nx_strlen(dst) + 1 < cap)
+                buf_append_ch(dst, cap, d->input.chars[i]);
+        }
+        if (key == NX_KEY_BACKSPACE && dst[0])
+            buf_backspace(dst);
+        return;
+    }
+
+    if (d->app == APP_FILES && key == NX_KEY_SPACE) {
+        if (d->file_sel >= 0 && d->file_sel < d->file_count && !d->file_is_dir[d->file_sel]) {
+            char target[192];
+            nx_ulong p = 0;
+            nx_append(target, sizeof(target), &p, d->files_dir);
+            if (p > 1) nx_append(target, sizeof(target), &p, "/");
+            nx_append(target, sizeof(target), &p, d->file_names[d->file_sel]);
+            open_quicklook_path(d, target);
+        } else {
+            set_last(d, "QUICK LOOK NO FILE");
+        }
+        return;
+    }
+
+    if (d->app == APP_TERMINAL) {
+        if (key == 103 && d->term_hist_n > 0) { /* KEY_UP */
+            if (d->term_hist_pos > 0) d->term_hist_pos--;
+            (void)nx_strlcpy(d->term_in, d->term_hist[d->term_hist_pos], sizeof(d->term_in));
+            return;
+        }
+        if (key == 108 && d->term_hist_n > 0) { /* KEY_DOWN */
+            if (d->term_hist_pos + 1 < d->term_hist_n) {
+                d->term_hist_pos++;
+                (void)nx_strlcpy(d->term_in, d->term_hist[d->term_hist_pos], sizeof(d->term_in));
+            } else {
+                d->term_hist_pos = d->term_hist_n;
+                d->term_in[0] = '\0';
+            }
+            return;
+        }
+        for (i = 0; i < d->input.char_count; i++)
+            buf_append_ch(d->term_in, sizeof(d->term_in), d->input.chars[i]);
+        if (key == NX_KEY_BACKSPACE) buf_backspace(d->term_in);
+        if (key == NX_KEY_ENTER) {
+            if (d->term_in[0]) {
+                if (d->term_hist_n < 8) {
+                    (void)nx_strlcpy(d->term_hist[d->term_hist_n++], d->term_in, 64);
+                } else {
+                    int hi;
+                    for (hi = 0; hi < 7; hi++)
+                        (void)nx_strlcpy(d->term_hist[hi], d->term_hist[hi + 1], 64);
+                    (void)nx_strlcpy(d->term_hist[7], d->term_in, 64);
+                }
+                d->term_hist_pos = d->term_hist_n;
+            }
+            term_exec(d, d->term_in);
+            d->term_in[0] = '\0';
+        }
+        return;
+    }
+
+    if (d->app == APP_EDITOR) {
+        int changed = 0;
+        for (i = 0; i < d->input.char_count; i++) {
+            nx_ulong len = nx_strlen(d->edit_buf);
+            if (len + 1 < sizeof(d->edit_buf)) {
+                buf_append_ch(d->edit_buf, sizeof(d->edit_buf), d->input.chars[i]);
+                changed = 1;
+            }
+        }
+        if (key == NX_KEY_BACKSPACE && d->edit_buf[0]) {
+            buf_backspace(d->edit_buf);
+            changed = 1;
+        }
+        if (changed) d->edit_dirty = 1;
+        if (key == NX_KEY_ENTER) {
+            if (save_editor_file(d) != 0) set_last(d, "FILE SAVE FAILED");
+        }
+        return;
+    }
+
+    if (d->app == APP_CALC) {
+        for (i = 0; i < d->input.char_count; i++) {
+            char ch = d->input.chars[i];
+            if ((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' ||
+                ch == '*' || ch == '/' || ch == '.')
+                buf_append_ch(d->calc_expr, sizeof(d->calc_expr), ch);
+        }
+        if (key == NX_KEY_BACKSPACE) {
+            if (nx_strlen(d->calc_expr) > 0) buf_backspace(d->calc_expr);
+            else (void)nx_strlcpy(d->calc_res, "0", sizeof(d->calc_res));
+        }
+        if (key == NX_KEY_ENTER) eval_calc(d, d->calc_expr);
+        return;
+    }
+
+    /* Small accessibility: Enter on a focused Settings search field */
+    if (d->app == APP_SETTINGS && key == NX_KEY_ENTER) {
+        int cat = settings_first_visible(d);
+        if (cat >= 0) d->set_cat = cat;
+        set_last(d, "SETTINGS SEARCH");
+    }
+}
+
 static void log_ready(struct nx_desktop *d, long render_ms)
 {
     char line[320];
     nx_ulong pos = 0;
 
-    nx_append(line, sizeof(line), &pos, "NEXORA-DESKTOP: compositor ready");
+    nx_append(line, sizeof(line), &pos, "MAWAX-DESKTOP: compositor ready");
     append_kv_num(line, sizeof(line), &pos, "width", (unsigned long)d->fb.width);
     append_kv_num(line, sizeof(line), &pos, "height", (unsigned long)d->fb.height);
     append_kv_num(line, sizeof(line), &pos, "bpp", (unsigned long)d->fb.bpp);
@@ -2241,12 +3774,58 @@ static void log_draw(struct nx_desktop *d, long render_ms)
     char line[256];
     nx_ulong pos = 0;
 
-    nx_append(line, sizeof(line), &pos, "NEXORA-DESKTOP: draw");
+    nx_append(line, sizeof(line), &pos, "MAWAX-DESKTOP: draw");
     append_kv_num(line, sizeof(line), &pos, "frame", d->frame);
     append_kv(line, sizeof(line), &pos, "app", app_name(d->app));
     append_kv(line, sizeof(line), &pos, "theme", theme_name_at(d->theme));
     append_kv_num(line, sizeof(line), &pos, "render_ms", (unsigned long)render_ms);
     append_kv(line, sizeof(line), &pos, "mode", d->light_mode ? "light" : "dark");
+    append_kv(line, sizeof(line), &pos, "last", d->last);
+    nx_append(line, sizeof(line), &pos, "\n");
+    log_line(line);
+}
+
+/* Machine-readable snapshot of interactive UI state for QEMU input tests
+ * (and for answering "did that click/keyboard action actually change state?") */
+static void log_state(struct nx_desktop *d)
+{
+    char line[512];
+    nx_ulong pos = 0;
+
+    nx_append(line, sizeof(line), &pos, "MAWAX-DESKTOP: state");
+    append_kv(line, sizeof(line), &pos, "app", app_name(d->app));
+    append_kv_num(line, sizeof(line), &pos, "cat", (unsigned long)d->set_cat);
+    append_kv(line, sizeof(line), &pos, "search", d->search_q[0] ? d->search_q : "-");
+    append_kv_num(line, sizeof(line), &pos, "focus", (unsigned long)d->focus);
+    append_kv(line, sizeof(line), &pos, "theme", theme_name_at(d->theme));
+    append_kv(line, sizeof(line), &pos, "mode", d->light_mode ? "light" : "dark");
+    append_kv_num(line, sizeof(line), &pos, "wallpaper", (unsigned long)d->wallpaper);
+    append_kv_num(line, sizeof(line), &pos, "brightness", (unsigned long)d->brightness);
+    append_kv_num(line, sizeof(line), &pos, "volume", (unsigned long)d->volume);
+    append_kv_num(line, sizeof(line), &pos, "pointer", (unsigned long)d->pointer_speed);
+    append_kv_num(line, sizeof(line), &pos, "keyrepeat", (unsigned long)d->key_repeat);
+    append_kv_num(line, sizeof(line), &pos, "locked", (unsigned long)d->locked);
+    append_kv_num(line, sizeof(line), &pos, "px", (unsigned long)d->input.x);
+    append_kv_num(line, sizeof(line), &pos, "py", (unsigned long)d->input.y);
+    append_kv_num(line, sizeof(line), &pos, "cc", (unsigned long)d->cc_open);
+    append_kv_num(line, sizeof(line), &pos, "menu", (unsigned long)d->active_menu);
+    append_kv_num(line, sizeof(line), &pos, "ctx", (unsigned long)d->ctx_open);
+    append_kv_num(line, sizeof(line), &pos, "spot", (unsigned long)d->spotlight_open);
+    append_kv(line, sizeof(line), &pos, "spotq", d->spotlight_q[0] ? d->spotlight_q : "-");
+    append_kv_num(line, sizeof(line), &pos, "split", (unsigned long)d->split_app);
+    append_kv_num(line, sizeof(line), &pos, "winx", (unsigned long)d->win_x);
+    append_kv_num(line, sizeof(line), &pos, "winy", (unsigned long)d->win_y);
+    append_kv_num(line, sizeof(line), &pos, "winw", (unsigned long)d->win_w);
+    append_kv_num(line, sizeof(line), &pos, "winh", (unsigned long)d->win_h);
+    append_kv_num(line, sizeof(line), &pos, "scroll", (unsigned long)d->file_scroll);
+    append_kv_num(line, sizeof(line), &pos, "filesel", (unsigned long)(d->file_sel + 1));
+    append_kv_num(line, sizeof(line), &pos, "filecount", (unsigned long)d->file_count);
+    append_kv(line, sizeof(line), &pos, "files", d->files_dir);
+    append_kv(line, sizeof(line), &pos, "calc", d->calc_res[0] ? d->calc_res : "0");
+    append_kv(line, sizeof(line), &pos, "calcexpr", d->calc_expr[0] ? d->calc_expr : "-");
+    append_kv_num(line, sizeof(line), &pos, "frame", d->frame);
+    append_kv_num(line, sizeof(line), &pos, "editlen", nx_strlen(d->edit_buf));
+    /* last may contain spaces: keep it as the final greedy field. */
     append_kv(line, sizeof(line), &pos, "last", d->last);
     nx_append(line, sizeof(line), &pos, "\n");
     log_line(line);
@@ -2261,7 +3840,7 @@ static void log_memory(void)
     char line[192];
     nx_ulong pos = 0;
 
-    nx_append(line, sizeof(line), &pos, "NEXORA-DESKTOP: memory mem_total_kb=");
+    nx_append(line, sizeof(line), &pos, "MAWAX-DESKTOP: memory mem_total_kb=");
     nx_append_ulong(line, sizeof(line), &pos, t);
     nx_append(line, sizeof(line), &pos, " mem_available_kb=");
     nx_append_ulong(line, sizeof(line), &pos, a);
@@ -2282,7 +3861,7 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
         if (nx_ui_load_verified(argv[2], &g_ui) == 0) {
             char msg[128];
             nx_ulong pos = 0;
-            nx_append(msg, sizeof(msg), &pos, "NEXORA-UI: verified signed TypeScript bundle version=");
+            nx_append(msg, sizeof(msg), &pos, "MAWAX-UI: verified signed TypeScript bundle version=");
             nx_append_ulong(msg, sizeof(msg), &pos, g_ui.ver_major);
             nx_append(msg, sizeof(msg), &pos, ".");
             nx_append_ulong(msg, sizeof(msg), &pos, g_ui.ver_minor);
@@ -2290,7 +3869,7 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
             log_line(msg);
             (void)nx_syscall1(NX_SYS_exit, 0);
         } else {
-            nx_puts_fd(2, "NEXORA-UI: error: signature verification failed\n");
+            nx_puts_fd(2, "MAWAX-UI: error: signature verification failed\n");
             (void)nx_syscall1(NX_SYS_exit, 1);
         }
         for (;;) ;
@@ -2299,7 +3878,7 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
     if (nx_ui_load_verified(NX_UI_DEFAULT_BUNDLE, &g_ui) == 0) {
         char msg[128];
         nx_ulong pos = 0;
-        nx_append(msg, sizeof(msg), &pos, "NEXORA-UI: verified signed TypeScript bundle version=");
+        nx_append(msg, sizeof(msg), &pos, "MAWAX-UI: verified signed TypeScript bundle version=");
         nx_append_ulong(msg, sizeof(msg), &pos, g_ui.ver_major);
         nx_append(msg, sizeof(msg), &pos, ".");
         nx_append_ulong(msg, sizeof(msg), &pos, g_ui.ver_minor);
@@ -2320,8 +3899,8 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
     d.lite_mode = 2; /* auto: enables Fast Lite Mode on <= 1 GB RAM / low power */
     nx_input_init(&d.input, 640, 360);
     set_default_settings(&d);
-    (void)nx_strlcpy(d.user, (argc >= 2 && argv[1] && argv[1][0]) ? argv[1] : "nexora", sizeof(d.user));
-    (void)nx_strlcpy(d.home, (argc >= 3 && argv[2] && argv[2][0]) ? argv[2] : "/home/nexora", sizeof(d.home));
+    (void)nx_strlcpy(d.user, (argc >= 2 && argv[1] && argv[1][0]) ? argv[1] : "mawax", sizeof(d.user));
+    (void)nx_strlcpy(d.home, (argc >= 3 && argv[2] && argv[2][0]) ? argv[2] : "/home/mawax", sizeof(d.home));
     (void)nx_strlcpy(d.files_dir, d.home, sizeof(d.files_dir));
     (void)nx_strlcpy(d.last, "BOOT", sizeof(d.last));
 
@@ -2336,6 +3915,13 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
 
     load_settings(&d);
     {
+        char clip_path[224];
+        nx_ulong cp = 0;
+        nx_append(clip_path, sizeof(clip_path), &cp, d.home);
+        nx_append(clip_path, sizeof(clip_path), &cp, "/.local/share/mawax-ipc/clipboard.txt");
+        (void)nx_read_file(clip_path, d.clipboard, sizeof(d.clipboard));
+    }
+    {
         long mem_kb = meminfo_kb("MemTotal");
         if (d.lite_mode == 1)
             d.lite_active = 1;
@@ -2345,16 +3931,31 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
             d.lite_active = ((mem_kb > 0 && mem_kb <= 1048576L) || d.power_mode == 0 || d.reduced_motion) ? 1 : 0;
     }
 
-    if (nx_gfx_open_fd(&d.fb, 3) != 0 && nx_gfx_open(&d.fb, "/dev/fb0") != 0) {
-        log_line("NEXORA-DESKTOP: error: cannot open framebuffer (fd 3 or /dev/fb0)\n");
+    if (nx_gfx_open_fd(&d.real_fb, 3) != 0 && nx_gfx_open(&d.real_fb, "/dev/fb0") != 0) {
+        log_line("MAWAX-DESKTOP: error: cannot open framebuffer (fd 3 or /dev/fb0)\n");
         (void)nx_syscall1(NX_SYS_exit, 1);
         for (;;) ;
     }
-    (void)nx_gfx_enable_backbuffer(&d.fb);
+    (void)nx_gfx_enable_backbuffer(&d.real_fb);
+    if (nx_canvas_init(&d.canvas, &d.real_fb) != 0) {
+        log_line("MAWAX-DESKTOP: error: cannot allocate logical canvas\n");
+        nx_gfx_close(&d.real_fb);
+        (void)nx_syscall1(NX_SYS_exit, 1);
+        for (;;) ;
+    }
+    d.fb = *nx_canvas_fb(&d.canvas);
     d.sw = d.fb.width > 2048 ? 2048 : d.fb.width;
     d.sh = d.fb.height > 1200 ? 1200 : d.fb.height;
     d.ox = 0;
     d.oy = 0;
+    if (d.canvas.active) {
+        nx_input_set_screen_map(&d.input, NX_CANVAS_W, NX_CANVAS_H,
+                                d.canvas.real_w, d.canvas.real_h,
+                                d.canvas.off_x, d.canvas.off_y,
+                                d.canvas.dst_w, d.canvas.dst_h);
+    }
+    d.input.x = 640;
+    d.input.y = 360;
     d.hover_dock = -1;
     d.tty0_fd = nx_open("/dev/tty0", NX_O_RDONLY | NX_O_NONBLOCK | NX_O_NOCTTY | NX_O_CLOEXEC);
     if (d.tty0_fd >= 0) {
@@ -2398,7 +3999,7 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
         pfds[0].fd = 0;
         pfds[0].events = NX_POLLIN;
         pfds[0].revents = 0;
-        if (d.tty0_fd >= 0) {
+        if (d.tty0_fd >= 0 && !d.input.has_keyboard) {
             tty0_idx = (int)nfds;
             pfds[nfds].fd = d.tty0_fd;
             pfds[nfds].events = NX_POLLIN;
@@ -2457,47 +4058,87 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
 
         /* Handle real Linux evdev mouse/keyboard events */
         if (d.input.count > 0) {
-            nx_input_drain(&d.input, d.sw, d.sh);
+            nx_input_drain_ex(&d.input, d.sw, d.sh, d.pointer_speed, d.key_repeat);
             if (d.input.dirty) {
-                int dock_w = 456, dock_h = 64;
-                int dock_x = (d.sw - dock_w) / 2;
-                int dock_y = d.sh - dock_h - 10;
                 d.cursor_visible = 1;
-                if (d.input.y >= dock_y && d.input.y <= dock_y + dock_h &&
-                    d.input.x >= dock_x && d.input.x <= dock_x + dock_w) {
-                    int s = (d.input.x - (dock_x + 12)) / 72;
-                    d.hover_dock = (s >= 0 && s < 6) ? s : -1;
-                } else {
-                    d.hover_dock = -1;
-                }
-                if (d.input.clicked_left) {
-                    if (d.app != APP_NONE &&
-                        d.input.x >= d.win_x + 80 && d.input.x <= d.win_x + d.win_w - 16 &&
-                        d.input.y >= d.win_y && d.input.y <= d.win_y + 40) {
-                        d.dragging = 1;
-                        d.drag_ox = d.input.x - d.win_x;
-                        d.drag_oy = d.input.y - d.win_y;
-                    } else {
-                        handle_pointer_click(&d, d.input.x, d.input.y, 0);
+                d.hover_dock = dock_slot_at(&d, d.input.x, d.input.y);
+                if (d.input.clicked_left || d.input.clicked_right) {
+                    int cur_x = d.input.x, cur_y = d.input.y;
+                    int px = d.input.clicked_left ? d.input.press_x : d.input.rpress_x;
+                    int py = d.input.clicked_left ? d.input.press_y : d.input.rpress_y;
+                    if (d.input.clicked_left) {
+                        int sl = SLIDER_NONE;
+                        if (!d.locked && d.app != APP_NONE && d.split_app == APP_NONE &&
+                            px >= d.win_x + 80 && px <= d.win_x + d.win_w - 16 &&
+                            py >= d.win_y && py <= d.win_y + 40) {
+                            d.drag_kind = 1;
+                            d.dragging = 1;
+                            d.drag_ox = px - d.win_x;
+                            d.drag_oy = py - d.win_y;
+                        } else if (!d.locked && d.app != APP_NONE && d.split_app == APP_NONE &&
+                                   px >= d.win_x + d.win_w - 26 && px <= d.win_x + d.win_w &&
+                                   py >= d.win_y + d.win_h - 26 && py <= d.win_y + d.win_h) {
+                            d.drag_kind = 3;
+                            d.dragging = 1;
+                            d.drag_ox = px;
+                            d.drag_oy = py;
+                        } else if ((sl = slider_at(&d, px, py)) != SLIDER_NONE) {
+                            d.drag_kind = 2;
+                            d.drag_slider = sl;
+                            apply_slider(&d, sl, px, 0);
+                        } else {
+                            handle_pointer_click(&d, px, py, 0);
+                        }
                     }
-                } else if (d.input.released_left) {
+                    if (d.input.clicked_right)
+                        handle_pointer_click(&d, px, py, 1);
+                    /* Keep the latest pointer position for drag/next frame;
+                     * handle_pointer_click pinned it to the press point. */
+                    d.input.x = cur_x;
+                    d.input.y = cur_y;
+                }
+                /* Apply the final drag position even when the release arrived
+                 * in the same evdev drain (fast drag / busy software frame):
+                 * otherwise the last movement is lost and a fast drag looks
+                 * like an off-by-several-pixels release. */
+                if (d.drag_kind != 0 && (d.input.btn_left || d.input.released_left)) {
+                    if (d.drag_kind == 1) {
+                        int nx = d.input.x - d.drag_ox;
+                        int ny = d.input.y - d.drag_oy;
+                        if (ny < 30) ny = 30;
+                        if (nx < -d.win_w + 120) nx = -d.win_w + 120;
+                        if (nx > d.sw - 120) nx = d.sw - 120;
+                        d.win_x = nx;
+                        d.win_y = ny;
+                        d.win_snap = 0;
+                    } else if (d.drag_kind == 2) {
+                        apply_slider(&d, d.drag_slider, d.input.x, 0);
+                    } else if (d.drag_kind == 3) {
+                        int nw = d.input.x - d.win_x;
+                        int nh = d.input.y - d.win_y;
+                        if (nw < 480) nw = 480;
+                        if (nw > d.sw - 32) nw = d.sw - 32;
+                        if (nh < 340) nh = 340;
+                        if (nh > d.sh - 60) nh = d.sh - 60;
+                        d.win_w = nw;
+                        d.win_h = nh;
+                        d.win_snap = 0;
+                    }
+                }
+                if (d.input.released_left) {
+                    if (d.drag_kind == 2) save_settings(&d);
+                    d.drag_kind = 0;
                     d.dragging = 0;
-                } else if (d.dragging && d.input.btn_left) {
-                    d.win_x = d.input.x - d.drag_ox;
-                    d.win_y = d.input.y - d.drag_oy;
-                    if (d.win_y < 30) d.win_y = 30;
                 }
-                if (d.input.clicked_right)
-                    handle_pointer_click(&d, d.input.x, d.input.y, 1);
-                if (d.input.last_key == NX_KEY_ESC) {
-                    d.active_menu = 0; d.ctx_open = 0; d.spotlight_open = 0; d.ql_open = 0; d.cc_open = 0;
-                } else if ((d.input.mod_meta || d.input.mod_ctrl) && d.input.last_key == NX_KEY_SPACE) {
-                    d.spotlight_open = !d.spotlight_open;
-                } else if ((d.input.mod_meta || d.input.mod_ctrl) && d.input.last_key == NX_KEY_COMMA) {
-                    d.app = APP_SETTINGS;
-                } else if ((d.input.mod_meta || d.input.mod_ctrl) && d.input.last_key == NX_KEY_W) {
-                    d.app = APP_NONE;
+                if (d.input.wheel_delta != 0 && !d.locked && d.app == APP_FILES &&
+                    d.input.x >= d.win_x && d.input.x <= d.win_x + d.win_w &&
+                    d.input.y >= d.win_y && d.input.y <= d.win_y + d.win_h) {
+                    int lines = d.input.wheel_delta * 3;
+                    if (!d.natural_scroll) lines = -lines;
+                    scroll_files(&d, lines);
                 }
+                if (d.input.last_key != 0 || d.input.char_count > 0)
+                    handle_keyboard_input(&d);
                 t0 = now_ms();
                 d.frame++;
                 render_frame(&d);
@@ -2516,7 +4157,7 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
         if (nx_strcmp(cmdline, "q") == 0 || nx_strcmp(cmdline, "quit") == 0 || nx_strcmp(cmdline, "exit") == 0) {
             char line[192];
             nx_ulong pos = 0;
-            nx_append(line, sizeof(line), &pos, "NEXORA-DESKTOP: exit");
+            nx_append(line, sizeof(line), &pos, "MAWAX-DESKTOP: exit");
             append_kv_num(line, sizeof(line), &pos, "frames", d.frame);
             append_kv(line, sizeof(line), &pos, "app", app_name(d.app));
             append_kv(line, sizeof(line), &pos, "theme", theme_name_at(d.theme));
@@ -2526,9 +4167,14 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
         }
 
         if (nx_strcmp(cmdline, "l") == 0 || nx_strcmp(cmdline, "lock") == 0) {
-            d.locked = 1; set_last(&d, "SESSION LOCKED");
+            lock_session(&d);
         } else if (nx_strcmp(cmdline, "unlock") == 0) {
-            d.locked = 0; set_last(&d, "SESSION UNLOCKED");
+            unlock_session(&d);
+        } else if (nx_strcmp(cmdline, "state") == 0) {
+            /* State introspection must also work while the lock screen is up
+             * (automation/tests need to confirm the lock actually engaged). */
+            log_state(&d);
+            set_last(&d, "STATE");
         } else if (d.locked) {
             set_last(&d, "LOCKED");
         } else if (nx_strcmp(cmdline, "0") == 0 || nx_strcmp(cmdline, "close") == 0) {
@@ -2647,8 +4293,11 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
                 set_last(&d, "EXTERNAL APP FAILED");
         } else if (nx_startswith(cmdline, "cd ")) {
             d.app = APP_FILES;
+            d.focus = FOCUS_NONE;
             if (nx_strcmp(cmdline + 3, "home") == 0) (void)nx_strlcpy(d.files_dir, d.home, sizeof(d.files_dir));
             else if (nx_is_dir(cmdline + 3)) (void)nx_strlcpy(d.files_dir, cmdline + 3, sizeof(d.files_dir));
+            d.file_scroll = 0;
+            d.file_sel = -1;
             set_last(&d, "FILES DIR UPDATED");
         } else if (nx_startswith(cmdline, "move ")) {
             const char *p = cmdline + 5;
@@ -2793,13 +4442,13 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
             set_last(&d, d.lite_active ? "LITE MODE ON" : "LITE MODE OFF");
         } else if (nx_strcmp(cmdline, "screenshot") == 0) {
             if (save_screenshot_ppm(&d) == 0) {
-                push_notification(&d, "Screenshot Saved", "Saved to Pictures/nexora-shot.ppm");
+                push_notification(&d, "Screenshot Saved", "Saved to Pictures/mawax-shot.ppm");
                 set_last(&d, "SCREENSHOT SAVED");
             } else {
                 set_last(&d, "SCREENSHOT FAILED");
             }
         } else if ((next_app = command_app(cmdline)) >= 0) {
-            d.app = next_app; set_last(&d, window_title(d.app));
+            d.app = next_app; d.focus = FOCUS_NONE; set_last(&d, window_title(d.app));
         } else {
             char msg[64]; nx_ulong pos = 0;
             nx_append(msg, sizeof(msg), &pos, "UNKNOWN COMMAND: "); nx_append(msg, sizeof(msg), &pos, cmdline);
@@ -2816,7 +4465,8 @@ __attribute__((noreturn)) void desktop_main(long argc, char **argv)
 
     nx_input_close(&d.input);
     nx_wall_cache_free(&d.wall);
-    nx_gfx_close(&d.fb);
+    nx_canvas_close(&d.canvas);
+    nx_gfx_close(&d.real_fb);
     (void)nx_syscall1(NX_SYS_exit, 0);
     for (;;) ;
 }
