@@ -1,14 +1,14 @@
 /*
- * NEXORA OS - system manager (PID 1) for Phase 2
+ * MAWAX OS - system manager (PID 1) for Phase 2
  *
  * Replaces the bring-up PID 1 after switch_root. Responsibilities:
  *   - ensure pseudo-filesystems and tmpfs runtime directories are mounted
  *   - mount securityfs and efivarfs for Secure Boot / lockdown reporting
- *   - set the hostname to "nexora"
- *   - read service definitions from /etc/nexora/services.conf
+ *   - set the hostname to "mawax"
+ *   - read service definitions from /etc/mawax/services.conf
  *   - run oneshot services to completion and supervise daemon services,
  *     restarting daemons that exit
- *   - print the NEXORA text-mode banner, service logs and readiness marker
+ *   - print the MAWAX text-mode banner, service logs and readiness marker
  *   - reap orphaned children forever (PID 1 must never exit)
  *
  * Service config format: "<name> <oneshot|daemon> <absolute-exec-path>"
@@ -17,11 +17,11 @@
  * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include "nexora_user.h"
-#include "nexora_seccomp.h"
+#include "mawax_user.h"
+#include "mawax_seccomp.h"
 
-#define PREFIX "nexora-init"
-#define SERVICES_CONFIG "/etc/nexora/services.conf"
+#define PREFIX "mawax-init"
+#define SERVICES_CONFIG "/etc/mawax/services.conf"
 
 #define NX_MAX_SERVICES 16
 #define NX_NAME_MAX 32
@@ -88,7 +88,7 @@ static void log_service_status(const char *name, int status, int expected)
 
 /*
  * Installed once in PID 1 before any service is spawned. The filter is
- * inherited by every NEXORA userspace process and cannot be removed.
+ * inherited by every MAWAX userspace process and cannot be removed.
  * This is the default-deny network policy at the kernel boundary; combined
  * with no NIC drivers, QEMU -nic none and per-application sandbox stacking,
  * userland has no way to create or use sockets.
@@ -316,14 +316,14 @@ static void mount_runtime_filesystems(void)
     (void)nx_mount("devpts", "/dev/pts", "devpts",
                    NX_MS_NOSUID | NX_MS_NOEXEC, "gid=5,mode=620,ptmxmode=0666");
 
-    /* Optional: only available on UEFI systems. Mounted under /run/nexora
+    /* Optional: only available on UEFI systems. Mounted under /run/mawax
      * (tmpfs) so the mount points can always be created; failures are
      * non-fatal and reported as "unavailable" by the boot-report service. */
-    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/nexora", 0755);
-    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/nexora/security", 0755);
-    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/nexora/efivars", 0755);
+    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/mawax", 0755);
+    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/mawax/security", 0755);
+    (void)nx_syscall2(NX_SYS_mkdir, (long)"/run/mawax/efivars", 0755);
 
-    ret = nx_mount("securityfs", "/run/nexora/security", "securityfs",
+    ret = nx_mount("securityfs", "/run/mawax/security", "securityfs",
                    NX_MS_NOSUID | NX_MS_NODEV | NX_MS_NOEXEC, NULL);
     if (ret < 0) {
         char message[160];
@@ -337,7 +337,7 @@ static void mount_runtime_filesystems(void)
         log_msg(message);
     }
 
-    ret = nx_mount("efivarfs", "/run/nexora/efivars", "efivarfs",
+    ret = nx_mount("efivarfs", "/run/mawax/efivars", "efivarfs",
                    NX_MS_NOSUID | NX_MS_NODEV | NX_MS_NOEXEC, NULL);
     if (ret < 0) {
         char message[160];
@@ -361,20 +361,20 @@ static void print_banner(void)
     nx_ulong pos;
 
     release[0] = '\0';
-    release_len = nx_read_file("/etc/nexora-release", release,
+    release_len = nx_read_file("/etc/mawax-release", release,
                                sizeof(release));
     if (release_len > 0)
         (void)nx_trim_trailing(release, release_len);
     if (release[0] == '\0')
         (void)nx_strlcpy(release,
-                         "NEXORA OS\nIndependent Linux-based Operating System",
+                         "MAWAX OS\nIndependent Linux-based Operating System",
                          sizeof(release));
 
     /* Clear the framebuffer terminal only; keep serial clean. */
     nx_puts_fd(con.display, "\033[2J\033[H");
 
     nx_console_write(&con, release);
-    nx_console_write(&con, "\n\nStarting NEXORA system manager...\n");
+    nx_console_write(&con, "\n\nStarting MAWAX system manager...\n");
 
     if (nx_syscall1(NX_SYS_uname, (long)&uts) == 0) {
         pos = 0;
@@ -388,7 +388,7 @@ static void print_banner(void)
         nx_console_write(&con, line);
     }
 
-    nx_console_write(&con, "Init: nexora-init (PID 1, system manager)\n");
+    nx_console_write(&con, "Init: mawax-init (PID 1, system manager)\n");
 }
 
 static void run_oneshots(void)
@@ -446,22 +446,44 @@ static void start_daemons(void)
     }
 }
 
+static void spawn_netd_if_present(void)
+{
+    if (!nx_path_exists("/usr/libexec/mawax-netd"))
+        return;
+    {
+        char *const argv[] = { "/usr/libexec/mawax-netd", NULL };
+        char *const envp[] = { "PATH=/sbin:/usr/sbin:/bin:/usr/bin", "HOME=/", NULL };
+        long pid = nx_fork();
+        if (pid == 0) {
+            (void)nx_execve("/usr/libexec/mawax-netd", argv, envp);
+            (void)nx_syscall1(NX_SYS_exit, 127);
+            for (;;)
+                ;
+        }
+        if (pid > 0)
+            log_msg("started isolated network daemon mawax-netd");
+    }
+}
+
 __attribute__((noreturn, used)) void _start(void)
 {
     nx_console_init(&con);
 
     mount_runtime_filesystems();
-    (void)nx_syscall2(NX_SYS_sethostname, (long)"nexora", 6);
+    (void)nx_syscall2(NX_SYS_sethostname, (long)"mawax", 6);
+
+    /* Spawn isolated network daemon BEFORE default-deny seccomp lock. */
+    spawn_netd_if_present();
 
     /* Enforce default-deny networking for every process spawned below. */
     if (install_default_deny_network() != 0)
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: network policy");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: network policy");
 
     print_banner();
 
     if (load_services() != 0) {
         log_msg("ERROR: no usable service definitions; boot cannot continue");
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: service configuration");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: service configuration");
     }
 
     run_oneshots();
@@ -477,7 +499,7 @@ __attribute__((noreturn, used)) void _start(void)
 
     start_daemons();
 
-    nx_puts_fd(con.serial, "\nNEXORA SYSTEM READY\n");
+    nx_puts_fd(con.serial, "\nMAWAX SYSTEM READY\n");
 
     /* PID 1 main loop: reap children, restart daemons that exit. */
     for (;;) {
