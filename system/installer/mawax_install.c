@@ -1,7 +1,7 @@
 /*
- * NEXORA OS - nexora-install (Phase 6A)
+ * MAWAX OS - mawax-install (Phase 6A)
  *
- * Freestanding interactive installer carried by the NEXORA live ISO:
+ * Freestanding interactive installer carried by the MAWAX live ISO:
  *   1. Lists candidate target block devices from /sys/block
  *   2. Prompts for target disk, new user username and password (no-echo)
  *      and explicit YES confirmation
@@ -9,7 +9,7 @@
  *      Linux ext4 root partition) with IEEE CRC32 checksums and random GUIDs
  *   4. Formats Partition 1 as FAT32, mounts vfat and installs the signed
  *      kernel EFI stub to /EFI/BOOT/BOOTX64.EFI
- *   5. Writes the NEXORA ext4 root filesystem to Partition 2, mounts it,
+ *   5. Writes the MAWAX ext4 root filesystem to Partition 2, mounts it,
  *      enrolls the new Argon2id account (replacing fixed development
  *      credentials), creates the user home directory (1000:1000) and sets
  *      the desktop session
@@ -18,11 +18,11 @@
  * Raw Linux x86_64 syscalls only; no libc. Uses pinned PHC Argon2id.
  */
 
-#include "nexora_argon2.h"
+#include "mawax_argon2.h"
 
-#define ISO_BOOT_EFI "/media/iso/nexora/BOOTX64.EFI"
-#define ISO_ROOTFS   "/media/iso/nexora/rootfs.ext4"
-#define EFIVAR_DIR   "/run/nexora/efivars"
+#define ISO_BOOT_EFI "/media/iso/mawax/BOOTX64.EFI"
+#define ISO_ROOTFS   "/media/iso/mawax/rootfs.ext4"
+#define EFIVAR_DIR   "/run/mawax/efivars"
 
 #define NX_BLKRRPART    0x125FUL
 #define NX_BLKGETSIZE64 0x80081272UL
@@ -202,7 +202,7 @@ static void list_candidate_disks(void)
     int dir_fd = nx_open("/sys/block", NX_O_RDONLY | NX_O_DIRECTORY | NX_O_CLOEXEC);
     int found = 0;
 
-    nx_puts_fd(1, "NEXORA-INSTALL: detected target disks:\n");
+    nx_puts_fd(1, "MAWAX-INSTALL: detected target disks:\n");
     if (dir_fd < 0)
         return;
 
@@ -328,7 +328,7 @@ static int write_gpt_layout(const char *disk, uint64_t disk_bytes,
     put_le64(entries + 32, ESP_START_LBA);
     put_le64(entries + 40, ESP_START_LBA + ESP_SECTORS - 1UL);
     put_le64(entries + 48, 0UL);
-    write_utf16le(entries + 56, "NEXORA_ESP", 36);
+    write_utf16le(entries + 56, "MAWAX_ESP", 36);
 
     /* Entry 1: Linux Root Slot A (72 MiB) */
     memcpy(entries + 128 + 0, type_linux, 16);
@@ -336,7 +336,7 @@ static int write_gpt_layout(const char *disk, uint64_t disk_bytes,
     put_le64(entries + 128 + 32, SLOT_A_START_LBA);
     put_le64(entries + 128 + 40, SLOT_A_START_LBA + SLOT_A_SECTORS - 1UL);
     put_le64(entries + 128 + 48, 0UL);
-    write_utf16le(entries + 128 + 56, "NEXORA_ROOT_A", 36);
+    write_utf16le(entries + 128 + 56, "MAWAX_ROOT_A", 36);
 
     /* Entry 2: Linux Root Slot B (Recovery / A-B update slot) */
     memcpy(entries + 256 + 0, type_linux, 16);
@@ -344,7 +344,7 @@ static int write_gpt_layout(const char *disk, uint64_t disk_bytes,
     put_le64(entries + 256 + 32, SLOT_B_START_LBA);
     put_le64(entries + 256 + 40, last_usable);
     put_le64(entries + 256 + 48, 0UL);
-    write_utf16le(entries + 256 + 56, "NEXORA_ROOT_B", 36);
+    write_utf16le(entries + 256 + 56, "MAWAX_ROOT_B", 36);
 
     entries_crc = crc32_ieee(entries, sizeof(entries));
 
@@ -449,7 +449,7 @@ static int format_fat32_esp(const char *part_dev)
     vbr[0] = 0xEB;
     vbr[1] = 0x58;
     vbr[2] = 0x90;
-    memcpy(vbr + 3, "NEXORA  ", 8);
+    memcpy(vbr + 3, "MAWAX  ", 8);
     put_le16(vbr + 11, 512U);
     vbr[13] = 1U;
     put_le16(vbr + 14, (uint16_t)rsvd);
@@ -471,7 +471,7 @@ static int format_fat32_esp(const char *part_dev)
     vbr[64] = 0x80U;
     vbr[66] = 0x29U;
     put_le32(vbr + 67, 0x4E584F53U);
-    memcpy(vbr + 71, "NEXORA_ESP ", 11);
+    memcpy(vbr + 71, "MAWAX_ESP ", 11);
     memcpy(vbr + 82, "FAT32   ", 8);
     vbr[510] = 0x55;
     vbr[511] = 0xAA;
@@ -531,7 +531,7 @@ static int create_uefi_boot_entry(const unsigned char esp_guid[16])
         EFIVAR_DIR "/Boot0001-8be4df61-93ca-11d2-aa0d-00e098032b8c";
     const char *bootorder_path =
         EFIVAR_DIR "/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c";
-    const char *desc = "NEXORA OS";
+    const char *desc = "MAWAX OS";
     const char *efi_path = "\\EFI\\BOOT\\BOOTX64.EFI";
     unsigned char buf[256];
     unsigned char order_in[128];
@@ -629,7 +629,7 @@ static int create_uefi_boot_entry(const unsigned char esp_guid[16])
     return 0;
 }
 
-__attribute__((used)) void nexora_main(long argc, char **argv)
+__attribute__((used)) void mawax_main(long argc, char **argv)
 {
     char disk[64];
     char user[40];
@@ -646,25 +646,36 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
     int eof = 0;
     int fd;
 
-    (void)argc;
-    (void)argv;
+    int batch = 0;
+
+    if (argc == 5 && nx_strcmp(argv[1], "--batch") == 0) {
+        batch = 1;
+        (void)nx_strlcpy(disk, argv[2], sizeof(disk));
+        (void)nx_strlcpy(user, argv[3], sizeof(user));
+        (void)nx_strlcpy(pass1, argv[4], sizeof(pass1));
+    }
 
     if (nx_geteuid() != 0) {
-        nx_puts_fd(2, "NEXORA-INSTALL: error: installer requires root\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: installer requires root\n");
         exit_now(1);
     }
 
     if (!nx_path_exists(ISO_BOOT_EFI) || !nx_path_exists(ISO_ROOTFS)) {
-        nx_puts_fd(2, "NEXORA-INSTALL: error: installer media not found under /media/iso/nexora\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: installer media not found under /media/iso/mawax\n");
         exit_now(1);
     }
 
-    nx_puts_fd(1, "\n=== NEXORA OS Installer (Phase 6A) ===\n");
+    nx_puts_fd(1, "\n=== MAWAX OS Installer (Phase 6A) ===\n");
     list_candidate_disks();
 
-    nx_puts_fd(1, "Target disk (e.g. /dev/vda): ");
-    if (nx_read_line(0, disk, sizeof(disk), &eof) <= 0 || !nx_startswith(disk, "/dev/")) {
-        nx_puts_fd(2, "NEXORA-INSTALL: error: invalid target disk\n");
+    if (!batch) {
+        nx_puts_fd(1, "Target disk (e.g. /dev/vda): ");
+        if (nx_read_line(0, disk, sizeof(disk), &eof) <= 0 || !nx_startswith(disk, "/dev/")) {
+            nx_puts_fd(2, "MAWAX-INSTALL: error: invalid target disk\n");
+            exit_now(2);
+        }
+    } else if (!nx_startswith(disk, "/dev/")) {
+        nx_puts_fd(2, "MAWAX-INSTALL: error: invalid target disk\n");
         exit_now(2);
     }
 
@@ -672,53 +683,61 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
     if (fd < 0 || nx_ioctl(fd, NX_BLKGETSIZE64, (unsigned long)&disk_bytes) != 0) {
         if (fd >= 0)
             nx_close(fd);
-        nx_puts_fd(2, "NEXORA-INSTALL: error: cannot open target disk\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: cannot open target disk\n");
         exit_now(2);
     }
     nx_close(fd);
     if (disk_bytes < MIN_DISK_BYTES) {
-        nx_puts_fd(2, "NEXORA-INSTALL: error: target disk must be at least 128 MiB\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: target disk must be at least 128 MiB\n");
         exit_now(2);
     }
 
-    nx_puts_fd(1, "Create username: ");
-    if (nx_read_line(0, user, sizeof(user), &eof) <= 0 || !valid_username(user)) {
-        nx_puts_fd(2, "NEXORA-INSTALL: error: invalid username (use lowercase letters/digits, not root)\n");
-        exit_now(2);
-    }
+    if (!batch) {
+        nx_puts_fd(1, "Create username: ");
+        if (nx_read_line(0, user, sizeof(user), &eof) <= 0 || !valid_username(user)) {
+            nx_puts_fd(2, "MAWAX-INSTALL: error: invalid username (use lowercase letters/digits, not root)\n");
+            exit_now(2);
+        }
 
-    (void)nx_tty_set_echo(0, 0);
-    nx_puts_fd(1, "Password: ");
-    (void)nx_read_line(0, pass1, sizeof(pass1), &eof);
-    nx_puts_fd(1, "\nConfirm password: ");
-    (void)nx_read_line(0, pass2, sizeof(pass2), &eof);
-    (void)nx_tty_set_echo(0, 1);
-    nx_puts_fd(1, "\n");
+        (void)nx_tty_set_echo(0, 0);
+        nx_puts_fd(1, "Password: ");
+        (void)nx_read_line(0, pass1, sizeof(pass1), &eof);
+        nx_puts_fd(1, "\nConfirm password: ");
+        (void)nx_read_line(0, pass2, sizeof(pass2), &eof);
+        (void)nx_tty_set_echo(0, 1);
+        nx_puts_fd(1, "\n");
 
-    if (pass1[0] == '\0' || nx_strcmp(pass1, pass2) != 0) {
-        wipe(pass1, sizeof(pass1));
+        if (pass1[0] == '\0' || nx_strcmp(pass1, pass2) != 0) {
+            wipe(pass1, sizeof(pass1));
+            wipe(pass2, sizeof(pass2));
+            nx_puts_fd(2, "MAWAX-INSTALL: error: password empty or mismatch\n");
+            exit_now(2);
+        }
         wipe(pass2, sizeof(pass2));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: password empty or mismatch\n");
-        exit_now(2);
-    }
-    wipe(pass2, sizeof(pass2));
 
-    nx_puts_fd(1, "Confirm erase and install to ");
-    nx_puts_fd(1, disk);
-    nx_puts_fd(1, " (type YES): ");
-    if (nx_read_line(0, confirm, sizeof(confirm), &eof) <= 0 ||
-        nx_strcmp(confirm, "YES") != 0) {
-        wipe(pass1, sizeof(pass1));
-        nx_puts_fd(1, "NEXORA-INSTALL: aborted by user\n");
-        exit_now(1);
+        nx_puts_fd(1, "Confirm erase and install to ");
+        nx_puts_fd(1, disk);
+        nx_puts_fd(1, " (type YES): ");
+        if (nx_read_line(0, confirm, sizeof(confirm), &eof) <= 0 ||
+            nx_strcmp(confirm, "YES") != 0) {
+            wipe(pass1, sizeof(pass1));
+            nx_puts_fd(1, "MAWAX-INSTALL: aborted by user\n");
+            exit_now(1);
+        }
+    } else {
+        if (!valid_username(user) || pass1[0] == '\0') {
+            wipe(pass1, sizeof(pass1));
+            nx_puts_fd(2, "MAWAX-INSTALL: error: invalid batch username or empty password\n");
+            exit_now(2);
+        }
     }
 
-    nx_puts_fd(1, "NEXORA-INSTALL: writing GPT partition table to ");
+    nx_puts_fd(1, "MAWAX-INSTALL: writing GPT partition table to ");
     nx_puts_fd(1, disk);
     nx_puts_fd(1, "\n");
     if (write_gpt_layout(disk, disk_bytes, esp_guid) != 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to write GPT layout\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to write GPT layout\n");
         exit_now(1);
     }
 
@@ -728,38 +747,38 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
     if (wait_for_path(p1, 5000) != 0 || wait_for_path(p2, 5000) != 0 ||
         wait_for_path(p3, 5000) != 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: kernel did not expose GPT partitions\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: kernel did not expose GPT partitions\n");
         exit_now(1);
     }
 
-    nx_puts_fd(1, "NEXORA-INSTALL: formatting ESP ");
+    nx_puts_fd(1, "MAWAX-INSTALL: formatting ESP ");
     nx_puts_fd(1, p1);
     nx_puts_fd(1, " as FAT32\n");
     if (format_fat32_esp(p1) != 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to format FAT32 ESP\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to format FAT32 ESP\n");
         exit_now(1);
     }
 
     (void)nx_mkdir("/mnt", 0755);
-    (void)nx_mkdir("/mnt/nexora-esp", 0755);
-    if (nx_mount(p1, "/mnt/nexora-esp", "vfat", 0, NULL) < 0) {
+    (void)nx_mkdir("/mnt/mawax-esp", 0755);
+    if (nx_mount(p1, "/mnt/mawax-esp", "vfat", 0, NULL) < 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to mount ESP as vfat\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to mount ESP as vfat\n");
         exit_now(1);
     }
-    if (nx_mkdir("/mnt/nexora-esp/EFI", 0755) != 0 ||
-        nx_mkdir("/mnt/nexora-esp/EFI/BOOT", 0755) != 0 ||
-        nx_mkdir("/mnt/nexora-esp/EFI/NEXORA", 0755) != 0 ||
-        copy_stream(ISO_BOOT_EFI, "/mnt/nexora-esp/EFI/BOOT/BOOTX64.EFI",
+    if (nx_mkdir("/mnt/mawax-esp/EFI", 0755) != 0 ||
+        nx_mkdir("/mnt/mawax-esp/EFI/BOOT", 0755) != 0 ||
+        nx_mkdir("/mnt/mawax-esp/EFI/MAWAX", 0755) != 0 ||
+        copy_stream(ISO_BOOT_EFI, "/mnt/mawax-esp/EFI/BOOT/BOOTX64.EFI",
                     NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC, 0644) != 0) {
-        (void)nx_umount2("/mnt/nexora-esp", 0);
+        (void)nx_umount2("/mnt/mawax-esp", 0);
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to install BOOTX64.EFI\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to install BOOTX64.EFI\n");
         exit_now(1);
     }
     /* Write A/B slot metadata (active=A, tries=0, recovery=0). */
-    fd = nx_open_mode("/mnt/nexora-esp/EFI/NEXORA/slot.conf",
+    fd = nx_open_mode("/mnt/mawax-esp/EFI/MAWAX/slot.conf",
                       NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC,
                       0644);
     if (fd >= 0) {
@@ -769,22 +788,22 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         nx_close(fd);
     }
     nx_sync();
-    (void)nx_umount2("/mnt/nexora-esp", 0);
-    nx_puts_fd(1, "NEXORA-INSTALL: esp formatted and EFI/BOOT/BOOTX64.EFI installed\n");
+    (void)nx_umount2("/mnt/mawax-esp", 0);
+    nx_puts_fd(1, "MAWAX-INSTALL: esp formatted and EFI/BOOT/BOOTX64.EFI installed\n");
 
-    nx_puts_fd(1, "NEXORA-INSTALL: writing root filesystem to ");
+    nx_puts_fd(1, "MAWAX-INSTALL: writing root filesystem to ");
     nx_puts_fd(1, p2);
     nx_puts_fd(1, "\n");
     if (copy_stream(ISO_ROOTFS, p2, NX_O_WRONLY, 0) != 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to write rootfs to partition 2\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to write rootfs to partition 2\n");
         exit_now(1);
     }
 
-    (void)nx_mkdir("/mnt/nexora-target", 0755);
-    if (nx_mount(p2, "/mnt/nexora-target", "ext4", 0, NULL) < 0) {
+    (void)nx_mkdir("/mnt/mawax-target", 0755);
+    if (nx_mount(p2, "/mnt/mawax-target", "ext4", 0, NULL) < 0) {
         wipe(pass1, sizeof(pass1));
-        nx_puts_fd(2, "NEXORA-INSTALL: error: failed to mount installed ext4 root\n");
+        nx_puts_fd(2, "MAWAX-INSTALL: error: failed to mount installed ext4 root\n");
         exit_now(1);
     }
 
@@ -794,8 +813,8 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
                          NX_ARGON2_DEFAULT_P, phc, sizeof(phc)) != 0 ||
         nx_argon2id_verify(phc, pass1) != 1) {
         wipe(pass1, sizeof(pass1));
-        (void)nx_umount2("/mnt/nexora-target", 0);
-        nx_puts_fd(2, "NEXORA-INSTALL: error: Argon2id password enrollment failed\n");
+        (void)nx_umount2("/mnt/mawax-target", 0);
+        nx_puts_fd(2, "MAWAX-INSTALL: error: Argon2id password enrollment failed\n");
         exit_now(1);
     }
     wipe(pass1, sizeof(pass1));
@@ -807,7 +826,7 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         nx_ulong pos = 0;
 
         nx_append(users_buf, sizeof(users_buf), &pos,
-                  "# NEXORA OS installed account database (Phase 6A)\n");
+                  "# MAWAX OS installed account database (Phase 6A)\n");
         nx_append(users_buf, sizeof(users_buf), &pos,
                   "# Format: <name>:<uid>:<gid>:<home>:<PHC Argon2id string>\n");
         nx_append(users_buf, sizeof(users_buf), &pos, user);
@@ -818,31 +837,31 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         nx_append(users_buf, sizeof(users_buf), &pos, "\n");
         wipe(phc, sizeof(phc));
 
-        fd = nx_open_mode("/mnt/nexora-target/etc/nexora/users.conf",
+        fd = nx_open_mode("/mnt/mawax-target/etc/mawax/users.conf",
                           NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC,
                           0600);
         if (fd < 0 || write_all(fd, users_buf, pos) != 0) {
             if (fd >= 0)
                 nx_close(fd);
             wipe(users_buf, sizeof(users_buf));
-            (void)nx_umount2("/mnt/nexora-target", 0);
-            nx_puts_fd(2, "NEXORA-INSTALL: error: failed to write users.conf\n");
+            (void)nx_umount2("/mnt/mawax-target", 0);
+            nx_puts_fd(2, "MAWAX-INSTALL: error: failed to write users.conf\n");
             exit_now(1);
         }
         (void)nx_fsync(fd);
         nx_close(fd);
         wipe(users_buf, sizeof(users_buf));
         (void)nx_syscall2(NX_SYS_chmod,
-                          (long)"/mnt/nexora-target/etc/nexora/users.conf",
+                          (long)"/mnt/mawax-target/etc/mawax/users.conf",
                           0600);
 
         pos = 0;
-        nx_append(home_path, sizeof(home_path), &pos, "/mnt/nexora-target/home/");
+        nx_append(home_path, sizeof(home_path), &pos, "/mnt/mawax-target/home/");
         nx_append(home_path, sizeof(home_path), &pos, user);
         (void)nx_mkdir(home_path, 0755);
         (void)nx_chown(home_path, 1000, 1000);
 
-        fd = nx_open_mode("/mnt/nexora-target/etc/nexora/session.conf",
+        fd = nx_open_mode("/mnt/mawax-target/etc/mawax/session.conf",
                           NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC,
                           0644);
         if (fd >= 0) {
@@ -857,7 +876,7 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         nx_append(meta_buf, sizeof(meta_buf), &pos, "\nuser=");
         nx_append(meta_buf, sizeof(meta_buf), &pos, user);
         nx_append(meta_buf, sizeof(meta_buf), &pos, "\n");
-        fd = nx_open_mode("/mnt/nexora-target/etc/nexora/installed.conf",
+        fd = nx_open_mode("/mnt/mawax-target/etc/mawax/installed.conf",
                           NX_O_WRONLY | NX_O_CREAT | NX_O_TRUNC | NX_O_CLOEXEC,
                           0644);
         if (fd >= 0) {
@@ -866,26 +885,26 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
             nx_close(fd);
         }
 
-        (void)nx_unlink("/mnt/nexora-target/var/lib/nexora/boot-count");
+        (void)nx_unlink("/mnt/mawax-target/var/lib/mawax/boot-count");
     }
 
     nx_sync();
-    (void)nx_umount2("/mnt/nexora-target", 0);
+    (void)nx_umount2("/mnt/mawax-target", 0);
     /* Mirror the enrolled Slot A rootfs into Slot B as initial A/B recovery slot. */
     if (copy_stream(p2, p3, NX_O_WRONLY, 0) == 0)
-        nx_puts_fd(1, "NEXORA-INSTALL: A/B slot B initialized from enrolled slot A\n");
-    nx_puts_fd(1, "NEXORA-INSTALL: rootfs written and account enrolled user=");
+        nx_puts_fd(1, "MAWAX-INSTALL: A/B slot B initialized from enrolled slot A\n");
+    nx_puts_fd(1, "MAWAX-INSTALL: rootfs written and account enrolled user=");
     nx_puts_fd(1, user);
     nx_puts_fd(1, "\n");
 
     if (create_uefi_boot_entry(esp_guid) == 0) {
-        nx_puts_fd(1, "NEXORA-INSTALL: uefi boot entry created Boot0001\n");
+        nx_puts_fd(1, "MAWAX-INSTALL: uefi boot entry created Boot0001\n");
     } else {
-        nx_puts_fd(1, "NEXORA-INSTALL: warning: efivarfs write unavailable; fallback EFI/BOOT/BOOTX64.EFI remains active\n");
+        nx_puts_fd(1, "MAWAX-INSTALL: warning: efivarfs write unavailable; fallback EFI/BOOT/BOOTX64.EFI remains active\n");
     }
 
     nx_sync();
-    nx_puts_fd(1, "NEXORA-INSTALL: complete target=");
+    nx_puts_fd(1, "MAWAX-INSTALL: complete target=");
     nx_puts_fd(1, disk);
     nx_puts_fd(1, " user=");
     nx_puts_fd(1, user);
@@ -900,7 +919,7 @@ __attribute__((naked, noreturn)) void _start(void)
         "mov (%%rsp), %%rdi\n"
         "lea 8(%%rsp), %%rsi\n"
         "and $-16, %%rsp\n"
-        "call nexora_main\n"
+        "call mawax_main\n"
         "1: jmp 1b\n"
         :
         :
