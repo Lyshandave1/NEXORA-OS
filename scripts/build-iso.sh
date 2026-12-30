@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Build the Phase 3 NEXORA OS UEFI-bootable ISO.
+# Build the Phase 3 MAWAX OS UEFI-bootable ISO.
 #
 # The ISO carries:
 #   - a FAT16 El Torito UEFI boot image whose EFI/BOOT/BOOTX64.EFI is the
-#     pinned Linux kernel EFI stub signed with the NEXORA development db key
-#     (build/nexora.iso, Secure Boot ready)
-#   - an unsigned companion build/nexora-unsigned.iso used only for negative
+#     pinned Linux kernel EFI stub signed with the MAWAX development db key
+#     (build/mawax.iso, Secure Boot ready)
+#   - an unsigned companion build/mawax-unsigned.iso used only for negative
 #     Secure Boot testing
-#   - /nexora/rootfs.ext4, the persistent NEXORA ext4 root filesystem image
+#   - /mawax/rootfs.ext4, the persistent MAWAX ext4 root filesystem image
 #
 # No host rootfs, WSL userland or distribution files are included. Only the
-# pinned Linux kernel, NEXORA freestanding system binaries/rootfs overlay and
+# pinned Linux kernel, MAWAX freestanding system binaries/rootfs overlay and
 # generated boot data enter the ISO.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -25,17 +25,17 @@ require_command sbsign
 require_command sbverify
 
 kernel_image="$ARTIFACT_DIR/kernel/bzImage"
-rootfs_image="$NEXORA_ROOTFS_IMAGE"
+rootfs_image="$MAWAX_ROOTFS_IMAGE"
 [[ -s "$kernel_image" ]] || die "kernel image missing: $kernel_image (run: make kernel)"
 [[ -s "$rootfs_image" ]] || die "root filesystem image missing: $rootfs_image (run: make rootfs)"
 
 ensure_secureboot_keys
 
-signed_image="$BUILD_DIR/nexora-bootx64-signed.efi"
-log "Signing kernel EFI stub with NEXORA Secure Boot db key"
-sbsign --key "$NEXORA_KEY_DIR/db.key" --cert "$NEXORA_KEY_DIR/db.crt" \
+signed_image="$BUILD_DIR/mawax-bootx64-signed.efi"
+log "Signing kernel EFI stub with MAWAX Secure Boot db key"
+sbsign --key "$MAWAX_KEY_DIR/db.key" --cert "$MAWAX_KEY_DIR/db.crt" \
     --output "$signed_image" "$kernel_image"
-sbverify --cert "$NEXORA_KEY_DIR/db.crt" "$signed_image" >/dev/null \
+sbverify --cert "$MAWAX_KEY_DIR/db.crt" "$signed_image" >/dev/null \
     || die "sbverify rejected the signed kernel image"
 
 build_efi_image() {
@@ -56,25 +56,25 @@ build_efi_image() {
     mcopy -i "$output" -- "$source_efi" ::/EFI/BOOT/BOOTX64.EFI
 }
 
-efi_signed="$BUILD_DIR/nexora-efi-signed.img"
-efi_unsigned="$BUILD_DIR/nexora-efi-unsigned.img"
-build_efi_image "$signed_image" "$efi_signed" "NEXORA_EFI"
-build_efi_image "$kernel_image" "$efi_unsigned" "NEXORA_UNS"
+efi_signed="$BUILD_DIR/mawax-efi-signed.img"
+efi_unsigned="$BUILD_DIR/mawax-efi-unsigned.img"
+build_efi_image "$signed_image" "$efi_signed" "MAWAX_EFI"
+build_efi_image "$kernel_image" "$efi_unsigned" "MAWAX_UNS"
 
-iso_stage="$NEXORA_ISO_STAGE"
+iso_stage="$MAWAX_ISO_STAGE"
 rm -rf -- "$iso_stage"
-mkdir -p -- "$iso_stage/boot" "$iso_stage/nexora"
-install -m 0644 -- "$rootfs_image" "$iso_stage/nexora/rootfs.ext4"
-install -m 0644 -- "$signed_image" "$iso_stage/nexora/BOOTX64.EFI"
-cat >"$iso_stage/NEXORA.txt" <<'EOF'
-NEXORA OS - Phase 6A development & installer image
+mkdir -p -- "$iso_stage/boot" "$iso_stage/mawax"
+install -m 0644 -- "$rootfs_image" "$iso_stage/mawax/rootfs.ext4"
+install -m 0644 -- "$signed_image" "$iso_stage/mawax/BOOTX64.EFI"
+cat >"$iso_stage/MAWAX.txt" <<'EOF'
+MAWAX OS - Phase 6A development & installer image
 Independent Linux-based Operating System
 
 This is a Phase 6A development ISO. It boots a signed pinned Linux 6.18.70
-EFI stub image through OVMF Secure Boot into the NEXORA stage 1 initramfs,
+EFI stub image through OVMF Secure Boot into the MAWAX stage 1 initramfs,
 supports booting an installed GPT ext4 disk, a raw ext4 test image, or live
-from this ISO (/nexora/rootfs.ext4 + /nexora/BOOTX64.EFI), and includes the
-freestanding NEXORA installer (nexora-install) for GPT partitioning, FAT32
+from this ISO (/mawax/rootfs.ext4 + /mawax/BOOTX64.EFI), and includes the
+freestanding MAWAX installer (mawax-install) for GPT partitioning, FAT32
 ESP installation, Argon2id user account enrollment and UEFI boot entry
 creation.
 EOF
@@ -100,6 +100,6 @@ build_iso() {
 }
 
 mkdir -p -- "$ARTIFACT_DIR"
-build_iso "$efi_signed" "$NEXORA_ISO" "NEXORA_OS" "$NEXORA_ISO.tmp"
-build_iso "$efi_unsigned" "$NEXORA_UNSIGNED_ISO" "NEXORA_OS_UNSIGNED" "$NEXORA_UNSIGNED_ISO.tmp"
-log "Signed kernel image verified with sbverify (NEXORA db certificate)"
+build_iso "$efi_signed" "$MAWAX_ISO" "MAWAX_OS" "$MAWAX_ISO.tmp"
+build_iso "$efi_unsigned" "$MAWAX_UNSIGNED_ISO" "MAWAX_OS_UNSIGNED" "$MAWAX_UNSIGNED_ISO.tmp"
+log "Signed kernel image verified with sbverify (MAWAX db certificate)"
