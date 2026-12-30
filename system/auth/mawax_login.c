@@ -1,37 +1,37 @@
 /*
- * NEXORA OS - nexora-login (Phase 3)
+ * MAWAX OS - mawax-login (Phase 3)
  *
- * Freestanding text-mode login program for the NEXORA serial console.
- * Reads account records from /etc/nexora/users.conf (root-owned, mode 0600)
+ * Freestanding text-mode login program for the MAWAX serial console.
+ * Reads account records from /etc/mawax/users.conf (root-owned, mode 0600)
  * and verifies passwords against standard PHC Argon2id strings using the
- * pinned PHC reference implementation (system/include/nexora_argon2.h).
+ * pinned PHC reference implementation (system/include/mawax_argon2.h).
  *
  * On success it drops to the account's gid/uid (setgid then setuid), changes
- * to the account's home directory and execs /usr/bin/nexora-sh. On failure
+ * to the account's home directory and execs /usr/bin/mawax-sh. On failure
  * it logs a deterministic marker and prompts again.
  *
  * Account file format: <name>:<uid>:<gid>:<home>:<argon2id-phc>
  * Development credentials in the M3 image are documented in docs/security.md;
  * production credential enrollment belongs to the deferred installer.
  *
- * Phase 5: when /etc/nexora/session.conf selects "desktop", login renders a
- * NEXORA-owned graphical login screen directly into /dev/fb0 (software
- * rendering, system/include/nexora_gfx.h) while still accepting the
+ * Phase 5: when /etc/mawax/session.conf selects "desktop", login renders a
+ * MAWAX-owned graphical login screen directly into /dev/fb0 (software
+ * rendering, system/include/mawax_gfx.h) while still accepting the
  * credentials over the serial console. After successful Argon2id
- * verification it drops privileges and execs /usr/bin/nexora-desktop, passing
+ * verification it drops privileges and execs /usr/bin/mawax-desktop, passing
  * the already-open framebuffer as fd 3 so the unprivileged desktop process
  * never needs raw access to /dev/fb0. The "shell" session keeps the original
  * text-mode behavior used by the M3/M4 regression tests.
  */
 
-#include "nexora_argon2.h"
-#include "nexora_gfx.h"
-#include "nexora_input.h"
+#include "mawax_argon2.h"
+#include "mawax_gfx.h"
+#include "mawax_input.h"
 
-#define USERS_CONF "/etc/nexora/users.conf"
-#define SESSION_CONF "/etc/nexora/session.conf"
-#define SHELL_PATH "/usr/bin/nexora-sh"
-#define DESKTOP_PATH "/usr/bin/nexora-desktop"
+#define USERS_CONF "/etc/mawax/users.conf"
+#define SESSION_CONF "/etc/mawax/session.conf"
+#define SHELL_PATH "/usr/bin/mawax-sh"
+#define DESKTOP_PATH "/usr/bin/mawax-desktop"
 
 struct nx_account {
     char name[32];
@@ -182,6 +182,7 @@ static int session_is_desktop(void)
 
 struct nx_login_screen {
     struct nx_fb *fb;
+    struct nx_canvas *canvas;
     int ox;
     int oy;
     int cursor_visible;
@@ -228,7 +229,7 @@ static void draw_login_screen(struct nx_login_screen *s, const char *user,
     nx_gfx_glow(s->fb, s->ox + 940, s->oy + 530, 360, NX_RGB(0x0E, 0x74, 0x90), 50);
 
     /* Minimal wordmark */
-    nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + 64, 3, text, "NEXORA");
+    nx_gfx_text12_center(s->fb, s->ox + cx, s->oy + 64, 3, text, "MAWAX OS");
 
     /* Frosted glass card with subtle neutral 1px rim (no bright colored border) */
     nx_gfx_blend_round_rect(s->fb, s->ox + card_x + 8, s->oy + card_y + 12,
@@ -289,7 +290,7 @@ static void draw_login_screen(struct nx_login_screen *s, const char *user,
     if (s->cursor_visible)
         nx_gfx_cursor(s->fb, s->ox + s->cx, s->oy + s->cy);
 
-    nx_gfx_heartbeat(s->fb);
+    nx_canvas_present(s->canvas);
 }
 
 static void tty_set_raw(int fd)
@@ -327,7 +328,9 @@ static int gui_poll_interactive(struct nx_login_screen *s, int tty0_fd,
         pfds[nfds].revents = 0;
         nfds++;
 
-        if (tty0_fd >= 0) {
+        /* Prefer decoded evdev keyboard events when a real keyboard exists;
+         * tty0 is the fallback for systems whose keys only reach the VT. */
+        if (tty0_fd >= 0 && !in->has_keyboard) {
             tty0_idx = (int)nfds;
             pfds[nfds].fd = tty0_fd;
             pfds[nfds].events = NX_POLLIN;
@@ -365,6 +368,31 @@ static int gui_poll_interactive(struct nx_login_screen *s, int tty0_fd,
                         if (ulen > 0)
                             return 1;
                         field = 0;
+                    }
+                }
+                /* Real evdev keyboard events (VMware / physical machines). */
+                if (in->has_keyboard) {
+                    if (in->last_key == NX_KEY_TAB) {
+                        field = field ? 0 : 1;
+                    } else if (in->last_key == NX_KEY_ENTER) {
+                        if (field == 0 && ulen > 0 && plen == 0) {
+                            field = 1;
+                        } else if (ulen > 0) {
+                            return 1;
+                        }
+                    } else if (in->last_key == NX_KEY_BACKSPACE) {
+                        if (field == 0 && ulen > 0) user[--ulen] = '\0';
+                        else if (field == 1 && plen > 0) pass[--plen] = '\0';
+                    }
+                    for (i = 0; i < in->char_count; i++) {
+                        char ch = in->chars[i];
+                        if (field == 0 && ulen + 1 < ucap) {
+                            user[ulen++] = ch;
+                            user[ulen] = '\0';
+                        } else if (field == 1 && plen + 1 < pcap) {
+                            pass[plen++] = ch;
+                            pass[plen] = '\0';
+                        }
                     }
                 }
                 draw_login_screen(s, user, (int)plen, field, 0);
@@ -410,11 +438,11 @@ static void render_login_stage(struct nx_login_screen *s, const char *stage,
 
     draw_login_screen(s, user, pass_len, stage_id, error);
     ms = now_ms() - t0;
-    nx_puts_fd(1, "NEXORA-GUI: screen stage=");
+    nx_puts_fd(1, "MAWAX-GUI: screen stage=");
     nx_puts_fd(1, stage);
-    print_number(" width=", s->fb->width, "");
-    print_number(" height=", s->fb->height, "");
-    print_number(" bpp=", s->fb->bpp, " logical=1280x720");
+    print_number(" width=", s->canvas->real->width, "");
+    print_number(" height=", s->canvas->real->height, "");
+    print_number(" bpp=", s->canvas->real->bpp, " logical=1280x720");
     print_number(" render_ms=", ms, "\n");
 }
 
@@ -424,6 +452,7 @@ __attribute__((noreturn)) void login_main(void)
     int tty0_fd = -1;
     int desktop;
     struct nx_fb fb;
+    struct nx_canvas canvas;
     struct nx_input_state input;
     int have_fb = 0;
     struct nx_login_screen screen;
@@ -448,29 +477,44 @@ __attribute__((noreturn)) void login_main(void)
     (void)nx_setsid();
 
     memset(&screen, 0, sizeof(screen));
+    memset(&canvas, 0, sizeof(canvas));
     memset(&input, 0, sizeof(input));
     desktop = session_is_desktop();
     if (desktop) {
         if (nx_gfx_open(&fb, "/dev/fb0") == 0) {
-            have_fb = 1;
             (void)nx_gfx_enable_backbuffer(&fb);
-            screen.fb = &fb;
-            screen.ox = (fb.width - 1280) / 2;
-            screen.oy = (fb.height - 720) / 2;
-            screen.cx = 640;
-            screen.cy = 360;
-            tty0_fd = nx_open("/dev/tty0", NX_O_RDONLY | NX_O_NONBLOCK | NX_O_NOCTTY | NX_O_CLOEXEC);
-            tty_set_raw(tty0_fd);
-            nx_input_init(&input, 640, 360);
-            render_login_stage(&screen, "credentials", "", 0, 0, 0);
+            if (nx_canvas_init(&canvas, &fb) != 0) {
+                nx_gfx_close(&fb);
+                desktop = 0;
+                nx_puts_fd(1,
+                           "MAWAX-GUI: error: cannot allocate logical canvas, falling back to text session\n");
+            } else {
+                have_fb = 1;
+                screen.canvas = &canvas;
+                screen.fb = nx_canvas_fb(&canvas);
+                screen.ox = (screen.fb->width - 1280) / 2;
+                screen.oy = (screen.fb->height - 720) / 2;
+                screen.cx = 640;
+                screen.cy = 360;
+                tty0_fd = nx_open("/dev/tty0", NX_O_RDONLY | NX_O_NONBLOCK | NX_O_NOCTTY | NX_O_CLOEXEC);
+                tty_set_raw(tty0_fd);
+                nx_input_init(&input, 640, 360);
+                if (canvas.active) {
+                    nx_input_set_screen_map(&input, NX_CANVAS_W, NX_CANVAS_H,
+                                            canvas.real_w, canvas.real_h,
+                                            canvas.off_x, canvas.off_y,
+                                            canvas.dst_w, canvas.dst_h);
+                }
+                render_login_stage(&screen, "credentials", "", 0, 0, 0);
+            }
         } else {
             desktop = 0;
             nx_puts_fd(1,
-                       "NEXORA-GUI: error: cannot open /dev/fb0, falling back to text session\n");
+                       "MAWAX-GUI: error: cannot open /dev/fb0, falling back to text session\n");
         }
     }
 
-    nx_puts_fd(1, "\nNEXORA-LOGIN: ready\n");
+    nx_puts_fd(1, "\nMAWAX-LOGIN: ready\n");
     shown_user[0] = '\0';
 
     for (;;) {
@@ -479,7 +523,7 @@ __attribute__((noreturn)) void login_main(void)
         int have_user = 0;
         int from_gui = 0;
 
-        nx_puts_fd(1, "\nnexora login: ");
+        nx_puts_fd(1, "\nmawax login: ");
         if (desktop && have_fb)
             from_gui = gui_poll_interactive(&screen, tty0_fd, &input,
                                             username, sizeof(username),
@@ -527,7 +571,7 @@ __attribute__((noreturn)) void login_main(void)
         if (!have_user) {
             if (desktop)
                 render_login_stage(&screen, "error", shown_user, 0, 0, 1);
-            nx_puts_fd(1, "NEXORA-AUTH: login failed user=");
+            nx_puts_fd(1, "MAWAX-AUTH: login failed user=");
             nx_puts_fd(1, username);
             nx_puts_fd(1, "\nLogin incorrect\n");
             nx_sleep_ms(500);
@@ -536,12 +580,12 @@ __attribute__((noreturn)) void login_main(void)
 
         int launch_desktop = (desktop && have_fb);
 
-        if (acct.uid == 0 && nx_path_exists("/media/iso/nexora/BOOTX64.EFI"))
+        if (acct.uid == 0 && nx_path_exists("/media/iso/mawax/BOOTX64.EFI"))
             launch_desktop = 0;
 
         if (desktop)
             render_login_stage(&screen, "granted", shown_user, 5, 2, 0);
-        nx_puts_fd(1, "NEXORA-AUTH: login ok user=");
+        nx_puts_fd(1, "MAWAX-AUTH: login ok user=");
         nx_puts_fd(1, acct.name);
         print_number(" uid=", acct.uid, "");
         print_number(" gid=", acct.gid, "");
@@ -555,20 +599,24 @@ __attribute__((noreturn)) void login_main(void)
                 (void)nx_chown(evp, 0, acct.gid);
                 (void)nx_chmod(evp, 0640);
             }
+            (void)nx_chown("/dev/snd/pcmC0D0p", 0, acct.gid);
+            (void)nx_chmod("/dev/snd/pcmC0D0p", 0660);
+            (void)nx_chown("/dev/snd/controlC0", 0, acct.gid);
+            (void)nx_chmod("/dev/snd/controlC0", 0660);
             nx_puts_fd(1, " session=desktop\n");
         }
-        else if (acct.uid == 0 && nx_path_exists("/media/iso/nexora/BOOTX64.EFI"))
+        else if (acct.uid == 0 && nx_path_exists("/media/iso/mawax/BOOTX64.EFI"))
             nx_puts_fd(1, " session=installer-shell\n");
         else
             nx_puts_fd(1, " session=shell\n");
 
         if (nx_setgid(acct.gid) != 0) {
-            nx_puts_fd(1, "NEXORA-LOGIN: error: setgid failed\n");
+            nx_puts_fd(1, "MAWAX-LOGIN: error: setgid failed\n");
             nx_sleep_ms(500);
             continue;
         }
         if (nx_setuid(acct.uid) != 0) {
-            nx_puts_fd(1, "NEXORA-LOGIN: error: setuid failed\n");
+            nx_puts_fd(1, "MAWAX-LOGIN: error: setuid failed\n");
             exit_now(1);
         }
         if (nx_chdir(acct.home) != 0)
@@ -597,7 +645,7 @@ __attribute__((noreturn)) void login_main(void)
 
             if (launch_desktop) {
                 char *const argv[] = {
-                    (char *)"nexora-desktop",
+                    (char *)"mawax-desktop",
                     acct.name,
                     acct.home,
                     NULL
@@ -612,14 +660,14 @@ __attribute__((noreturn)) void login_main(void)
                 };
 
                 (void)nx_execve(DESKTOP_PATH, argv, envp);
-                nx_puts_fd(2, "NEXORA-LOGIN: error: cannot exec " DESKTOP_PATH "\n");
+                nx_puts_fd(2, "MAWAX-LOGIN: error: cannot exec " DESKTOP_PATH "\n");
                 nx_sleep_ms(500);
                 continue;
             }
 
             {
                 char *const argv[] = {
-                    (char *)"nexora-sh",
+                    (char *)"mawax-sh",
                     acct.name,
                     acct.home,
                     NULL
@@ -636,7 +684,7 @@ __attribute__((noreturn)) void login_main(void)
                 (void)nx_execve(SHELL_PATH, argv, envp);
             }
         }
-        nx_puts_fd(2, "NEXORA-LOGIN: error: cannot exec " SHELL_PATH "\n");
+        nx_puts_fd(2, "MAWAX-LOGIN: error: cannot exec " SHELL_PATH "\n");
         nx_sleep_ms(500);
     }
 }
