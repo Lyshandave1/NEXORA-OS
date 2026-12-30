@@ -1,27 +1,27 @@
 /*
- * NEXORA OS - nexora-net (Phase 7)
+ * MAWAX OS - mawax-net (Phase 7)
  *
  * Freestanding connectivity & network policy manager:
  *   - Discovers network interfaces from /sys/class/net (Ethernet/Wi-Fi)
  *   - Reports Bluetooth hardware presence (/sys/class/bluetooth) gracefully
- *   - Reports Root CA trust store (/etc/nexora/certs/ca-bundle.crt) and
+ *   - Reports Root CA trust store (/etc/mawax/certs/ca-bundle.crt) and
  *     hardware RTC (/sys/class/rtc/rtc0) status
- *   - Manages persistent /etc/nexora/network.conf (airplane mode, Ethernet
+ *   - Manages persistent /etc/mawax/network.conf (airplane mode, Ethernet
  *     mode, explicit per-app network allowlist) while preserving PID 1's
  *     default-deny seccomp-BPF network policy and zero-telemetry invariant
  *
  * Usage:
- *   nexora-net status
- *   nexora-net airplane <on|off>
- *   nexora-net policy <allow|deny> <app>
+ *   mawax-net status
+ *   mawax-net airplane <on|off>
+ *   mawax-net policy <allow|deny> <app>
  *
  * Raw Linux x86_64 syscalls only; no libc.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define NET_CONF "/etc/nexora/network.conf"
-#define CA_BUNDLE "/etc/nexora/certs/ca-bundle.crt"
+#define NET_CONF "/etc/mawax/network.conf"
+#define CA_BUNDLE "/etc/mawax/certs/ca-bundle.crt"
 
 struct nx_dirent64 {
     unsigned long d_ino;
@@ -80,7 +80,7 @@ static int save_config(const struct net_config *cfg)
     char buf[512];
     nx_ulong pos = 0;
 
-    nx_append(buf, sizeof(buf), &pos, "# NEXORA OS network policy (Phase 7)\n");
+    nx_append(buf, sizeof(buf), &pos, "# MAWAX OS network policy (Phase 7)\n");
     nx_append(buf, sizeof(buf), &pos, "policy=default-deny\n");
     nx_append(buf, sizeof(buf), &pos, "telemetry=off\n");
     nx_append(buf, sizeof(buf), &pos, "airplane=");
@@ -165,7 +165,7 @@ static void cmd_status(void)
     char rtc_time[32];
 
     load_config(&cfg);
-    nx_puts_fd(1, "NEXORA-NET: policy=default-deny telemetry=off airplane=");
+    nx_puts_fd(1, "MAWAX-NET: policy=default-deny telemetry=off airplane=");
     nx_puts_fd(1, cfg.airplane ? "on" : "off");
     nx_puts_fd(1, " mode=");
     nx_puts_fd(1, cfg.mode);
@@ -218,7 +218,7 @@ static void cmd_status(void)
                     if (is_wifi)
                         wifi_count++;
 
-                    nx_puts_fd(1, "NEXORA-NET: iface=");
+                    nx_puts_fd(1, "MAWAX-NET: iface=");
                     nx_puts_fd(1, name);
                     nx_puts_fd(1, " type=");
                     nx_puts_fd(1, is_wifi ? "wifi" : "ethernet");
@@ -235,9 +235,28 @@ static void cmd_status(void)
     }
 
     if (nic_count == 0)
-        nx_puts_fd(1, "NEXORA-NET: iface=none\n");
+        nx_puts_fd(1, "MAWAX-NET: iface=none\n");
 
-    nx_puts_fd(1, "NEXORA-NET: wifi=");
+    {
+        char nstate[256];
+        if (nx_read_file("/run/mawax/net.state", nstate, sizeof(nstate)) > 0) {
+            char *p = nstate;
+            nx_puts_fd(1, "MAWAX-NET: dhcp");
+            while (*p) {
+                char *e = p;
+                while (*e && *e != '\n') e++;
+                if (*e == '\n') *e++ = '\0';
+                if (*p) {
+                    nx_puts_fd(1, " ");
+                    nx_puts_fd(1, p);
+                }
+                p = e;
+            }
+            nx_puts_fd(1, "\n");
+        }
+    }
+
+    nx_puts_fd(1, "MAWAX-NET: wifi=");
     nx_puts_fd(1, wifi_count > 0 ? "available" : "unavailable");
     nx_puts_fd(1, " bluetooth=");
     nx_puts_fd(1, nx_is_dir("/sys/class/bluetooth/hci0") ? "available" : "unavailable");
@@ -258,7 +277,7 @@ static void cmd_status(void)
     }
 }
 
-__attribute__((used)) void nexora_main(long argc, char **argv)
+__attribute__((used)) void mawax_main(long argc, char **argv)
 {
     struct net_config cfg;
 
@@ -267,9 +286,110 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         exit_now(0);
     }
 
+    if (nx_strcmp(argv[1], "renew") == 0) {
+        char rep[128];
+        int waited = 0;
+        (void)nx_unlink("/run/mawax/net.reply");
+        if (nx_write_file_atomic("/run/mawax/net.cmd", "renew\n", 6, 0666) != 0) {
+            nx_puts_fd(2, "MAWAX-NET: error: cannot contact mawax-netd\n");
+            exit_now(1);
+        }
+        while (waited++ < 40) {
+            nx_sleep_ms(100);
+            if (nx_read_file("/run/mawax/net.reply", rep, sizeof(rep)) > 0) {
+                nx_puts_fd(1, "MAWAX-NET: ");
+                nx_puts_fd(1, rep);
+                exit_now(0);
+            }
+        }
+        nx_puts_fd(2, "MAWAX-NET: error: renew timed out\n");
+        exit_now(1);
+    }
+
+    if (nx_strcmp(argv[1], "resolve") == 0 && argc == 3) {
+        char req[128], rep[128];
+        nx_ulong pos = 0;
+        int waited = 0;
+        req[0] = '\0';
+        nx_append(req, sizeof(req), &pos, "resolve ");
+        nx_append(req, sizeof(req), &pos, argv[2]);
+        nx_append(req, sizeof(req), &pos, "\n");
+        (void)nx_unlink("/run/mawax/net.reply");
+        if (nx_write_file_atomic("/run/mawax/net.cmd", req, pos, 0666) != 0) {
+            nx_puts_fd(2, "MAWAX-NET: error: cannot contact mawax-netd\n");
+            exit_now(1);
+        }
+        while (waited++ < 25) {
+            nx_sleep_ms(100);
+            if (nx_read_file("/run/mawax/net.reply", rep, sizeof(rep)) > 0) {
+                nx_puts_fd(1, "MAWAX-NET: ");
+                nx_puts_fd(1, rep);
+                exit_now(nx_startswith(rep, "OK ") ? 0 : 1);
+            }
+        }
+        nx_puts_fd(2, "MAWAX-NET: error: dns resolve timed out\n");
+        exit_now(1);
+    }
+
+    if (nx_strcmp(argv[1], "https") == 0 && argc >= 3) {
+        char req[256], rep[256];
+        nx_ulong pos = 0;
+        int waited = 0;
+        long i;
+        req[0] = '\0';
+        nx_append(req, sizeof(req), &pos, "https");
+        for (i = 2; i < argc; i++) {
+            nx_append(req, sizeof(req), &pos, " ");
+            nx_append(req, sizeof(req), &pos, argv[i]);
+        }
+        nx_append(req, sizeof(req), &pos, "\n");
+        (void)nx_unlink("/run/mawax/net.reply");
+        if (nx_write_file_atomic("/run/mawax/net.cmd", req, pos, 0666) != 0) {
+            nx_puts_fd(2, "MAWAX-NET: error: cannot contact mawax-netd\n");
+            exit_now(1);
+        }
+        while (waited++ < 90) {
+            nx_sleep_ms(100);
+            if (nx_read_file("/run/mawax/net.reply", rep, sizeof(rep)) > 0) {
+                nx_puts_fd(1, "MAWAX-NET: ");
+                nx_puts_fd(1, rep);
+                exit_now(nx_startswith(rep, "OK ") ? 0 : 1);
+            }
+        }
+        nx_puts_fd(2, "MAWAX-NET: error: https timed out\n");
+        exit_now(1);
+    }
+
+    if (nx_strcmp(argv[1], "fetch") == 0 && argc >= 3) {
+        char req[256], rep[256];
+        nx_ulong pos = 0;
+        int waited = 0;
+        req[0] = '\0';
+        nx_append(req, sizeof(req), &pos, "fetch ");
+        nx_append(req, sizeof(req), &pos, argv[2]);
+        if (argc >= 4) { nx_append(req, sizeof(req), &pos, " "); nx_append(req, sizeof(req), &pos, argv[3]); }
+        if (argc >= 5) { nx_append(req, sizeof(req), &pos, " "); nx_append(req, sizeof(req), &pos, argv[4]); }
+        nx_append(req, sizeof(req), &pos, "\n");
+        (void)nx_unlink("/run/mawax/net.reply");
+        if (nx_write_file_atomic("/run/mawax/net.cmd", req, pos, 0666) != 0) {
+            nx_puts_fd(2, "MAWAX-NET: error: cannot contact mawax-netd\n");
+            exit_now(1);
+        }
+        while (waited++ < 50) {
+            nx_sleep_ms(100);
+            if (nx_read_file("/run/mawax/net.reply", rep, sizeof(rep)) > 0) {
+                nx_puts_fd(1, "MAWAX-NET: ");
+                nx_puts_fd(1, rep);
+                exit_now(nx_startswith(rep, "OK ") ? 0 : 1);
+            }
+        }
+        nx_puts_fd(2, "MAWAX-NET: error: fetch timed out\n");
+        exit_now(1);
+    }
+
     if (nx_strcmp(argv[1], "airplane") == 0 && argc == 3) {
         if (nx_geteuid() != 0) {
-            nx_puts_fd(2, "NEXORA-NET: error: airplane mode requires root\n");
+            nx_puts_fd(2, "MAWAX-NET: error: airplane mode requires root\n");
             exit_now(1);
         }
         load_config(&cfg);
@@ -278,21 +398,21 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         else if (nx_strcmp(argv[2], "off") == 0)
             cfg.airplane = 0;
         else {
-            nx_puts_fd(2, "NEXORA-NET: error: expected on or off\n");
+            nx_puts_fd(2, "MAWAX-NET: error: expected on or off\n");
             exit_now(2);
         }
         if (save_config(&cfg) != 0) {
-            nx_puts_fd(2, "NEXORA-NET: error: cannot write network.conf\n");
+            nx_puts_fd(2, "MAWAX-NET: error: cannot write network.conf\n");
             exit_now(1);
         }
-        nx_puts_fd(1, "NEXORA-NET: airplane=");
+        nx_puts_fd(1, "MAWAX-NET: airplane=");
         nx_puts_fd(1, cfg.airplane ? "on\n" : "off\n");
         exit_now(0);
     }
 
     if (nx_strcmp(argv[1], "policy") == 0 && argc == 4) {
         if (nx_geteuid() != 0) {
-            nx_puts_fd(2, "NEXORA-NET: error: policy change requires root\n");
+            nx_puts_fd(2, "MAWAX-NET: error: policy change requires root\n");
             exit_now(1);
         }
         load_config(&cfg);
@@ -301,22 +421,22 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         } else if (nx_strcmp(argv[2], "deny") == 0) {
             list_remove(cfg.allow, sizeof(cfg.allow), argv[3]);
         } else {
-            nx_puts_fd(2, "NEXORA-NET: error: expected allow or deny\n");
+            nx_puts_fd(2, "MAWAX-NET: error: expected allow or deny\n");
             exit_now(2);
         }
         if (save_config(&cfg) != 0) {
-            nx_puts_fd(2, "NEXORA-NET: error: cannot write network.conf\n");
+            nx_puts_fd(2, "MAWAX-NET: error: cannot write network.conf\n");
             exit_now(1);
         }
-        nx_puts_fd(1, "NEXORA-NET: policy updated allow=");
+        nx_puts_fd(1, "MAWAX-NET: policy updated allow=");
         nx_puts_fd(1, cfg.allow[0] ? cfg.allow : "none");
         nx_puts_fd(1, "\n");
         exit_now(0);
     }
 
-    nx_puts_fd(2, "usage: nexora-net status\n"
-                  "       nexora-net airplane <on|off>\n"
-                  "       nexora-net policy <allow|deny> <app>\n");
+    nx_puts_fd(2, "usage: mawax-net status\n"
+                  "       mawax-net airplane <on|off>\n"
+                  "       mawax-net policy <allow|deny> <app>\n");
     exit_now(2);
 }
 
@@ -327,7 +447,7 @@ __attribute__((naked, noreturn)) void _start(void)
         "mov (%%rsp), %%rdi\n"
         "lea 8(%%rsp), %%rsi\n"
         "and $-16, %%rsp\n"
-        "call nexora_main\n"
+        "call mawax_main\n"
         "1: jmp 1b\n"
         :
         :
