@@ -1,23 +1,23 @@
 /*
- * NEXORA OS sample application - welcome (Phase 4)
+ * MAWAX OS sample application - welcome (Phase 4)
  *
- * Freestanding NEXORA app built with the NEXORA SDK and executed under the
- * per-app sandbox profile /etc/nexora/apps/welcome.conf via:
- *   nexora-app run welcome
+ * Freestanding MAWAX app built with the MAWAX SDK and executed under the
+ * per-app sandbox profile /etc/mawax/apps/welcome.conf via:
+ *   mawax-app run welcome
  *
  * The profile grants read/execute to its own binary and message directory,
  * and read/write to ~/.local/share/welcome. The app verifies that:
  *   - its message file is readable;
- *   - /etc/nexora/users.conf is denied by Landlock (EACCES);
+ *   - /etc/mawax/users.conf is denied by Landlock (EACCES);
  *   - socket(AF_INET, SOCK_STREAM, 0) is denied by the inherited + app
  *     seccomp-BPF filters (EPERM);
  *   - a state file can be written in its per-user writable directory.
  */
 
-#include "nexora_app.h"
+#include "mawax_app.h"
 
-#define WELCOME_MESSAGE "/usr/share/nexora/apps/welcome/message.txt"
-#define WELCOME_DENIED "/etc/nexora/users.conf"
+#define WELCOME_MESSAGE "/usr/share/mawax/apps/welcome/message.txt"
+#define WELCOME_DENIED "/etc/mawax/users.conf"
 
 __attribute__((noreturn)) static void welcome_exit(int code)
 {
@@ -47,7 +47,7 @@ __attribute__((used, noreturn)) void welcome_main(long argc, char **argv,
 
     mlen = nx_read_file(WELCOME_MESSAGE, message, sizeof(message));
     if (mlen == 0) {
-        nx_puts_fd(1, "NEXORA-WELCOME: error: cannot read message\n");
+        nx_puts_fd(1, "MAWAX-WELCOME: error: cannot read message\n");
         welcome_exit(1);
     }
     nx_trim_trailing(message, mlen);
@@ -76,15 +76,15 @@ __attribute__((used, noreturn)) void welcome_main(long argc, char **argv,
     nx_append(state_path, sizeof(state_path), &pos, "/state.txt");
     pos = 0;
     nx_append(state_line, sizeof(state_line), &pos, "welcome ");
-    nx_append(state_line, sizeof(state_line), &pos, NEXORA_APP_VERSION);
+    nx_append(state_line, sizeof(state_line), &pos, MAWAX_APP_VERSION);
     nx_append(state_line, sizeof(state_line), &pos,
-              " ran under NEXORA sandbox\n");
+              " ran under MAWAX sandbox\n");
     if (nx_write_file_atomic(state_path, state_line, nx_strlen(state_line),
                              0644) == 0)
         state_written = 1;
 
-    nx_puts_fd(1, "NEXORA-WELCOME: version=");
-    nx_puts_fd(1, NEXORA_APP_VERSION);
+    nx_puts_fd(1, "MAWAX-WELCOME: version=");
+    nx_puts_fd(1, MAWAX_APP_VERSION);
     nx_puts_fd(1, " message=");
     nx_puts_fd(1, message);
     nx_puts_fd(1, " denied=");
@@ -100,4 +100,4 @@ __attribute__((used, noreturn)) void welcome_main(long argc, char **argv,
     welcome_exit(code);
 }
 
-NEXORA_APP_ENTRY(welcome_main)
+MAWAX_APP_ENTRY(welcome_main)
