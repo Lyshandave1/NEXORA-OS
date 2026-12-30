@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Compile the pinned PHC Argon2 reference implementation into freestanding
-# objects (no libc, no threads) for NEXORA authentication tools.
+# objects (no libc, no threads) for MAWAX authentication tools.
 #
-# The upstream source is unmodified; only compiled with NEXORA's freestanding
-# flag set and -DARGON2_NO_THREADS. Allocators are supplied by nexora_argon2.h
+# The upstream source is unmodified; only compiled with MAWAX's freestanding
+# flag set and -DARGON2_NO_THREADS. Allocators are supplied by mawax_argon2.h
 # through argon2_context callbacks (mmap/munmap), so no libc malloc is needed.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,13 +15,13 @@ source "$REPO_ROOT/third_party/argon2.lock"
 
 require_command gcc
 
-src_dir="$BUILD_DIR/third_party/phc-winner-argon2-$NEXORA_ARGON2_VERSION"
+src_dir="$BUILD_DIR/third_party/phc-winner-argon2-$MAWAX_ARGON2_VERSION"
 obj_dir="$BUILD_DIR/argon2-obj"
 
 rm -rf -- "$obj_dir"
 mkdir -p -- "$obj_dir"
 
-log "Compiling pinned Argon2 $NEXORA_ARGON2_VERSION reference (freestanding, no threads)"
+log "Compiling pinned Argon2 $MAWAX_ARGON2_VERSION reference (freestanding, no threads)"
 for src in src/argon2.c src/core.c src/ref.c src/blake2/blake2b.c; do
     obj="$obj_dir/$(basename "$src" .c).o"
     # Upstream has benign -Wtype-limits warnings on unsigned context fields;

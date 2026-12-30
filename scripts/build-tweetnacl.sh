@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compile the pinned TweetNaCl source into freestanding object code for the
-# NEXORA package/update signature verifiers (Phase 4).
+# MAWAX package/update signature verifiers (Phase 4).
 #
 # Compiled with -ffunction-sections -fdata-sections so the final link can
 # garbage-collect unused primitives; only Ed25519 verification and its
@@ -15,17 +15,17 @@ require_command sha256sum
 
 bash "$REPO_ROOT/scripts/fetch-tweetnacl.sh"
 
-out_dir="$NEXORA_TWEETNACL_OBJ_DIR"
+out_dir="$MAWAX_TWEETNACL_OBJ_DIR"
 mkdir -p -- "$out_dir"
 obj="$out_dir/tweetnacl.o"
 
-if [[ -s "$obj" && "$obj" -nt "$NEXORA_TWEETNACL_DIR/tweetnacl.c" \
-      && "$obj" -nt "$NEXORA_TWEETNACL_DIR/tweetnacl.h" \
+if [[ -s "$obj" && "$obj" -nt "$MAWAX_TWEETNACL_DIR/tweetnacl.c" \
+      && "$obj" -nt "$MAWAX_TWEETNACL_DIR/tweetnacl.h" \
       && "$obj" -nt "$REPO_ROOT/scripts/build-tweetnacl.sh" ]] \
-   || [[ "${NEXORA_FORCE_REBUILD:-0}" == "1" ]]; then
+   || [[ "${MAWAX_FORCE_REBUILD:-0}" == "1" ]]; then
     :
 else
-    log "Compiling pinned TweetNaCl $NEXORA_TWEETNACL_VERSION (freestanding, Ed25519 verify)"
+    log "Compiling pinned TweetNaCl $MAWAX_TWEETNACL_VERSION (freestanding, Ed25519 verify)"
     gcc \
         -std=gnu11 \
         -Os \
@@ -43,8 +43,8 @@ else
         -mno-red-zone \
         -ffunction-sections \
         -fdata-sections \
-        -I "$NEXORA_TWEETNACL_DIR" \
-        -c "$NEXORA_TWEETNACL_DIR/tweetnacl.c" \
+        -I "$MAWAX_TWEETNACL_DIR" \
+        -c "$MAWAX_TWEETNACL_DIR/tweetnacl.c" \
         -o "$obj"
 fi
 
