@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Provision the NEXORA OS build environment inside Ubuntu on WSL2.
+# Provision the MAWAX OS build environment inside Ubuntu on WSL2.
 # This installs host build/test tools only. None of these packages are placed
-# in the NEXORA OS image except the pinned upstream Linux kernel source, which
+# in the MAWAX OS image except the pinned upstream Linux kernel source, which
 # is compiled into the image.
 
 set -euo pipefail
@@ -45,4 +45,4 @@ export DEBIAN_FRONTEND=noninteractive
     xz-utils \
     xorriso
 
-printf '[nexora] WSL2 build environment installed. Run: make doctor\n'
+printf '[mawax] WSL2 build environment installed. Run: make doctor\n'

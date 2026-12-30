@@ -37,8 +37,8 @@ echo "  distro : $(. /etc/os-release 2>/dev/null && printf '%s %s' "${ID:-unknow
 echo "  CPUs   : $(nproc 2>/dev/null || echo '?')"
 echo "  cache  : $BUILD_DIR"
 echo "  output : $ARTIFACT_DIR"
-echo "  keys   : $NEXORA_KEY_DIR"
-echo "  update : ${NEXORA_UPDATE_KEY_DIR}/update.pub (dev Ed25519 signing key; private key never committed)"
+echo "  keys   : $MAWAX_KEY_DIR"
+echo "  update : ${MAWAX_UPDATE_KEY_DIR}/update.pub (dev Ed25519 signing key; private key never committed)"
 
 if [[ -e /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
     echo "  KVM    : available (faster QEMU tests)"
