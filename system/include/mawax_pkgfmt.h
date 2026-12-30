@@ -1,9 +1,9 @@
 /*
- * NEXORA OS - shared signed-package format helpers (Phase 4)
+ * MAWAX OS - shared signed-package format helpers (Phase 4)
  *
  * Freestanding helpers for the NXPKG2 signed package container, shared by
- * nexora-pkg and nexora-update. Included by exactly one translation unit per
- * binary (nexora_user.h defines the shared mem/string helpers).
+ * mawax-pkg and mawax-update. Included by exactly one translation unit per
+ * binary (mawax_user.h defines the shared mem/string helpers).
  *
  * Container layout (all integers big-endian, deterministic):
  *   64 bytes  Ed25519 signature (RFC 8032) over everything after it
@@ -20,13 +20,13 @@
  *
  * Signature verification uses the pinned TweetNaCl reference implementation
  * (public domain) and payload hashing uses the pinned PHC Argon2 tree's
- * BLAKE2b; NEXORA implements no cryptography of its own.
+ * BLAKE2b; MAWAX implements no cryptography of its own.
  */
 
-#ifndef NEXORA_PKGFMT_H
-#define NEXORA_PKGFMT_H
+#ifndef MAWAX_PKGFMT_H
+#define MAWAX_PKGFMT_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 #include <blake2.h>
 #include <tweetnacl.h>
 
@@ -180,7 +180,7 @@ static inline int nx_pkg_path_is_safe(const char *path)
 
     if (len < 6 || path[0] != '/')
         return 0;
-    if (nx_startswith(path, "/usr/") || nx_startswith(path, "/etc/nexora/"))
+    if (nx_startswith(path, "/usr/") || nx_startswith(path, "/etc/mawax/"))
         allowed = 1;
     if (!allowed)
         return 0;
@@ -279,4 +279,4 @@ static inline int nx_pkg_verify_signed(const unsigned char *blob,
     return nx_pkg_parse_body(body_out, (nx_ulong)mlen, view);
 }
 
-#endif /* NEXORA_PKGFMT_H */
+#endif /* MAWAX_PKGFMT_H */

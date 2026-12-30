@@ -1,15 +1,15 @@
 /*
- * NEXORA OS - freestanding NXUI2 signed TypeScript UI bundle verifier (Phase 8)
+ * MAWAX OS - freestanding NXUI2 signed TypeScript UI bundle verifier (Phase 8)
  *
  * Verifies Ed25519 signature (pinned TweetNaCl) + BLAKE2b-256 payload digest
- * against /etc/nexora/update.pub and parses 8 accent themes, 4 layered
+ * against /etc/mawax/update.pub and parses 8 accent themes, 4 layered
  * ribbon-wave wallpapers, and 10 System Settings categories with zero libc.
  */
 
-#ifndef NEXORA_UIBUNDLE_H
-#define NEXORA_UIBUNDLE_H
+#ifndef MAWAX_UIBUNDLE_H
+#define MAWAX_UIBUNDLE_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 #include <blake2.h>
 #include <tweetnacl.h>
 
@@ -19,8 +19,8 @@
 #define NX_UI_THEMES 8U
 #define NX_UI_WALLS 4U
 #define NX_UI_CATS 10U
-#define NX_UI_PUBKEY_PATH "/etc/nexora/update.pub"
-#define NX_UI_DEFAULT_BUNDLE "/usr/share/nexora/ui/nexora-desktop.nxui"
+#define NX_UI_PUBKEY_PATH "/etc/mawax/update.pub"
+#define NX_UI_DEFAULT_BUNDLE "/usr/share/mawax/ui/mawax-desktop.nxui"
 
 struct nx_ui_theme {
     char name[16];
@@ -179,4 +179,4 @@ static int nx_ui_load_verified(const char *path, struct nx_ui_bundle *out)
     return 0;
 }
 
-#endif /* NEXORA_UIBUNDLE_H */
+#endif /* MAWAX_UIBUNDLE_H */
