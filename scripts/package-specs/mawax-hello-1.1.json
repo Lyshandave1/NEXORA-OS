@@ -1,0 +1,26 @@
+{
+  "packages": [
+    {
+      "name": "mawax-hello",
+      "version": "1.1",
+      "arch": "x86_64",
+      "files": [
+        {
+          "path": "/usr/share/mawax/hello.txt",
+          "mode": "0644",
+          "text": "Hello from the MAWAX package manager (signed update 1.1).\n"
+        },
+        {
+          "path": "/usr/share/mawax/pkg-version.txt",
+          "mode": "0644",
+          "text": "mawax-hello 1.1\n"
+        },
+        {
+          "path": "/usr/share/mawax/changelog.txt",
+          "mode": "0644",
+          "text": "mawax-hello 1.1: delivered by signed atomic update.\n"
+        }
+      ]
+    }
+  ]
+}

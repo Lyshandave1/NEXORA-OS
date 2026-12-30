@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""NEXORA Phase 4 signed container formats: .nxp packages and .nxu updates.
+"""MAWAX Phase 4 signed container formats: .nxp packages and .nxu updates.
 
 All containers are deterministic (no timestamps, sorted entries, fixed
 big-endian layouts) and carry an Ed25519 signature (64 bytes, RFC 8032) as
 their first 64 bytes, covering the remaining body bytes. Signing at build
 time uses OpenSSL 3 with an Ed25519 development key from the WSL build cache;
-verification inside NEXORA uses the pinned public-domain TweetNaCl reference
+verification inside MAWAX uses the pinned public-domain TweetNaCl reference
 implementation (no custom cryptography on either side).
 
 NXPKG2 body (all integers big-endian):
@@ -51,7 +51,7 @@ UPDATE_MAGIC = b"NXUPD1\n\0"
 
 def sign_ed25519(key_path: Path, message: bytes) -> bytes:
     """Produce a deterministic 64-byte Ed25519 signature with OpenSSL 3."""
-    with tempfile.TemporaryDirectory(prefix="nexora-sign-") as td:
+    with tempfile.TemporaryDirectory(prefix="mawax-sign-") as td:
         msg_file = Path(td) / "message"
         sig_file = Path(td) / "signature"
         msg_file.write_bytes(message)
@@ -76,7 +76,7 @@ def sign_ed25519(key_path: Path, message: bytes) -> bytes:
 
 def verify_ed25519(pub_pem_path: Path, message: bytes, signature: bytes) -> bool:
     """Verify a signature with OpenSSL (host-side tests only)."""
-    with tempfile.TemporaryDirectory(prefix="nexora-verify-") as td:
+    with tempfile.TemporaryDirectory(prefix="mawax-verify-") as td:
         msg_file = Path(td) / "message"
         sig_file = Path(td) / "signature"
         msg_file.write_bytes(message)
