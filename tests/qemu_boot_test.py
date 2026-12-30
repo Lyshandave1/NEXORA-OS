@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Automated Phase 2 (M2) boot test for NEXORA OS.
+"""Automated Phase 2 (M2) boot test for MAWAX OS.
 
-Verifies, under QEMU with OVMF Secure Boot enabled and NEXORA development
+Verifies, under QEMU with OVMF Secure Boot enabled and MAWAX development
 keys enrolled (PK/KEK/db):
 
-1. Signed ISO boots through Secure Boot into the NEXORA stage 1 initramfs.
+1. Signed ISO boots through Secure Boot into the MAWAX stage 1 initramfs.
 2. Stage 1 mounts the persistent ext4 root filesystem from virtio-blk
-   (/dev/vda) and switch-roots into the NEXORA system manager.
+   (/dev/vda) and switch-roots into the MAWAX system manager.
 3. The system manager runs a oneshot boot-report service and daemon services
    (heartbeat + a supervision probe that exits once and is restarted).
 4. The boot report observes Secure Boot active, integrity lockdown active,
    ext4 root, and boot-count=1 on the first boot.
-5. The framebuffer shows the NEXORA banner (screenshot captured as PNG).
+5. The framebuffer shows the MAWAX banner (screenshot captured as PNG).
 6. A second boot of the same root filesystem reports boot-count=2, proving
    persistent writable root storage across reboots.
 7. The unsigned companion ISO is rejected by OVMF Secure Boot (access denied)
-   and never reaches NEXORA userspace.
+   and never reaches MAWAX userspace.
 """
 
 from __future__ import annotations
@@ -35,11 +35,11 @@ import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-UNSIGNED_ISO_DEFAULT = ARTIFACT_DIR / "nexora-unsigned.iso"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+UNSIGNED_ISO_DEFAULT = ARTIFACT_DIR / "mawax-unsigned.iso"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "mawax-rootfs.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
 KERNEL_VERSION = "6.18.70"
 
@@ -48,28 +48,28 @@ KEK_GUID = "4e45584f-5241-0002-0002-000000000002"
 DB_GUID = "4e45584f-5241-0003-0003-000000000003"
 
 COMMON_EXPECTED = [
-    "NEXORA OS",
+    "MAWAX OS",
     "Independent Linux-based Operating System",
     f"Kernel: Linux {KERNEL_VERSION} x86_64",
-    "Init: nexora-init (PID 1, system manager)",
-    "nexora-init[stage1]: mounted ext4 root /dev/vda",
-    "nexora-init[stage1]: switching to /sbin/nexora-init (system manager)",
-    f"NEXORA-BOOT-REPORT: kernel=Linux {KERNEL_VERSION} x86_64",
-    "NEXORA-BOOT-REPORT: root=/dev/vda fstype=ext4",
-    "NEXORA-BOOT-REPORT: secure-boot=1",
-    "NEXORA-BOOT-REPORT: lockdown=integrity",
-    "NEXORA-HEARTBEAT: started pid=",
-    "nexora-init: daemon heartbeat running pid=",
-    "NEXORA-RESTART-PROBE: start attempt=1",
-    "nexora-init: service restart-probe exited status=0",
-    "nexora-init: restarting daemon restart-probe",
-    "NEXORA-RESTART-PROBE: start attempt=2",
-    "NEXORA-RESTART-PROBE: running stable after supervisor restart",
-    "NEXORA SYSTEM READY",
+    "Init: mawax-init (PID 1, system manager)",
+    "mawax-init[stage1]: mounted ext4 root /dev/vda",
+    "mawax-init[stage1]: switching to /sbin/mawax-init (system manager)",
+    f"MAWAX-BOOT-REPORT: kernel=Linux {KERNEL_VERSION} x86_64",
+    "MAWAX-BOOT-REPORT: root=/dev/vda fstype=ext4",
+    "MAWAX-BOOT-REPORT: secure-boot=1",
+    "MAWAX-BOOT-REPORT: lockdown=integrity",
+    "MAWAX-HEARTBEAT: started pid=",
+    "mawax-init: daemon heartbeat running pid=",
+    "MAWAX-RESTART-PROBE: start attempt=1",
+    "mawax-init: service restart-probe exited status=0",
+    "mawax-init: restarting daemon restart-probe",
+    "MAWAX-RESTART-PROBE: start attempt=2",
+    "MAWAX-RESTART-PROBE: running stable after supervisor restart",
+    "MAWAX SYSTEM READY",
 ]
 
-BOOT1_EXPECTED = COMMON_EXPECTED[:] + ["NEXORA-BOOT-REPORT: boot-count=1"]
-BOOT2_EXPECTED = COMMON_EXPECTED[:] + ["NEXORA-BOOT-REPORT: boot-count=2"]
+BOOT1_EXPECTED = COMMON_EXPECTED[:] + ["MAWAX-BOOT-REPORT: boot-count=1"]
+BOOT2_EXPECTED = COMMON_EXPECTED[:] + ["MAWAX-BOOT-REPORT: boot-count=2"]
 
 SERIAL_FORBIDDEN = [
     "Kernel panic",
@@ -77,13 +77,13 @@ SERIAL_FORBIDDEN = [
     "Failed to execute /init",
     "Initramfs unpacking failed",
     "end Kernel panic",
-    "NEXORA BOOT FAILED",
-    "nexora-init: ERROR",
+    "MAWAX BOOT FAILED",
+    "mawax-init: ERROR",
 ]
 
 
 def log(message: str) -> None:
-    print(f"[nexora-test] {message}", flush=True)
+    print(f"[mawax-test] {message}", flush=True)
 
 
 def detect_ovmf_secboot() -> tuple[str, str]:
@@ -111,7 +111,7 @@ def qemu_executable() -> str:
 
 
 def accel_args() -> list[str]:
-    override = os.environ.get("NEXORA_ACCEL")
+    override = os.environ.get("MAWAX_ACCEL")
     if override:
         if override == "kvm":
             return ["-accel", "kvm", "-cpu", "host"]
@@ -319,8 +319,8 @@ def qemu_machine_cmd(
     ]
     if rootfs_path is not None:
         cmd += [
-            "-drive", f"file={rootfs_path},if=none,id=nexora-root,format=raw,cache=writeback",
-            "-device", "virtio-blk-pci,drive=nexora-root",
+            "-drive", f"file={rootfs_path},if=none,id=mawax-root,format=raw,cache=writeback",
+            "-device", "virtio-blk-pci,drive=mawax-root",
         ]
     cmd += [
         "-vga", "std",
@@ -370,14 +370,14 @@ def boot_signed(
     capture_screenshot: Path | None,
     label: str,
 ) -> dict:
-    temp_dir = Path(tempfile.mkdtemp(prefix=f"nexora-{label}-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix=f"mawax-{label}-"))
     serial_path = temp_dir / "serial.log"
     monitor_path = temp_dir / "monitor.sock"
     qemu_log_path = temp_dir / "qemu.log"
     screenshot_raw = temp_dir / "boot.ppm"
 
     cmd = qemu_machine_cmd(
-        qemu, f"NEXORA OS Phase 2 {label}", memory, cpus,
+        qemu, f"MAWAX OS Phase 2 {label}", memory, cpus,
         ovmf_code, vars_fd, iso, serial_path, monitor_path, rootfs_copy,
     )
 
@@ -401,7 +401,7 @@ def boot_signed(
             serial_text = ""
             while time.monotonic() < deadline:
                 serial_text = read_serial(serial_path)
-                if "NEXORA SYSTEM READY" in serial_text:
+                if "MAWAX SYSTEM READY" in serial_text:
                     elapsed = time.monotonic() - started
                     break
                 if proc.poll() is not None:
@@ -409,7 +409,7 @@ def boot_signed(
                 time.sleep(0.25)
 
             serial_text = read_serial(serial_path)
-            if "NEXORA SYSTEM READY" in serial_text:
+            if "MAWAX SYSTEM READY" in serial_text:
                 elapsed = elapsed or (time.monotonic() - started)
                 # Daemon services start concurrently and the supervision probe
                 # exits/restarts shortly after READY. Wait for its final marker
@@ -417,13 +417,13 @@ def boot_signed(
                 settle_deadline = time.monotonic() + 5.0
                 while time.monotonic() < settle_deadline:
                     serial_text = read_serial(serial_path)
-                    if "NEXORA-RESTART-PROBE: running stable after supervisor restart" in serial_text:
+                    if "MAWAX-RESTART-PROBE: running stable after supervisor restart" in serial_text:
                         break
                     time.sleep(0.1)
             elif proc.poll() is not None:
                 failure_reasons.append(f"QEMU exited early with code {proc.returncode}")
             else:
-                failure_reasons.append(f"timed out after {timeout:.0f}s waiting for NEXORA SYSTEM READY")
+                failure_reasons.append(f"timed out after {timeout:.0f}s waiting for MAWAX SYSTEM READY")
 
             for marker in expected:
                 if marker not in serial_text:
@@ -432,7 +432,7 @@ def boot_signed(
                 if bad in serial_text:
                     failure_reasons.append(f"forbidden kernel/init failure text in serial log: {bad!r}")
 
-            if "NEXORA SYSTEM READY" in serial_text:
+            if "MAWAX SYSTEM READY" in serial_text:
                 # Let the console flush, then optionally capture the framebuffer.
                 time.sleep(0.75)
                 if capture_screenshot is not None:
@@ -520,13 +520,13 @@ def boot_unsigned_negative(
     iso: Path,
     timeout: float,
 ) -> dict:
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-secureboot-neg-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-secureboot-neg-"))
     serial_path = temp_dir / "serial.log"
     monitor_path = temp_dir / "monitor.sock"
     qemu_log_path = temp_dir / "qemu.log"
 
     cmd = qemu_machine_cmd(
-        qemu, "NEXORA OS Phase 2 Secure Boot negative", memory, cpus,
+        qemu, "MAWAX OS Phase 2 Secure Boot negative", memory, cpus,
         ovmf_code, vars_fd, iso, serial_path, monitor_path, None,
     )
 
@@ -547,7 +547,7 @@ def boot_unsigned_negative(
                 serial_text = read_serial(serial_path)
                 if any(marker in serial_text for marker in (
                     "Access Denied", "Security Violation", "No bootable option",
-                    "NEXORA SYSTEM READY",
+                    "MAWAX SYSTEM READY",
                 )):
                     break
                 if proc.poll() is not None:
@@ -560,19 +560,19 @@ def boot_unsigned_negative(
             rejected = any(marker in serial_text for marker in (
                 "Access Denied", "Security Violation", "No bootable option",
             ))
-            nexora_started = ("NEXORA OS" in serial_text or "NEXORA SYSTEM READY" in serial_text)
+            mawax_started = ("MAWAX OS" in serial_text or "MAWAX SYSTEM READY" in serial_text)
             failure_reasons: list[str] = []
             if not rejected:
                 failure_reasons.append(
                     "unsigned ISO was not rejected by OVMF Secure Boot "
                     "(no Access Denied / Security Violation / No bootable option)"
                 )
-            if nexora_started:
-                failure_reasons.append("unsigned ISO reached NEXORA output despite Secure Boot")
+            if mawax_started:
+                failure_reasons.append("unsigned ISO reached MAWAX output despite Secure Boot")
             return {
                 "elapsed_seconds": round(elapsed, 2),
                 "rejected": rejected,
-                "nexora_started": nexora_started,
+                "mawax_started": mawax_started,
                 "serial_text": serial_text,
                 "failure_reasons": failure_reasons,
             }
@@ -588,13 +588,13 @@ def main() -> int:
     parser.add_argument("--unsigned-iso", type=Path, default=UNSIGNED_ISO_DEFAULT)
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
     parser.add_argument("--keys-dir", type=Path,
-                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
+                        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))))
     parser.add_argument("--timeout", type=float,
-                        default=float(os.environ.get("NEXORA_TEST_TIMEOUT", "150")))
+                        default=float(os.environ.get("MAWAX_TEST_TIMEOUT", "150")))
     parser.add_argument("--negative-timeout", type=float,
-                        default=float(os.environ.get("NEXORA_TEST_NEG_TIMEOUT", "25")))
+                        default=float(os.environ.get("MAWAX_TEST_NEG_TIMEOUT", "25")))
     parser.add_argument("--memory", type=int,
-                        default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     args = parser.parse_args()
 
@@ -616,7 +616,7 @@ def main() -> int:
     unsigned_iso_sha256 = sha256_file(args.unsigned_iso)
     rootfs_sha256_artifact = sha256_file(args.rootfs)
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-m2-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-m2-"))
     failure_reasons: list[str] = []
     try:
         vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -656,7 +656,7 @@ def main() -> int:
 
         passed = not failure_reasons
         summary = {
-            "test": "NEXORA OS Phase 2 M2 boot, Secure Boot + persistent rootfs + services",
+            "test": "MAWAX OS Phase 2 M2 boot, Secure Boot + persistent rootfs + services",
             "passed": passed,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso.resolve()),
@@ -669,7 +669,7 @@ def main() -> int:
             "qemu_cpus": args.cpus,
             "secure_boot": {
                 "ovmf_code": ovmf_code,
-                "pk_kek_db": "NEXORA development keys enrolled in per-run OVMF vars",
+                "pk_kek_db": "MAWAX development keys enrolled in per-run OVMF vars",
             },
             "boot1": {
                 "elapsed_seconds": boot1["elapsed_seconds"],
@@ -684,7 +684,7 @@ def main() -> int:
             "secure_boot_negative": {
                 "elapsed_seconds": negative["elapsed_seconds"],
                 "rejected": negative["rejected"],
-                "nexora_started": negative["nexora_started"],
+                "mawax_started": negative["mawax_started"],
             },
             "failure_reasons": failure_reasons,
         }
@@ -698,8 +698,8 @@ def main() -> int:
         log("-" * 60)
         log("Boot 2 key lines:")
         for line in boot2["serial_text"].splitlines():
-            if ("NEXORA-BOOT-REPORT" in line or "NEXORA-RESTART-PROBE" in line
-                    or "NEXORA SYSTEM READY" in line or "restarting daemon" in line):
+            if ("MAWAX-BOOT-REPORT" in line or "MAWAX-RESTART-PROBE" in line
+                    or "MAWAX SYSTEM READY" in line or "restarting daemon" in line):
                 log(f"  {line}")
         log("Secure Boot negative (unsigned ISO) firmware output:")
         for line in negative["serial_text"].splitlines():

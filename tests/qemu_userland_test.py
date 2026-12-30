@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Automated Phase 3 (M3) interactive userland test for NEXORA OS.
+"""Automated Phase 3 (M3) interactive userland test for MAWAX OS.
 
-Boots the signed NEXORA ISO under OVMF Secure Boot and drives the serial
+Boots the signed MAWAX ISO under OVMF Secure Boot and drives the serial
 console over a QEMU unix socket. Verifies the implemented Phase 3 scope:
 
-- freestanding Argon2id login (/sbin/nexora-login) against the development
-  accounts in /etc/nexora/users.conf: wrong password rejected, correct
+- freestanding Argon2id login (/sbin/mawax-login) against the development
+  accounts in /etc/mawax/users.conf: wrong password rejected, correct
   password accepted, password is not echoed on the console;
-- privilege separation: root (uid 0) vs nexora (uid 1000/gid 1000), the
+- privilege separation: root (uid 0) vs mawax (uid 1000/gid 1000), the
   unprivileged account cannot read the root-only account file and cannot
   install packages, and can write only its own home directory;
-- freestanding shell (/usr/bin/nexora-sh) built-ins (id, whoami, uname, pwd,
+- freestanding shell (/usr/bin/mawax-sh) built-ins (id, whoami, uname, pwd,
   cd, help, echo, mkdir, ls, cat, rm, exit) and external command execution;
 - default-deny network policy inherited from PID 1 seccomp-BPF: even an
   unsandboxed probe gets EPERM for socket(AF_INET) while fixture reads work;
-- application sandbox (/usr/bin/nexora-sandbox) stacking Landlock filesystem
+- application sandbox (/usr/bin/mawax-sandbox) stacking Landlock filesystem
   rules and seccomp-BPF: allowed fixture readable, denied fixture returns
   EACCES, socket syscall returns EPERM;
-- reproducible .nxp package manager (/usr/bin/nexora-pkg): verify with
+- reproducible .nxp package manager (/usr/bin/mawax-pkg): verify with
   BLAKE2b-256 payload digest, root-only install, package database list,
   idempotent re-install, extracted payload readable by both accounts;
 - login daemon restart by the system manager after shell exit.
@@ -52,23 +52,23 @@ from qemu_boot_test import (  # noqa: E402 - reuse verified Phase 2 QEMU helpers
 )
 
 REPO_ROOT = SCRIPT_DIR.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs-shell.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "mawax-rootfs-shell.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
-PKG_PATH = "/var/lib/nexora/packages/nexora-hello-1.0.nxp"
+PKG_PATH = "/var/lib/mawax/packages/mawax-hello-1.0.nxp"
 PKG_DIGEST = "see manifest"  # replaced/validated from the package itself in tests
-ROOT_PROMPT = "root@nexora:/root# "
-USER_PROMPT = "nexora@nexora:/home/nexora$ "
+ROOT_PROMPT = "root@mawax:/root# "
+USER_PROMPT = "mawax@mawax:/home/mawax$ "
 
 
 def log(message: str) -> None:
-    print(f"[nexora-m3] {message}", flush=True)
+    print(f"[mawax-m3] {message}", flush=True)
 
 
 class GuestConsole:
-    """Line-oriented driver for the NEXORA serial console."""
+    """Line-oriented driver for the MAWAX serial console."""
 
     def __init__(self, sock: socket.socket) -> None:
         self.sock = sock
@@ -147,15 +147,15 @@ def qemu_cmd(
 ) -> list[str]:
     return [
         qemu,
-        "-name", "NEXORA OS Phase 3 userland",
+        "-name", "MAWAX OS Phase 3 userland",
         "-machine", "q35",
         *accel_args(),
         "-m", str(memory),
         "-smp", str(cpus),
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_fd}",
-        "-drive", f"file={rootfs_copy},if=none,id=nexora-root,format=raw,cache=writeback",
-        "-device", "virtio-blk-pci,drive=nexora-root",
+        "-drive", f"file={rootfs_copy},if=none,id=mawax-root,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=mawax-root",
         "-vga", "std",
         "-nic", "none",
         "-cdrom", str(iso),
@@ -177,33 +177,33 @@ def run_session(g: GuestConsole, marker_timeout: float) -> None:
         expect(prompt, f"{label}:prompt")
 
     # --- Boot to login prompt -------------------------------------------------
-    expect("NEXORA SYSTEM READY", "boot:system-ready", 90.0)
-    expect("NEXORA-LOGIN: ready", "login:started", 30.0)
-    expect("nexora login: ", "login:prompt1", 30.0)
+    expect("MAWAX SYSTEM READY", "boot:system-ready", 90.0)
+    expect("MAWAX-LOGIN: ready", "login:started", 30.0)
+    expect("mawax login: ", "login:prompt1", 30.0)
 
     # --- Wrong password is rejected, then correct root login -----------------
     g.send_line("root", label="login:root-username")
     expect("Password: ", "login:root-password-prompt1")
     g.send_line("wrong-password", secret=True, label="login:root-wrong-password")
-    expect("NEXORA-AUTH: login failed user=root", "auth:root-failed")
+    expect("MAWAX-AUTH: login failed user=root", "auth:root-failed")
     expect("Login incorrect", "auth:root-failed-message")
-    expect("nexora login: ", "login:prompt2")
+    expect("mawax login: ", "login:prompt2")
 
     g.send_line("root", label="login:root-username2")
     expect("Password: ", "login:root-password-prompt2")
-    g.send_line("nexora-dev", secret=True, label="login:root-password")
-    expect("NEXORA-AUTH: login ok user=root", "auth:root-ok")
-    expect("NEXORA-SH: session user=root uid=0 gid=0 cwd=/root", "shell:root-start")
+    g.send_line("mawax-dev", secret=True, label="login:root-password")
+    expect("MAWAX-AUTH: login ok user=root", "auth:root-ok")
+    expect("MAWAX-SH: session user=root uid=0 gid=0 cwd=/root", "shell:root-start")
     expect(ROOT_PROMPT, "shell:root-prompt1")
 
     # --- Root shell built-ins and external commands ---------------------------
     cmd("id", "uid=0 gid=0 user=root", "root:id", ROOT_PROMPT)
     cmd("uname", "Linux 6.18.70 x86_64", "root:uname", ROOT_PROMPT)
     cmd("pwd", "/root", "root:pwd", ROOT_PROMPT)
-    cmd("help", "NEXORA shell built-ins:", "root:help", ROOT_PROMPT)
+    cmd("help", "MAWAX shell built-ins:", "root:help", ROOT_PROMPT)
     cmd("echo phase3-shell-ok", "phase3-shell-ok", "root:echo", ROOT_PROMPT)
-    cmd("cd /tmp", "/tmp", "root:cd-tmp", "root@nexora:/tmp# ")
-    cmd("pwd", "/tmp", "root:pwd-tmp", "root@nexora:/tmp# ")
+    cmd("cd /tmp", "/tmp", "root:cd-tmp", "root@mawax:/tmp# ")
+    cmd("pwd", "/tmp", "root:pwd-tmp", "root@mawax:/tmp# ")
     cmd("cd /root", "/root", "root:cd-root", ROOT_PROMPT)
     g.send_line("mkdir /root/m3dir", label="cmd:root:mkdir")
     expect(ROOT_PROMPT, "root:mkdir:prompt")
@@ -212,96 +212,96 @@ def run_session(g: GuestConsole, marker_timeout: float) -> None:
     expect(ROOT_PROMPT, "root:ls:prompt")
 
     # --- Package manager: verify, install, list, idempotence, payload read ----
-    cmd("nexora-pkg list", "NEXORA-PKG: no packages installed",
+    cmd("mawax-pkg list", "MAWAX-PKG: no packages installed",
         "pkg:list-empty", ROOT_PROMPT)
-    g.send_line(f"nexora-pkg verify {PKG_PATH}", label="cmd:pkg:verify")
-    verify_text = expect("NEXORA-PKG: verify ok name=nexora-hello version=1.0 arch=x86_64 files=2 digest=",
+    g.send_line(f"mawax-pkg verify {PKG_PATH}", label="cmd:pkg:verify")
+    verify_text = expect("MAWAX-PKG: verify ok name=mawax-hello version=1.0 arch=x86_64 files=2 digest=",
                          "pkg:verify")
     expect(ROOT_PROMPT, "pkg:verify:prompt")
-    cmd(f"nexora-pkg install {PKG_PATH}",
-        "NEXORA-PKG: installed name=nexora-hello version=1.0 files=2",
+    cmd(f"mawax-pkg install {PKG_PATH}",
+        "MAWAX-PKG: installed name=mawax-hello version=1.0 files=2",
         "pkg:install", ROOT_PROMPT)
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-hello version=1.0 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-hello version=1.0 digest=",
         "pkg:list-installed", ROOT_PROMPT)
-    cmd(f"nexora-pkg install {PKG_PATH}",
-        "NEXORA-PKG: already installed name=nexora-hello version=1.0",
+    cmd(f"mawax-pkg install {PKG_PATH}",
+        "MAWAX-PKG: already installed name=mawax-hello version=1.0",
         "pkg:install-idempotent", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/hello.txt",
-        "Hello from the NEXORA package manager.",
+    cmd("cat /usr/share/mawax/hello.txt",
+        "Hello from the MAWAX package manager.",
         "pkg:payload-read", ROOT_PROMPT)
 
     # --- Default-deny network (unsandboxed) and sandbox policy ----------------
-    g.send_line("nexora-probe", label="cmd:probe:unsandboxed")
-    expect("NEXORA-PROBE: allowed read=ok errno=0 data=\"NEXORA sandbox allowed fixture\"",
+    g.send_line("mawax-probe", label="cmd:probe:unsandboxed")
+    expect("MAWAX-PROBE: allowed read=ok errno=0 data=\"MAWAX sandbox allowed fixture\"",
            "probe:unsandboxed-allowed")
-    expect("NEXORA-PROBE: denied read=ok errno=0 data=\"NEXORA sandbox restricted fixture\"",
+    expect("MAWAX-PROBE: denied read=ok errno=0 data=\"MAWAX sandbox restricted fixture\"",
            "probe:unsandboxed-denied-ok")
-    expect("NEXORA-PROBE: socket=blocked errno=1", "probe:unsandboxed-socket")
+    expect("MAWAX-PROBE: socket=blocked errno=1", "probe:unsandboxed-socket")
     expect(ROOT_PROMPT, "probe:unsandboxed-prompt")
 
     sandbox_cmd = (
-        "nexora-sandbox --ro /usr/bin/nexora-probe "
-        "--ro /etc/nexora/probe-allowed -- /usr/bin/nexora-probe"
+        "mawax-sandbox --ro /usr/bin/mawax-probe "
+        "--ro /etc/mawax/probe-allowed -- /usr/bin/mawax-probe"
     )
     g.send_line(sandbox_cmd, label="cmd:sandbox:root")
-    expect("NEXORA-SANDBOX: policy applied landlock_abi=", "sandbox:root-applied")
-    expect("NEXORA-PROBE: allowed read=ok errno=0 data=\"NEXORA sandbox allowed fixture\"",
+    expect("MAWAX-SANDBOX: policy applied landlock_abi=", "sandbox:root-applied")
+    expect("MAWAX-PROBE: allowed read=ok errno=0 data=\"MAWAX sandbox allowed fixture\"",
            "sandbox:root-allowed")
-    expect("NEXORA-PROBE: denied read=denied errno=13", "sandbox:root-denied")
-    expect("NEXORA-PROBE: socket=blocked errno=1", "sandbox:root-socket")
+    expect("MAWAX-PROBE: denied read=denied errno=13", "sandbox:root-denied")
+    expect("MAWAX-PROBE: socket=blocked errno=1", "sandbox:root-socket")
     expect(ROOT_PROMPT, "sandbox:root-prompt")
 
     # --- Logout and login daemon restart --------------------------------------
     g.send_line("exit", label="cmd:root:exit")
-    expect("NEXORA-SH: session ended", "shell:root-ended")
-    expect("nexora-init: restarting daemon login", "login:service-restart")
-    expect("nexora login: ", "login:prompt3", 30.0)
+    expect("MAWAX-SH: session ended", "shell:root-ended")
+    expect("mawax-init: restarting daemon login", "login:service-restart")
+    expect("mawax login: ", "login:prompt3", 30.0)
 
     # --- Unprivileged account login and privilege separation ------------------
-    g.send_line("nexora", label="login:nexora-username")
-    expect("Password: ", "login:nexora-password-prompt")
-    g.send_line("nexora-user", secret=True, label="login:nexora-password")
-    expect("NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000", "auth:nexora-ok")
-    expect("NEXORA-SH: session user=nexora uid=1000 gid=1000 cwd=/home/nexora",
-           "shell:nexora-start")
-    expect(USER_PROMPT, "shell:nexora-prompt1")
+    g.send_line("mawax", label="login:mawax-username")
+    expect("Password: ", "login:mawax-password-prompt")
+    g.send_line("mawax-user", secret=True, label="login:mawax-password")
+    expect("MAWAX-AUTH: login ok user=mawax uid=1000 gid=1000", "auth:mawax-ok")
+    expect("MAWAX-SH: session user=mawax uid=1000 gid=1000 cwd=/home/mawax",
+           "shell:mawax-start")
+    expect(USER_PROMPT, "shell:mawax-prompt1")
 
-    cmd("id", "uid=1000 gid=1000 user=nexora", "nexora:id", USER_PROMPT)
-    cmd("whoami", "nexora", "nexora:whoami", USER_PROMPT)
-    cmd("pwd", "/home/nexora", "nexora:pwd", USER_PROMPT)
-    g.send_line("cat /etc/nexora/users.conf", label="cmd:nexora:cat-users-conf")
-    expect("cat: /etc/nexora/users.conf: Permission denied", "nexora:users-conf-denied")
-    expect(USER_PROMPT, "nexora:users-conf-prompt")
+    cmd("id", "uid=1000 gid=1000 user=mawax", "mawax:id", USER_PROMPT)
+    cmd("whoami", "mawax", "mawax:whoami", USER_PROMPT)
+    cmd("pwd", "/home/mawax", "mawax:pwd", USER_PROMPT)
+    g.send_line("cat /etc/mawax/users.conf", label="cmd:mawax:cat-users-conf")
+    expect("cat: /etc/mawax/users.conf: Permission denied", "mawax:users-conf-denied")
+    expect(USER_PROMPT, "mawax:users-conf-prompt")
 
-    cmd(f"nexora-pkg install {PKG_PATH}",
-        "NEXORA-PKG: error: install requires root (uid=1000)",
-        "nexora:pkg-install-denied", USER_PROMPT)
-    cmd("cat /usr/share/nexora/hello.txt",
-        "Hello from the NEXORA package manager.",
-        "nexora:pkg-payload-read", USER_PROMPT)
+    cmd(f"mawax-pkg install {PKG_PATH}",
+        "MAWAX-PKG: error: install requires root (uid=1000)",
+        "mawax:pkg-install-denied", USER_PROMPT)
+    cmd("cat /usr/share/mawax/hello.txt",
+        "Hello from the MAWAX package manager.",
+        "mawax:pkg-payload-read", USER_PROMPT)
 
-    g.send_line("mkdir /home/nexora/testdir", label="cmd:nexora:mkdir-home")
-    expect(USER_PROMPT, "nexora:mkdir-home-prompt")
-    g.send_line("ls /home/nexora", label="cmd:nexora:ls-home")
-    expect("testdir", "nexora:ls-testdir")
-    expect(USER_PROMPT, "nexora:ls-home-prompt")
+    g.send_line("mkdir /home/mawax/testdir", label="cmd:mawax:mkdir-home")
+    expect(USER_PROMPT, "mawax:mkdir-home-prompt")
+    g.send_line("ls /home/mawax", label="cmd:mawax:ls-home")
+    expect("testdir", "mawax:ls-testdir")
+    expect(USER_PROMPT, "mawax:ls-home-prompt")
 
     g.send_line(sandbox_cmd, label="cmd:sandbox:user")
-    expect("NEXORA-SANDBOX: policy applied landlock_abi=", "sandbox:user-applied")
-    expect("NEXORA-PROBE: uid=1000 gid=1000", "sandbox:user-probe-uid")
-    expect("NEXORA-PROBE: allowed read=ok errno=0 data=\"NEXORA sandbox allowed fixture\"",
+    expect("MAWAX-SANDBOX: policy applied landlock_abi=", "sandbox:user-applied")
+    expect("MAWAX-PROBE: uid=1000 gid=1000", "sandbox:user-probe-uid")
+    expect("MAWAX-PROBE: allowed read=ok errno=0 data=\"MAWAX sandbox allowed fixture\"",
            "sandbox:user-allowed")
-    expect("NEXORA-PROBE: denied read=denied errno=13", "sandbox:user-denied")
-    expect("NEXORA-PROBE: socket=blocked errno=1", "sandbox:user-socket")
+    expect("MAWAX-PROBE: denied read=denied errno=13", "sandbox:user-denied")
+    expect("MAWAX-PROBE: socket=blocked errno=1", "sandbox:user-socket")
     expect(USER_PROMPT, "sandbox:user-prompt")
 
-    cmd("echo phase3-user-ok", "phase3-user-ok", "nexora:echo", USER_PROMPT)
+    cmd("echo phase3-user-ok", "phase3-user-ok", "mawax:echo", USER_PROMPT)
 
-    g.send_line("exit", label="cmd:nexora:exit")
-    expect("NEXORA-SH: session ended", "shell:nexora-ended")
-    expect("nexora-init: restarting daemon login", "login:service-restart2")
-    expect("nexora login: ", "login:prompt4", 30.0)
+    g.send_line("exit", label="cmd:mawax:exit")
+    expect("MAWAX-SH: session ended", "shell:mawax-ended")
+    expect("mawax-init: restarting daemon login", "login:service-restart2")
+    expect("mawax login: ", "login:prompt4", 30.0)
 
 
 def main() -> int:
@@ -309,13 +309,13 @@ def main() -> int:
     parser.add_argument("--iso", type=Path, default=ISO_DEFAULT)
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
     parser.add_argument("--keys-dir", type=Path,
-                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
+                        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))))
     parser.add_argument("--timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M3_TIMEOUT", "180")))
+                        default=float(os.environ.get("MAWAX_M3_TIMEOUT", "180")))
     parser.add_argument("--marker-timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M3_MARKER_TIMEOUT", "30")))
+                        default=float(os.environ.get("MAWAX_M3_MARKER_TIMEOUT", "30")))
     parser.add_argument("--memory", type=int,
-                        default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     args = parser.parse_args()
 
@@ -329,7 +329,7 @@ def main() -> int:
     qemu = qemu_executable()
     ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-m3-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-m3-"))
     serial_socket = temp_dir / "serial.sock"
     monitor_socket = temp_dir / "monitor.sock"
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -378,41 +378,41 @@ def main() -> int:
         # Security assertions over the complete transcript.
         serial_text = transcript
         for marker in (
-            "nexora-init: network policy default-deny active (seccomp-BPF, inherited by all userland)",
-            "NEXORA-LOGIN: ready",
-            "NEXORA-AUTH: login failed user=root",
+            "mawax-init: network policy default-deny active (seccomp-BPF, inherited by all userland)",
+            "MAWAX-LOGIN: ready",
+            "MAWAX-AUTH: login failed user=root",
             "Login incorrect",
-            "NEXORA-AUTH: login ok user=root uid=0 gid=0",
-            "NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000",
-            "NEXORA-SANDBOX: policy applied landlock_abi=",
-            "NEXORA-PROBE: denied read=denied errno=13",
-            "NEXORA-PROBE: socket=blocked errno=1",
-            "NEXORA-PKG: verify ok name=nexora-hello version=1.0 arch=x86_64 files=2 digest=",
-            "NEXORA-PKG: installed name=nexora-hello version=1.0 files=2",
-            "NEXORA-PKG: error: install requires root (uid=1000)",
-            "cat: /etc/nexora/users.conf: Permission denied",
+            "MAWAX-AUTH: login ok user=root uid=0 gid=0",
+            "MAWAX-AUTH: login ok user=mawax uid=1000 gid=1000",
+            "MAWAX-SANDBOX: policy applied landlock_abi=",
+            "MAWAX-PROBE: denied read=denied errno=13",
+            "MAWAX-PROBE: socket=blocked errno=1",
+            "MAWAX-PKG: verify ok name=mawax-hello version=1.0 arch=x86_64 files=2 digest=",
+            "MAWAX-PKG: installed name=mawax-hello version=1.0 files=2",
+            "MAWAX-PKG: error: install requires root (uid=1000)",
+            "cat: /etc/mawax/users.conf: Permission denied",
         ):
             if marker not in serial_text:
                 failure_reasons.append(f"missing transcript marker: {marker!r}")
-        if serial_text.count("NEXORA-PKG: installed name=nexora-hello version=1.0 files=2") != 1:
+        if serial_text.count("MAWAX-PKG: installed name=mawax-hello version=1.0 files=2") != 1:
             failure_reasons.append("package install was not idempotent (expected one install)")
-        if serial_text.count("NEXORA-PKG: already installed name=nexora-hello version=1.0") != 1:
+        if serial_text.count("MAWAX-PKG: already installed name=mawax-hello version=1.0") != 1:
             failure_reasons.append("package re-install was not detected as already installed")
-        if "nexora-pkg: command not found" in serial_text:
+        if "mawax-pkg: command not found" in serial_text:
             failure_reasons.append("package manager command was not resolved")
 
         # Passwords must never be echoed to the serial console.
-        for secret in ("nexora-dev", "nexora-user", "wrong-password"):
+        for secret in ("mawax-dev", "mawax-user", "wrong-password"):
             if secret in serial_text:
                 failure_reasons.append(f"secret was echoed on serial console: {secret!r}")
 
-        for bad in ("Kernel panic", "not syncing", "NEXORA BOOT FAILED",
-                    "nexora-sh: command not found", "Operation not permitted"):
+        for bad in ("Kernel panic", "not syncing", "MAWAX BOOT FAILED",
+                    "mawax-sh: command not found", "Operation not permitted"):
             if bad in serial_text:
                 failure_reasons.append(f"unexpected failure text in serial log: {bad!r}")
 
         summary = {
-            "test": "NEXORA OS Phase 3 M3 interactive userland, auth, sandbox, packages, network policy",
+            "test": "MAWAX OS Phase 3 M3 interactive userland, auth, sandbox, packages, network policy",
             "passed": not failure_reasons,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso.resolve()),
@@ -436,8 +436,8 @@ def main() -> int:
         log("Key transcript lines:")
         for line in transcript.splitlines():
             if any(key in line for key in (
-                "NEXORA-AUTH", "NEXORA-SH", "NEXORA-PROBE", "NEXORA-SANDBOX",
-                "NEXORA-PKG", "NEXORA-LOGIN", "NEXORA SYSTEM READY",
+                "MAWAX-AUTH", "MAWAX-SH", "MAWAX-PROBE", "MAWAX-SANDBOX",
+                "MAWAX-PKG", "MAWAX-LOGIN", "MAWAX SYSTEM READY",
                 "network policy", "restarting daemon login", "Permission denied",
                 "requires root", "password:", "Password:",
             )):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated QEMU Low-End & GPU-less Stress/Benchmark Test (512 MB RAM, 1 vCPU).
 
-Verifies NEXORA OS runs smoothly on constrained, GPU-less x86_64 UEFI hardware:
+Verifies MAWAX OS runs smoothly on constrained, GPU-less x86_64 UEFI hardware:
   - 1 vCPU, 512 MB RAM, pure CPU software rendering (-device VGA, zero GPU accel)
   - Secure Boot OVMF enforced
   - Auto-activates Fast Lite Mode (lite=on) on <= 1 GB RAM (skips 3.68 MiB blur buffer)
@@ -36,14 +36,14 @@ from qemu_m6a_test import capture_png, run_qemu_stage  # noqa: E402
 from qemu_userland_test import GuestConsole  # noqa: E402
 
 REPO_ROOT = SCRIPT_DIR.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-ROOTFS_DESKTOP = ARTIFACT_DIR / "nexora-rootfs.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+ROOTFS_DESKTOP = ARTIFACT_DIR / "mawax-rootfs.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
 
 def log(msg: str) -> None:
-    print(f"[nexora-lowend] {msg}", flush=True)
+    print(f"[mawax-lowend] {msg}", flush=True)
 
 
 def main() -> int:
@@ -52,7 +52,7 @@ def main() -> int:
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DESKTOP)
     parser.add_argument(
         "--keys-dir", type=Path,
-        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))),
+        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))),
     )
     args = parser.parse_args()
 
@@ -60,7 +60,7 @@ def main() -> int:
     result_dir.mkdir(parents=True, exist_ok=True)
     qemu = qemu_executable()
     ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-lowend-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-lowend-"))
     serial_socket = temp_dir / "serial.sock"
     monitor_socket = temp_dir / "monitor.sock"
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -71,18 +71,18 @@ def main() -> int:
         shutil.copyfile(args.rootfs, desktop_copy)
         make_secureboot_vars(vars_fd, Path(ovmf_vars_template), args.keys_dir.resolve())
 
-        log("Booting NEXORA OS on 512 MB RAM, 1 vCPU, pure CPU rendering (no GPU)")
+        log("Booting MAWAX OS on 512 MB RAM, 1 vCPU, pure CPU rendering (no GPU)")
         cmd = [
             qemu,
-            "-name", "NEXORA OS Low-End 512MB 1-vCPU Test",
+            "-name", "MAWAX OS Low-End 512MB 1-vCPU Test",
             "-machine", "q35",
             *accel_args(),
             "-m", "512",
             "-smp", "1",
             "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
             "-drive", f"if=pflash,format=raw,file={vars_fd}",
-            "-drive", f"file={desktop_copy},if=none,id=nexora-root,format=raw,cache=writeback",
-            "-device", "virtio-blk-pci,drive=nexora-root",
+            "-drive", f"file={desktop_copy},if=none,id=mawax-root,format=raw,cache=writeback",
+            "-device", "virtio-blk-pci,drive=mawax-root",
             "-cdrom", str(args.iso.resolve()),
             "-boot", "d",
             "-display", "none",
@@ -95,13 +95,13 @@ def main() -> int:
         shot_info: dict[str, object] = {}
 
         def lowend_fn(g: GuestConsole) -> None:
-            g.wait_for("nexora login: ", 120.0, "le:login")
-            g.send_line("nexora", label="le:user")
+            g.wait_for("mawax login: ", 120.0, "le:login")
+            g.send_line("mawax", label="le:user")
             g.wait_for("Password: ", 30.0, "le:pass-prompt")
-            g.send_line("nexora-user", secret=True, label="le:pass")
-            g.wait_for("NEXORA-DESKTOP: compositor ready", 30.0, "le:ready")
+            g.send_line("mawax-user", secret=True, label="le:pass")
+            g.wait_for("MAWAX-DESKTOP: compositor ready", 30.0, "le:ready")
             g.wait_for("lite=on", 10.0, "le:lite-auto-on")
-            g.wait_for("NEXORA-DESKTOP: memory", 10.0, "le:mem")
+            g.wait_for("MAWAX-DESKTOP: memory", 10.0, "le:mem")
 
             g.send_line("4", label="le:settings")
             g.wait_for("app=settings", 30.0, "le:settings-ok")
@@ -120,7 +120,7 @@ def main() -> int:
                 capture_png(monitor_socket, temp_dir, result_dir, "m8-lowend-512mb")
             )
             g.send_line("q", label="le:quit")
-            g.wait_for("NEXORA-DESKTOP: exit", 30.0, "le:exit")
+            g.wait_for("MAWAX-DESKTOP: exit", 30.0, "le:exit")
 
         serial_log, _ = run_qemu_stage(
             cmd, serial_socket, monitor_socket, temp_dir / "qemu-lowend.log", lowend_fn
@@ -128,11 +128,11 @@ def main() -> int:
         write_text(result_dir / "m8-lowend-serial.log", serial_log)
 
         mem_m = re.search(
-            r"NEXORA-DESKTOP: memory mem_total_kb=(\d+) mem_available_kb=(\d+) used_kb=(\d+)",
+            r"MAWAX-DESKTOP: memory mem_total_kb=(\d+) mem_available_kb=(\d+) used_kb=(\d+)",
             serial_log,
         )
         if not mem_m:
-            raise RuntimeError("missing NEXORA-DESKTOP: memory line")
+            raise RuntimeError("missing MAWAX-DESKTOP: memory line")
         mem_total_kb = int(mem_m.group(1))
         used_kb = int(mem_m.group(3))
         if used_kb > 98304:

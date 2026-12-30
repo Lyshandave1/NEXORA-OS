@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Automated GDB debug verification for NEXORA OS Phase 2 (M2).
+"""Automated GDB debug verification for MAWAX OS Phase 2 (M2).
 
-Starts the signed M2 ISO under QEMU/OVMF with Secure Boot enabled (NEXORA
+Starts the signed M2 ISO under QEMU/OVMF with Secure Boot enabled (MAWAX
 development PK/KEK/db enrolled) and a persistent-rootfs copy attached, with
 the QEMU gdbstub enabled and the virtual CPU paused at reset. Connects GDB
 with the unstripped kernel vmlinux, sets hardware breakpoints on
@@ -27,13 +27,13 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
 SYSMAP_DEFAULT = ARTIFACT_DIR / "kernel" / "System.map"
 CONFIG_DEFAULT = ARTIFACT_DIR / "kernel" / "config"
 VMLINUX_DEFAULT = ARTIFACT_DIR / "kernel" / "vmlinux"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs-shell.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "mawax-rootfs-shell.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
 PK_GUID = "4e45584f-5241-0001-0001-000000000001"
 KEK_GUID = "4e45584f-5241-0002-0002-000000000002"
@@ -43,7 +43,7 @@ BREAKPOINT_TARGETS = ["start_kernel", "kernel_init"]
 
 
 def log(message: str) -> None:
-    print(f"[nexora-debug] {message}", flush=True)
+    print(f"[mawax-debug] {message}", flush=True)
 
 
 def detect_ovmf_secboot() -> tuple[str, str]:
@@ -105,7 +105,7 @@ def gdb_executable() -> str:
 
 
 def accel_args() -> list[str]:
-    override = os.environ.get("NEXORA_ACCEL")
+    override = os.environ.get("MAWAX_ACCEL")
     if override:
         if override == "kvm":
             return ["-accel", "kvm", "-cpu", "host"]
@@ -172,15 +172,15 @@ def gdb_script(port: int, addresses: dict[str, int]) -> str:
         lines += [
             f"hbreak *0x{addr:x}",
             "continue",
-            f'printf "NEXORA_BREAK {name} rip=0x%lx expected=0x{addr:x}\\n", $rip',
+            f'printf "MAWAX_BREAK {name} rip=0x%lx expected=0x{addr:x}\\n", $rip',
             "if $rip != 0x%x" % addr,
-            f'  printf "NEXORA_MISMATCH {name}\\n"',
+            f'  printf "MAWAX_MISMATCH {name}\\n"',
             "  detach",
             "  quit 1",
             "end",
         ]
     lines += [
-        'printf "NEXORA_DEBUG_OK\\n"',
+        'printf "MAWAX_DEBUG_OK\\n"',
         "detach",
         "quit 0",
     ]
@@ -199,10 +199,10 @@ def main() -> int:
     parser.add_argument("--config", type=Path, default=CONFIG_DEFAULT)
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
     parser.add_argument("--keys-dir", type=Path,
-                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
-    parser.add_argument("--memory", type=int, default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))))
+    parser.add_argument("--memory", type=int, default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
-    parser.add_argument("--gdb-timeout", type=float, default=float(os.environ.get("NEXORA_DEBUG_TIMEOUT", "120")))
+    parser.add_argument("--gdb-timeout", type=float, default=float(os.environ.get("MAWAX_DEBUG_TIMEOUT", "120")))
     args = parser.parse_args()
 
     for label, path in (
@@ -226,10 +226,10 @@ def main() -> int:
 
     result_dir = ARTIFACT_DIR / "artifacts"
     result_dir.mkdir(parents=True, exist_ok=True)
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-gdb-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-gdb-"))
     qemu_log_path = temp_dir / "qemu.log"
     serial_path = temp_dir / "serial.log"
-    gdb_commands = temp_dir / "nexora.gdb"
+    gdb_commands = temp_dir / "mawax.gdb"
     port = free_tcp_port()
 
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -239,15 +239,15 @@ def main() -> int:
 
     cmd: list[str] = [
         qemu,
-        "-name", "NEXORA OS Phase 2 debug test",
+        "-name", "MAWAX OS Phase 2 debug test",
         "-machine", "q35",
         *accel_args(),
         "-m", str(args.memory),
         "-smp", str(args.cpus),
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_fd}",
-        "-drive", f"file={rootfs_copy},if=none,id=nexora-root,format=raw,cache=writeback",
-        "-device", "virtio-blk-pci,drive=nexora-root",
+        "-drive", f"file={rootfs_copy},if=none,id=mawax-root,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=mawax-root",
         "-vga", "std",
         "-nic", "none",
         "-cdrom", str(args.iso),
@@ -262,7 +262,7 @@ def main() -> int:
     write_text(gdb_commands, script_text)
 
     # vmlinux is passed as a separate argv entry so paths containing spaces
-    # (for example ".../NEXORA OS/build/kernel/vmlinux") work without quoting.
+    # (for example ".../MAWAX OS/build/kernel/vmlinux") work without quoting.
     gdb_cmd = [
         gdb,
         "-q",
@@ -316,7 +316,7 @@ def main() -> int:
         if gdb_failed:
             failure_reasons.append(gdb_failed)
         for name in BREAKPOINT_TARGETS:
-            pattern = re.compile(rf"^NEXORA_BREAK {re.escape(name)} rip=0x([0-9a-f]+) expected=0x([0-9a-f]+)$", re.MULTILINE)
+            pattern = re.compile(rf"^MAWAX_BREAK {re.escape(name)} rip=0x([0-9a-f]+) expected=0x([0-9a-f]+)$", re.MULTILINE)
             match = pattern.search(gdb_out)
             if match:
                 hits[name] = f"0x{match.group(1)}"
@@ -324,8 +324,8 @@ def main() -> int:
                     failure_reasons.append(f"{name} stopped at 0x{match.group(1)} instead of 0x{addresses[name]:x}")
             else:
                 failure_reasons.append(f"breakpoint {name} was not reached")
-        if "NEXORA_DEBUG_OK" not in gdb_out:
-            failure_reasons.append("GDB did not report NEXORA_DEBUG_OK")
+        if "MAWAX_DEBUG_OK" not in gdb_out:
+            failure_reasons.append("GDB did not report MAWAX_DEBUG_OK")
 
         passed = not failure_reasons
 
@@ -334,7 +334,7 @@ def main() -> int:
         qemu_log_text = qemu_log_path.read_text(encoding="utf-8", errors="replace") if qemu_log_path.exists() else ""
         write_text(result_dir / "m2-debug-qemu.log", qemu_log_text)
         summary = {
-            "test": "NEXORA OS Phase 2 M2 GDB debug (Secure Boot OVMF)",
+            "test": "MAWAX OS Phase 2 M2 GDB debug (Secure Boot OVMF)",
             "passed": passed,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso),
