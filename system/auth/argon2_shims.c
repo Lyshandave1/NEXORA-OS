@@ -1,17 +1,17 @@
 /*
- * NEXORA OS - freestanding C runtime shims for the pinned PHC Argon2
+ * MAWAX OS - freestanding C runtime shims for the pinned PHC Argon2
  * reference implementation (third_party/argon2.lock).
  *
  * The upstream Argon2 sources are unmodified. When compiled freestanding
  * they still reference a small set of ISO C string functions, plus an
- * allocator fallback path that NEXORA never uses at runtime because
- * nexora_argon2.h always supplies mmap/munmap allocator callbacks through
+ * allocator fallback path that MAWAX never uses at runtime because
+ * mawax_argon2.h always supplies mmap/munmap allocator callbacks through
  * argon2_context. The definitions here exist only to link those vetted
  * sources without a C library; they are not a general libc and are not
- * exposed to the rest of NEXORA (which uses nx_* helpers only).
+ * exposed to the rest of MAWAX (which uses nx_* helpers only).
  *
- * memcpy/memset/memmove/memcmp come from the single NEXORA translation
- * unit that includes nexora_user.h (nexora_passwd.c), so this file keeps
+ * memcpy/memset/memmove/memcmp come from the single MAWAX translation
+ * unit that includes mawax_user.h (mawax_passwd.c), so this file keeps
  * its own tiny declarations and does not include that header.
  */
 
@@ -68,11 +68,11 @@ void explicit_bzero(void *p, size_t n)
 }
 
 /*
- * Allocator fallback for the upstream argon2_context API. NEXORA's
+ * Allocator fallback for the upstream argon2_context API. MAWAX's
  * nx_argon2id_raw() always sets allocate_cbk/free_cbk, so the library uses
  * mmap-backed Argon2 workspaces via those callbacks. These three symbols
  * only satisfy the linker for the library's unused fallback branches and
- * for argon2.c entry points NEXORA does not call.
+ * for argon2.c entry points MAWAX does not call.
  */
 void *malloc(size_t size)
 {

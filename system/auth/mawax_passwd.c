@@ -1,16 +1,16 @@
 /*
- * NEXORA OS - nexora-passwd (Phase 3)
+ * MAWAX OS - mawax-passwd (Phase 3)
  *
  * Freestanding Argon2id password helper built on the pinned PHC reference
- * implementation. Used at image build time to generate /etc/nexora/users.conf
- * and available as a NEXORA CLI tool.
+ * implementation. Used at image build time to generate /etc/mawax/users.conf
+ * and available as a MAWAX CLI tool.
  *
  * Usage:
- *   nexora-passwd hash [--salt <hex>] [--m <kib>] [--t <n>] [--p <n>] <password>
- *   nexora-passwd verify <phc-string> <password>
+ *   mawax-passwd hash [--salt <hex>] [--m <kib>] [--t <n>] [--p <n>] <password>
+ *   mawax-passwd verify <phc-string> <password>
  */
 
-#include "nexora_argon2.h"
+#include "mawax_argon2.h"
 
 __attribute__((noreturn)) static void exit_now(int code)
 {
@@ -63,7 +63,7 @@ static int fill_random(unsigned char *buf, nx_ulong len)
     return 0;
 }
 
-__attribute__((used)) void nexora_main(long argc, char **argv)
+__attribute__((used)) void mawax_main(long argc, char **argv)
 {
     char phc[NX_ARGON2_PHC_MAX];
     unsigned char salt[NX_ARGON2_SALT_LEN];
@@ -80,49 +80,49 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
         for (i = 2; i < argc; i++) {
             if (nx_strcmp(argv[i], "--salt") == 0 && i + 1 < argc) {
                 if (parse_hex(argv[++i], salt, sizeof(salt), &salt_len) != 0) {
-                    nx_puts_fd(2, "nexora-passwd: invalid --salt hex\n");
+                    nx_puts_fd(2, "mawax-passwd: invalid --salt hex\n");
                     exit_now(2);
                 }
                 salt_fixed = 1;
             } else if (nx_strcmp(argv[i], "--m") == 0 && i + 1 < argc) {
                 unsigned long v;
                 if (nx_parse_ulong(argv[++i], &v) != 0 || v < 8 || v > 65536) {
-                    nx_puts_fd(2, "nexora-passwd: invalid --m\n");
+                    nx_puts_fd(2, "mawax-passwd: invalid --m\n");
                     exit_now(2);
                 }
                 m_kib = (unsigned int)v;
             } else if (nx_strcmp(argv[i], "--t") == 0 && i + 1 < argc) {
                 unsigned long v;
                 if (nx_parse_ulong(argv[++i], &v) != 0 || v < 1 || v > 16) {
-                    nx_puts_fd(2, "nexora-passwd: invalid --t\n");
+                    nx_puts_fd(2, "mawax-passwd: invalid --t\n");
                     exit_now(2);
                 }
                 t_cost = (unsigned int)v;
             } else if (nx_strcmp(argv[i], "--p") == 0 && i + 1 < argc) {
                 unsigned long v;
                 if (nx_parse_ulong(argv[++i], &v) != 0 || v < 1 || v > 8) {
-                    nx_puts_fd(2, "nexora-passwd: invalid --p\n");
+                    nx_puts_fd(2, "mawax-passwd: invalid --p\n");
                     exit_now(2);
                 }
                 parallelism = (unsigned int)v;
             } else if (password == NULL) {
                 password = argv[i];
             } else {
-                nx_puts_fd(2, "nexora-passwd: unexpected argument\n");
+                nx_puts_fd(2, "mawax-passwd: unexpected argument\n");
                 exit_now(2);
             }
         }
         if (password == NULL || password[0] == '\0') {
-            nx_puts_fd(2, "nexora-passwd: missing password\n");
+            nx_puts_fd(2, "mawax-passwd: missing password\n");
             exit_now(2);
         }
         if (!salt_fixed && fill_random(salt, salt_len) != 0) {
-            nx_puts_fd(2, "nexora-passwd: getrandom failed\n");
+            nx_puts_fd(2, "mawax-passwd: getrandom failed\n");
             exit_now(1);
         }
         if (nx_argon2id_hash(password, salt, salt_len, m_kib, t_cost,
                              parallelism, phc, sizeof(phc)) != 0) {
-            nx_puts_fd(2, "nexora-passwd: argon2id failed\n");
+            nx_puts_fd(2, "mawax-passwd: argon2id failed\n");
             exit_now(1);
         }
         nx_puts_fd(1, phc);
@@ -133,12 +133,12 @@ __attribute__((used)) void nexora_main(long argc, char **argv)
     if (argc == 4 && nx_strcmp(argv[1], "verify") == 0) {
         int ok = nx_argon2id_verify(argv[2], argv[3]);
 
-        nx_puts_fd(1, ok ? "NEXORA-AUTH: verify ok\n": "NEXORA-AUTH: verify failed\n");
+        nx_puts_fd(1, ok ? "MAWAX-AUTH: verify ok\n": "MAWAX-AUTH: verify failed\n");
         exit_now(ok ? 0 : 1);
     }
 
-    nx_puts_fd(2, "usage: nexora-passwd hash [--salt HEX] [--m KIB] [--t N] [--p N] <password>\n"
-                  "       nexora-passwd verify <phc> <password>\n");
+    nx_puts_fd(2, "usage: mawax-passwd hash [--salt HEX] [--m KIB] [--t N] [--p N] <password>\n"
+                  "       mawax-passwd verify <phc> <password>\n");
     exit_now(2);
 }
 
@@ -149,7 +149,7 @@ __attribute__((naked, noreturn)) void _start(void)
         "mov (%%rsp), %%rdi\n"
         "lea 8(%%rsp), %%rsi\n"
         "and $-16, %%rsp\n"
-        "call nexora_main\n"
+        "call mawax_main\n"
         "1: jmp 1b\n"
         :
         :
