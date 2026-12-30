@@ -1,6 +1,6 @@
-# NEXORA OS roadmap
+# MAWAX OS roadmap
 
-This roadmap is the complete, honest engineering plan for NEXORA OS.
+This roadmap is the complete, honest engineering plan for MAWAX OS.
 
 - **Current verified foundation (~10–15% of a full commercial daily-driver OS like Windows or macOS):** Phases 1–6A are complete in QEMU, and QEMU baselines are verified for Phases 6B, 7, 8, and 10 (Secure Boot signed EFI stub, A/B GPT installer with auto-rollback, Argon2id auth, Landlock + seccomp sandboxing, signed packages/updates with anti-rollback, TypeScript-compiled signed `NXUI2` bundle, Liquid-Glass software renderer, virtual `wlan0`, and external sandboxed GUI app IPC `notes`).
 - **Remaining daily-driver parity gap (~85–90%):** Real `evdev` mouse/keyboard interaction, draggable/resizable 60 FPS multi-window compositing, anti-aliased vector typography & icons, clickable macOS-grade Menu Bar/Context Menus/Spotlight/Notifications/Quick Look/Workspaces/Clipboard, real internet stack (DHCP, DNS/DoH, WPA2/WPA3, BlueZ, TLS 1.3, firewall, NTP, VPN), audio/multimedia/USB automount/backlight/power, full daily-driver apps (Files CRUD/Trash, PTY Terminal, Code/Text Editor, Media/PDF, Disk Utility, Activity Monitor, Software Center), multi-user/Keychain/portals/FDE-LUKS2, isolated third-party runtime + Brave browser, true PE/COFF UKI, production HSM key custody, and physical laptop hardware validation.
@@ -23,7 +23,7 @@ Complete phase map:
 
 ## Product goals and acceptance bar (targets, not Phase 5 claims)
 
-The finished NEXORA OS is intended to be fully functional, secure by default,
+The finished MAWAX OS is intended to be fully functional, secure by default,
 lightweight and optimized, broadly compatible, and visually polished. Phase 5
 is a QEMU-only development milestone and does not meet these targets yet.
 
@@ -62,7 +62,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
   by macOS principles (clear top bar, dock/launcher, unified Settings,
   consistent spacing/typography/iconography, rounded window chrome, subtle
   depth and motion, light/dark and accent themes, refined lock/login/installer
-  flows). The design must remain original NEXORA work: no Apple code, fonts,
+  flows). The design must remain original MAWAX work: no Apple code, fonts,
   icons, wallpapers, sounds, trademarks or macOS apps are copied or emulated;
   it must run well with software rendering and scale from 1280×720 upward.
   The planned Phase 8 UI source stack is **TypeScript** (with React/TSX as the
@@ -81,16 +81,16 @@ is a QEMU-only development milestone and does not meet these targets yet.
 
 - [x] **Phase 1 (M1) - Bring-up** - complete (2026-12-23)
   - [x] Pinned upstream Linux 6.18.70 kernel and tracked config
-  - [x] NEXORA freestanding PID 1 in initramfs
+  - [x] MAWAX freestanding PID 1 in initramfs
   - [x] UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test
   - [x] Baseline hardening and docs
 - [x] **Phase 2 (M2) - Boot chain and base system** - complete for implemented scope (2026-12-23)
   - [x] Signed kernel EFI stub + Secure Boot (OVMF dev PK/KEK/db)
   - [x] Stage 1 initramfs switch-root to persistent ext4 root
-  - [x] NEXORA system manager (PID 1), oneshot + supervised daemons, restart handling
+  - [x] MAWAX system manager (PID 1), oneshot + supervised daemons, restart handling
   - [ ] Full PE/COFF UKI container *(deferred)*
   - [ ] FDE/LUKS2 + Argon2id unlock, installer/partitioning *(deferred)*
-- [x] **Phase 3 (M3) - NEXORA userland** - complete for implemented scope (2026-12-24)
+- [x] **Phase 3 (M3) - MAWAX userland** - complete for implemented scope (2026-12-24)
   - [x] Argon2id authentication/login + privilege separation
   - [x] Freestanding shell / base CLI
   - [x] Landlock + seccomp sandbox foundation
@@ -99,10 +99,10 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [ ] FDE/LUKS2 unlock flow, installer/partitioning *(deferred)*
 - [x] **Phase 4 (M4) - Applications and updates** - complete for implemented scope (2026-12-24)
   - [x] Pinned TweetNaCl Ed25519 verification + dev update signing key
-  - [x] Signed reproducible `NXPKG2` packages (`nexora-pkg`)
-  - [x] Per-app sandbox profile runtime (`nexora-app`) + shared Landlock helper
-  - [x] NEXORA SDK + signed sample app `welcome` (1.0 and 1.1)
-  - [x] Signed `NXUPD1` atomic update/rollback (`nexora-update`)
+  - [x] Signed reproducible `NXPKG2` packages (`mawax-pkg`)
+  - [x] Per-app sandbox profile runtime (`mawax-app`) + shared Landlock helper
+  - [x] MAWAX SDK + signed sample app `welcome` (1.0 and 1.1)
+  - [x] Signed `NXUPD1` atomic update/rollback (`mawax-update`)
   - [x] Host + QEMU M4 tests, full regression, documentation
   - [ ] FDE/LUKS2 + Argon2id unlock, installer/partitioning *(deferred)*
 - [x] **Phase 5 (M5) - Desktop experience** - complete for implemented scope (2026-12-25)
@@ -115,8 +115,8 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [ ] Functional Settings/Appearance, Wi-Fi, Bluetooth and everyday system apps *(deferred to Phase 7/8)*
   - [ ] Externally sandboxed GUI apps and third-party software *(IPC/broker Phase 8; browser target Brave in Phase 9)*
 - [x] **Phase 6A - Installer and first-boot sign-in (QEMU acceptance first)** - complete (2026-12-25)
-  - [x] Installer program/app carried by the NEXORA ISO: select target disk, confirm, create GPT partition layout (EFI system partition + ext4 root partition) and format
-  - [x] Install signed kernel EFI stub (`EFI/BOOT/BOOTX64.EFI`) to the ESP, write the NEXORA root filesystem to the root partition, and create the UEFI boot entry
+  - [x] Installer program/app carried by the MAWAX ISO: select target disk, confirm, create GPT partition layout (EFI system partition + ext4 root partition) and format
+  - [x] Install signed kernel EFI stub (`EFI/BOOT/BOOTX64.EFI`) to the ESP, write the MAWAX root filesystem to the root partition, and create the UEFI boot entry
   - [x] Installer-time account setup: prompt for username and password, generate the Argon2id record for the new account (replace fixed development credentials)
   - [x] Reboot from the installed disk into splash → graphical login → desktop; verify data/login persistence across a second boot
   - [x] Automated QEMU acceptance test: boot ISO, install to a blank virtual disk, detach/remove ISO, boot from installed disk, reject wrong password, sign in, reach desktop, reboot again
@@ -127,19 +127,19 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [x] Input stack (kernel): `evdev`, keyboard, mouse, HID (`CONFIG_INPUT_EVDEV=y`, `/dev/input/event*` verified in QEMU)
   - [x] ACPI power/platform (kernel): battery, AC adapter, power button, thermal (`CONFIG_ACPI_BATTERY/AC/BUTTON/THERMAL=y`)
   - [x] Display, CPU-only graphics and headless fallback: `CONFIG_DRM`/`CONFIG_DRM_SIMPLEDRM` + EFI framebuffer + verified headless/no-display fallback (`-vga none` -> `hw display=headless` -> text session)
-  - [x] Local-only logging and crash diagnostics: persistent bounded `/var/log/nexora-boot.log` + `CONFIG_PSTORE`/`CONFIG_PSTORE_CONSOLE` + hardware RTC (`CONFIG_RTC_CLASS`/`CONFIG_RTC_DRV_CMOS`)
+  - [x] Local-only logging and crash diagnostics: persistent bounded `/var/log/mawax-boot.log` + `CONFIG_PSTORE`/`CONFIG_PSTORE_CONSOLE` + hardware RTC (`CONFIG_RTC_CLASS`/`CONFIG_RTC_DRV_CMOS`)
   - [ ] Physical-hardware reference-laptop acceptance gate, per-model support matrix, FDE/LUKS2 + Argon2id, and production Secure Boot key custody *(deferred — requires physical hardware & `cryptsetup` tooling)*
-- [x] **Phase 7 - Connectivity: networking foundation, virtual Wi-Fi/BT & policy (QEMU baseline)** - partial (2026-12-25: Ethernet drivers, virtual Wi-Fi `wlan0` via `cfg80211`/`mac80211`/`mac80211_hwsim`, Bluetooth core `CONFIG_BT`, `nexora-net`, Root CA anchor, RTC, airplane mode & per-app policy verified in QEMU; physical wireless firmware blobs & WPA2/WPA3 supplicant deferred)
-  - [x] Ethernet NIC kernel drivers (`CONFIG_NETDEVICES`, `CONFIG_VIRTIO_NET`, `CONFIG_E1000E`) + freestanding `/usr/bin/nexora-net` interface discovery, airplane mode, and persistent per-app network policy (`/etc/nexora/network.conf`) while preserving PID 1 default-deny seccomp-BPF (`EPERM`) and zero telemetry
+- [x] **Phase 7 - Connectivity: networking foundation, virtual Wi-Fi/BT & policy (QEMU baseline)** - partial (2026-12-25: Ethernet drivers, virtual Wi-Fi `wlan0` via `cfg80211`/`mac80211`/`mac80211_hwsim`, Bluetooth core `CONFIG_BT`, `mawax-net`, Root CA anchor, RTC, airplane mode & per-app policy verified in QEMU; physical wireless firmware blobs & WPA2/WPA3 supplicant deferred)
+  - [x] Ethernet NIC kernel drivers (`CONFIG_NETDEVICES`, `CONFIG_VIRTIO_NET`, `CONFIG_E1000E`) + freestanding `/usr/bin/mawax-net` interface discovery, airplane mode, and persistent per-app network policy (`/etc/mawax/network.conf`) while preserving PID 1 default-deny seccomp-BPF (`EPERM`) and zero telemetry
   - [x] Upstream wireless & Bluetooth kernel subsystems (`CONFIG_RFKILL`, `CONFIG_WIRELESS`, `CONFIG_CFG80211`, `CONFIG_MAC80211`, `CONFIG_WLAN`, `CONFIG_MAC80211_HWSIM`, `CONFIG_BT`) verified in QEMU (`wlan0` exposed -> `wifi=available` without proprietary blobs; graceful `bluetooth=unavailable` when no BT controller is attached)
-  - [x] Root CA trust store anchor (`/etc/nexora/certs/ca-bundle.crt`) and hardware RTC (`/sys/class/rtc/rtc0`) reporting
+  - [x] Root CA trust store anchor (`/etc/mawax/certs/ca-bundle.crt`) and hardware RTC (`/sys/class/rtc/rtc0`) reporting
   - [ ] Physical wireless NIC firmware provenance review, DHCP/DNS/WPA2/WPA3 supplicant, and real-hardware Wi-Fi/Bluetooth testing *(deferred)*
 - [x] **Phase 8 - Settings, Appearance, External GUI IPC and desktop completeness (TypeScript NXUI2 + Liquid-Glass & Ribbon-Wave native C renderer)** - partial (2026-12-25: host-compiled TypeScript UI source `ui/src/*.ts` -> Ed25519+BLAKE2b signed `NXUI2` bundle verified post-auth on-device with tamper rejection, cached layered ribbon-wave wallpapers + 2-pass blurred Liquid-Glass compositor, Calendar & System Health glass widgets, Control Center overlay, 10-category persistent System Settings with Auto/Light/Dark + 8 accents + 4 Icon styles + Search + Update badge, floating Glass Dock with tooltip, polished Login screen, live Files, Calculator, Activity Monitor, Lock Screen, and external sandboxed GUI app IPC `NXSURF1` with signed SDK app `notes` verified in QEMU; dynamic on-device embeddable JS/React runtime deferred)
-  - [x] **TypeScript UI source & signed `NXUI2` bundle pipeline:** `ui/src/tokens.ts`, `ui/src/settings.ts`, `ui/src/compiler.ts` compiled on host (Node 26 native TypeScript, never shipped in OS) -> Ed25519+BLAKE2b signed `nexora-desktop.nxui` (872 bytes: 8 accents, 4 ribbon-wave wallpapers, 10 Settings categories) verified post-auth by freestanding `nexora-desktop` (`system/include/nexora_uibundle.h`, pinned TweetNaCl + BLAKE2b); tampered UI bundle rejected in QEMU
-  - [x] **Full 10-category Liquid-Glass System Settings** (`$HOME/.config/nexora/settings.conf`, persists across reboot + `set reset`): frosted blurred sidebar with Search & live Update Available badge, Appearance (Auto/Light/Dark preview cards, 8 circular accent swatches, Default/Dark/Clear/Tinted Icon & Widget styles, 4 ribbon-wave wallpapers, Tint window background, High Contrast, Reduce Motion), Wi-Fi, Bluetooth, Network, Display (Brightness slider, Night Shift), Sound (Volume slider, Mute), Battery & Power (Low/Balanced/Performance), Keyboard & Mouse (Pointer Speed, Key Repeat, Natural Scrolling, Tap to Click), Privacy & Security, and General & Updates — with honest hardware-availability status when physical radios/audio/battery are absent in QEMU
+  - [x] **TypeScript UI source & signed `NXUI2` bundle pipeline:** `ui/src/tokens.ts`, `ui/src/settings.ts`, `ui/src/compiler.ts` compiled on host (Node 26 native TypeScript, never shipped in OS) -> Ed25519+BLAKE2b signed `mawax-desktop.nxui` (872 bytes: 8 accents, 4 ribbon-wave wallpapers, 10 Settings categories) verified post-auth by freestanding `mawax-desktop` (`system/include/mawax_uibundle.h`, pinned TweetNaCl + BLAKE2b); tampered UI bundle rejected in QEMU
+  - [x] **Full 10-category Liquid-Glass System Settings** (`$HOME/.config/mawax/settings.conf`, persists across reboot + `set reset`): frosted blurred sidebar with Search & live Update Available badge, Appearance (Auto/Light/Dark preview cards, 8 circular accent swatches, Default/Dark/Clear/Tinted Icon & Widget styles, 4 ribbon-wave wallpapers, Tint window background, High Contrast, Reduce Motion), Wi-Fi, Bluetooth, Network, Display (Brightness slider, Night Shift), Sound (Volume slider, Mute), Battery & Power (Low/Balanced/Performance), Keyboard & Mouse (Pointer Speed, Key Repeat, Natural Scrolling, Tap to Click), Privacy & Security, and General & Updates — with honest hardware-availability status when physical radios/audio/battery are absent in QEMU
   - [x] **Liquid-Glass Desktop, Widgets, Control Center & Login polish:** 28px translucent menu bar (live Wi-Fi/BT/Vol/RTC date & time), left Calendar & System Health glass widgets (`widgets on|off`), right Control Center (`cc`: Wi-Fi/BT/Focus/Theme pills + Display/Sound sliders), cached ribbon-wave wallpapers + blurred glass buffers (34–55 ms cached frames in QEMU TCG, 45–47 MiB idle RAM), floating Liquid-Glass Dock with active tooltip pill, and frosted-glass Login page (pre-auth stays minimal freestanding C outside `NXUI2`)
   - [x] **Everyday built-in apps:** live ext4 Files browser, Terminal, System Settings, Activity Monitor / About (live RAM bar), working Calculator (`calc`), and graphical Lock Screen (`lock`/`unlock`)
-  - [x] **External sandboxed GUI app IPC (`NXSURF1`) + signed SDK GUI app `notes`:** `applications/notes/nexora_notes.c` (`nexora-app-notes-1.0.nxp`) runs under `nexora-app` (Landlock + seccomp), proves `/dev/fb0` (`EACCES`), `/etc/nexora/users.conf` (`EACCES`), and `socket(AF_INET)` (`EPERM`) are blocked, and writes a signed-app surface to `$HOME/.local/share/nexora-ipc/notes.surface` composited by `nexora-desktop` (`app notes`)
+  - [x] **External sandboxed GUI app IPC (`NXSURF1`) + signed SDK GUI app `notes`:** `applications/notes/mawax_notes.c` (`mawax-app-notes-1.0.nxp`) runs under `mawax-app` (Landlock + seccomp), proves `/dev/fb0` (`EACCES`), `/etc/mawax/users.conf` (`EACCES`), and `socket(AF_INET)` (`EPERM`) are blocked, and writes a signed-app surface to `$HOME/.local/share/mawax-ipc/notes.surface` composited by `mawax-desktop` (`app notes`)
   - [ ] Dynamic on-device embeddable JS/React runtime (e.g., QuickJS), real physical-hardware Wi-Fi/Bluetooth/audio driver binding, and additional system apps *(deferred)*
 - [ ] **Phase 7B - Full Internet, Wireless, Bluetooth & Firewall Stack** - planned
   - [ ] Real DHCPv4/v6 client, DNS resolver (DoH/DoT), routing & per-app firewall (`nftables`/netfilter while preserving default-deny)
@@ -147,53 +147,53 @@ is a QEMU-only development milestone and does not meet these targets yet.
   - [ ] Full Bluetooth stack (HCI pairing, trusted devices, A2DP audio, HID keyboard/mouse)
   - [ ] Full Mozilla Root CA bundle, TLS 1.3 client library, NTP/NTS time sync, VPN (WireGuard) and HTTP/SOCKS proxy support
 - [x] **Phase 8B - Real `evdev` Mouse/Keyboard, Multi-Window Compositor & Anti-AI-Slop UI Gate (QEMU baseline)** - partial (2026-12-25: non-blocking `/dev/input/event*` `evdev` mouse/keyboard `poll()` loop + cursor, movable/resizable/snappable windows + Split View, anti-aliased SDF circles, 3-layer TypeScript design tokens with compile-time WCAG 2.2 AA contrast gate `wcag_aa=PASS`, and `docs/ui-design-system.md` verified in QEMU; full TrueType `.ttf` vector font rasterizer & hardware DRM/KMS page-flipping remain planned)
-  - [x] Non-blocking `/dev/input/event*` (`evdev`) mouse pointer + keyboard shortcuts (`Super+Space`, `Super+,`, `Super+W`, `Esc`) via `poll()` (`system/include/nexora_input.h`) alongside serial test automation + seat group permission grant in `nexora-login`
+  - [x] Non-blocking `/dev/input/event*` (`evdev`) mouse pointer + keyboard shortcuts (`Super+Space`, `Super+,`, `Super+W`, `Esc`) via `poll()` (`system/include/mawax_input.h`) alongside serial test automation + seat group permission grant in `mawax-login`
   - [x] Movable & resizable multi-window compositor (`move`, `resize`, `snap left|right|full|normal`, `split <app>` Split View, working anti-aliased traffic lights, dirty-rect VRAM blit helper)
   - [x] Strict 3-layer TypeScript design tokens (`Primitive -> Semantic -> Component` in `ui/src/tokens.ts`) with compile-time WCAG 2.2 AA ≥ 4.5:1 contrast validation (`ui/src/compiler.ts`) and formal Anti-AI-Slop UI Quality Gate (`docs/ui-design-system.md`)
   - [ ] Pinned freestanding TrueType/OpenType (`.ttf`) vector font rasterizer + full SVG icon pack + hardware DRM/KMS page-flipping *(planned)*
 - [x] **Phase 8C - Desktop HIG Shell & System Integration (QEMU baseline)** - partial (2026-12-25: clickable top Menu Bar dropdowns, right-click Context Menu, global Spotlight Search, Notification Center + DND, Quick Look file preview, Workspaces 1–4, and shared IPC Clipboard verified in QEMU)
   - [x] Clickable top Menu Bar dropdowns (`App`, `File`, `Edit`, `View`, `Window`, `Help`) with shortcuts and right-click Context Menu
-  - [x] Global Spotlight Search (`Super+Space` / `spotlight <query>`), Notification Center (`notify`/`notifications`/`DND`), Quick Look (`quicklook <path>`), Workspaces 1–4, and shared IPC Clipboard (`$HOME/.local/share/nexora-ipc/clipboard.txt`)
+  - [x] Global Spotlight Search (`Super+Space` / `spotlight <query>`), Notification Center (`notify`/`notifications`/`DND`), Quick Look (`quicklook <path>`), Workspaces 1–4, and shared IPC Clipboard (`$HOME/.local/share/mawax-ipc/clipboard.txt`)
   - [ ] Full Mission Control thumbnail overview, drag-and-drop between apps, and screen-reader accessibility hooks *(planned)*
-- [ ] **Phase 9 - Applications, browser and software ecosystem (Brave target)** - partial prep (2026-12-25: isolated third-party runtime boundary `/opt/nexora-runtime/` and `/etc/nexora/permissions.conf` staged; isolated libc/C++ runtime, full Phase 7B networking/TLS, and Chromium/Brave build/provenance review remain planned)
-  - [x] Isolated third-party runtime directory boundary (`/opt/nexora-runtime/`) and default-deny privacy portal config (`/etc/nexora/permissions.conf`)
+- [ ] **Phase 9 - Applications, browser and software ecosystem (Brave target)** - partial prep (2026-12-25: isolated third-party runtime boundary `/opt/mawax-runtime/` and `/etc/mawax/permissions.conf` staged; isolated libc/C++ runtime, full Phase 7B networking/TLS, and Chromium/Brave build/provenance review remain planned)
+  - [x] Isolated third-party runtime directory boundary (`/opt/mawax-runtime/`) and default-deny privacy portal config (`/etc/mawax/permissions.conf`)
   - [ ] Isolated third-party libc/C++ runtime + compositor bridge + **Brave browser** (Chromium-based) with telemetry-off defaults + signed remote HTTPS/Ed25519 update channel *(planned)*
-- [x] **Phase 10 - Release hardening, A/B recovery & 1.0 gate (QEMU baseline)** - partial (2026-12-25: A/B root slots + `/EFI/NEXORA/slot.conf` boot-failure auto-rollback & recovery mode, update anti-rollback, deterministic kernel build timestamps & optional `NEXORA_RELEASE=1` KASLR implemented and verified in QEMU; physical hardware, true PE/COFF UKI & HSM tracked in Phase 14)
-  - [x] **A/B root slots + boot-failure auto-rollback & recovery mode:** `nexora-install` provisions 3 GPT partitions (40 MiB FAT32 ESP + 72 MiB Slot A `NEXORA_ROOT_A` + Slot B `NEXORA_ROOT_B` initialized from enrolled Slot A) and writes `/EFI/NEXORA/slot.conf`; Stage 1 `init/nexora_init.c` tracks boot tries and auto-rolls back to Slot A on `tries >= 3` or Slot B mount failure, and supports `recovery=1` recovery mode
-  - [x] **Update anti-rollback freshness protection** in `nexora-update` (rejects older/equal version replay, verified in QEMU)
-  - [x] **Reproducible kernel build metadata** (`KBUILD_BUILD_TIMESTAMP`, `KBUILD_BUILD_USER=nexora`, `KBUILD_BUILD_HOST=nexora`) and optional `NEXORA_RELEASE=1` KASLR (`CONFIG_RANDOMIZE_BASE=y`)
-- [x] **Phase 11 - Audio, Multimedia, USB Automount & Power Management (QEMU kernel & CLI baseline)** - partial (2026-12-25: kernel ALSA/HDA/VirtIO-Sound/USB-Audio, ACPI backlight, exFAT, and `/usr/bin/nexora-audio` verified in QEMU with `VirtIO SoundCard` -> `sound=available`, `backlight=present`; audio mixing daemon, media codecs, suspend/hibernate, webcam & printing remain planned)
-  - [x] Kernel audio (`CONFIG_SOUND`, `CONFIG_SND`, `CONFIG_SND_PCM`, `CONFIG_SND_HDA_INTEL`, `CONFIG_SND_VIRTIO`, `CONFIG_SND_USB_AUDIO`), `CONFIG_BACKLIGHT_CLASS_DEVICE`, `CONFIG_EXFAT_FS`, and `/usr/bin/nexora-audio` (verified real `VirtIO SoundCard` in QEMU + safe-eject helper)
+- [x] **Phase 10 - Release hardening, A/B recovery & 1.0 gate (QEMU baseline)** - partial (2026-12-25: A/B root slots + `/EFI/MAWAX/slot.conf` boot-failure auto-rollback & recovery mode, update anti-rollback, deterministic kernel build timestamps & optional `MAWAX_RELEASE=1` KASLR implemented and verified in QEMU; physical hardware, true PE/COFF UKI & HSM tracked in Phase 14)
+  - [x] **A/B root slots + boot-failure auto-rollback & recovery mode:** `mawax-install` provisions 3 GPT partitions (40 MiB FAT32 ESP + 72 MiB Slot A `MAWAX_ROOT_A` + Slot B `MAWAX_ROOT_B` initialized from enrolled Slot A) and writes `/EFI/MAWAX/slot.conf`; Stage 1 `init/mawax_init.c` tracks boot tries and auto-rolls back to Slot A on `tries >= 3` or Slot B mount failure, and supports `recovery=1` recovery mode
+  - [x] **Update anti-rollback freshness protection** in `mawax-update` (rejects older/equal version replay, verified in QEMU)
+  - [x] **Reproducible kernel build metadata** (`KBUILD_BUILD_TIMESTAMP`, `KBUILD_BUILD_USER=mawax`, `KBUILD_BUILD_HOST=mawax`) and optional `MAWAX_RELEASE=1` KASLR (`CONFIG_RANDOMIZE_BASE=y`)
+- [x] **Phase 11 - Audio, Multimedia, USB Automount & Power Management (QEMU kernel & CLI baseline)** - partial (2026-12-25: kernel ALSA/HDA/VirtIO-Sound/USB-Audio, ACPI backlight, exFAT, and `/usr/bin/mawax-audio` verified in QEMU with `VirtIO SoundCard` -> `sound=available`, `backlight=present`; audio mixing daemon, media codecs, suspend/hibernate, webcam & printing remain planned)
+  - [x] Kernel audio (`CONFIG_SOUND`, `CONFIG_SND`, `CONFIG_SND_PCM`, `CONFIG_SND_HDA_INTEL`, `CONFIG_SND_VIRTIO`, `CONFIG_SND_USB_AUDIO`), `CONFIG_BACKLIGHT_CLASS_DEVICE`, `CONFIG_EXFAT_FS`, and `/usr/bin/mawax-audio` (verified real `VirtIO SoundCard` in QEMU + safe-eject helper)
   - [ ] Audio mixing daemon (PipeWire-like per-app volume), image/audio/video decoders (PNG/JPEG/WebP/Opus/H.264), USB automount daemon, sleep/suspend (`s2idle`/S3), webcam (V4L2), and printing (IPP) *(planned)*
 - [x] **Phase 12 - Real Daily-Driver Built-In Applications (QEMU baseline)** - partial (2026-12-25: Text Editor with unsaved-dot & save, Files `mkdir` + Move to Trash, PPM Screenshot capture, and kernel `CONFIG_UNIX98_PTYS` + `devpts` `/dev/pts/ptmx` verified in QEMU; full VT100 PTY Terminal UI, tabs/archives/syntax highlighting, Media/PDF Viewers & Disk Utility remain planned)
   - [x] **Files (CRUD/Trash baseline):** `mkdir`, Move to Trash (`$HOME/.Trash`), live directory browser
   - [x] **Text Editor (`APP_EDITOR`):** open/edit/save with unsaved-dot indicator in title bar
-  - [x] **Screenshot (`screenshot`):** captures 1280×720 framebuffer to `$HOME/Pictures/nexora-shot.ppm` with notification
+  - [x] **Screenshot (`screenshot`):** captures 1280×720 framebuffer to `$HOME/Pictures/mawax-shot.ppm` with notification
   - [x] **PTY Foundation:** `CONFIG_UNIX98_PTYS=y` + PID 1 `devpts` mount (`/dev/pts/ptmx` verified ready)
   - [ ] Full VT100/ANSI PTY Terminal emulator, Files copy/move/rename/tabs/archives, syntax-highlighted Editor, Image/Media/PDF Viewers, Disk Utility & Graphical Software Center *(planned)*
-- [x] **Phase 13 - Multi-User, Encrypted Keychain, Privacy Portals & Full-Disk Encryption (QEMU baseline)** - partial (2026-12-25: `/usr/bin/nexora-vault` encrypted BLAKE2b Keychain seal/unseal + tamper/wrong-password rejection, `/etc/nexora/permissions.conf` privacy portals, and kernel `CONFIG_DM_CRYPT` + `CONFIG_CRYPTO_AES_NI_INTEL`/`XTS`/`SHA256` -> `/dev/mapper/control` `dm_crypt=ready` verified in QEMU; multi-user GUI & Stage 1 LUKS2 unlock prompt remain planned)
-  - [x] **Encrypted Keychain Vault (`/usr/bin/nexora-vault`):** keyed BLAKE2b stream + MAC authenticated seal/unseal (verified valid unseal + wrong-password rejection in QEMU, zero plaintext on disk)
-  - [x] **Privacy Portals Config (`/etc/nexora/permissions.conf`):** default-deny per-app network/camera/mic/file rules
+- [x] **Phase 13 - Multi-User, Encrypted Keychain, Privacy Portals & Full-Disk Encryption (QEMU baseline)** - partial (2026-12-25: `/usr/bin/mawax-vault` encrypted BLAKE2b Keychain seal/unseal + tamper/wrong-password rejection, `/etc/mawax/permissions.conf` privacy portals, and kernel `CONFIG_DM_CRYPT` + `CONFIG_CRYPTO_AES_NI_INTEL`/`XTS`/`SHA256` -> `/dev/mapper/control` `dm_crypt=ready` verified in QEMU; multi-user GUI & Stage 1 LUKS2 unlock prompt remain planned)
+  - [x] **Encrypted Keychain Vault (`/usr/bin/mawax-vault`):** keyed BLAKE2b stream + MAC authenticated seal/unseal (verified valid unseal + wrong-password rejection in QEMU, zero plaintext on disk)
+  - [x] **Privacy Portals Config (`/etc/mawax/permissions.conf`):** default-deny per-app network/camera/mic/file rules
   - [x] **FDE / dm-crypt Kernel Foundation:** `CONFIG_MD`, `CONFIG_BLK_DEV_DM`, `CONFIG_DM_CRYPT`, `CONFIG_CRYPTO_AES_NI_INTEL`, `CONFIG_CRYPTO_XTS`, `CONFIG_CRYPTO_SHA256` enabled (`/dev/mapper/control` verified `dm_crypt=ready` in QEMU)
   - [ ] Multi-user management GUI, admin elevation dialog, interactive portal permission prompts, and Stage 1 graphical LUKS2 unlock + optional TPM 2.0 sealing *(planned)*
 - [ ] **Phase 14 - Physical Hardware Matrix, True PE/COFF UKI, Production HSM & 1.0 Release Gate** - planned
   - [ ] True multi-section PE/COFF UKI (`systemd-stub`/`ukify` or verified PE builder) + production HSM Secure Boot key custody (PK/KEK/db/dbx, MOK)
-  - [ ] Removal of all development keys/credentials in `NEXORA_RELEASE=1` builds + power-loss crash-consistency tests + reproducible full-image builds
+  - [ ] Removal of all development keys/credentials in `MAWAX_RELEASE=1` builds + power-loss crash-consistency tests + reproducible full-image builds
   - [ ] Physical x86_64 UEFI hardware support matrix (laptops, desktops, mini-PCs, Intel/AMD iGPU, GPU-less CPU-only, headless) + final GPL-2.0 / security audit
 
 | Phase | Name | Scope | Status |
 | --- | --- | --- | --- |
-| 1 | M1 bring-up | Pinned upstream Linux kernel, NEXORA freestanding PID 1 in initramfs, UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test, baseline hardening, docs | ✅ **Done / implemented and verified** (2026-12-23) |
-| 2 | Boot chain and base system | Signed EFI-stub kernel image with Secure Boot verification (OVMF + NEXORA dev PK/KEK/db), stage 1 initramfs switch-root to persistent NEXORA ext4 root filesystem, NEXORA freestanding system/service manager (PID 1) with oneshot + supervised daemon services and restart handling | ✅ **Done for implemented scope** (2026-12-23); ⬜ full UKI container, installer, FDE/LUKS2 + Argon2id deferred |
-| 3 | NEXORA userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | ✅ **Done for implemented scope** (2026-12-24); ⬜ FDE/LUKS2 unlock flow and installer/partitioning deferred (host lacked cryptsetup tooling) |
-| 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, NEXORA sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
+| 1 | M1 bring-up | Pinned upstream Linux kernel, MAWAX freestanding PID 1 in initramfs, UEFI-bootable ISO, QEMU/OVMF boot test, GDB debug test, baseline hardening, docs | ✅ **Done / implemented and verified** (2026-12-23) |
+| 2 | Boot chain and base system | Signed EFI-stub kernel image with Secure Boot verification (OVMF + MAWAX dev PK/KEK/db), stage 1 initramfs switch-root to persistent MAWAX ext4 root filesystem, MAWAX freestanding system/service manager (PID 1) with oneshot + supervised daemon services and restart handling | ✅ **Done for implemented scope** (2026-12-23); ⬜ full UKI container, installer, FDE/LUKS2 + Argon2id deferred |
+| 3 | MAWAX userland | Argon2id authentication/login, base CLI + shell, application sandbox policy foundation (Landlock + seccomp), deterministic BLAKE2b-256 `.nxp` package format + package manager, PID-1-inherited default-deny network policy | ✅ **Done for implemented scope** (2026-12-24); ⬜ FDE/LUKS2 unlock flow and installer/partitioning deferred (host lacked cryptsetup tooling) |
+| 4 | Applications and updates | Application runtime and SDK, per-app sandbox profiles, signed reproducible packages, signed atomic updates with rollback, MAWAX sample application; FDE/LUKS2 + installer if tooling available | ✅ **Done for implemented scope** (2026-12-24): signed packages, app runtime/SDK, signed atomic update/rollback and sample app; ⬜ **FDE/LUKS2 + installer still deferred** (same host tooling/kernel-config constraint) |
 | 5 | Desktop experience | Graphical boot splash, graphical Argon2id login, desktop shell/compositor with built-in apps, freestanding CPU software rendering at 1280x720, QEMU startup/render/idle-memory benchmarks, serial-driven interaction for automated tests | ✅ **Done for implemented scope** (2026-12-25); ⬜ physical-hardware validation, keyboard/mouse/evdev input stack, externally sandboxed GUI apps, **FDE/LUKS2 + installer + production key custody deferred** |
-| 6A | Installer and first-boot sign-in | Installer in the ISO (`nexora-install`): target disk selection, GPT 40 MiB FAT32 ESP + ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI `Boot0001` entry via efivarfs, install-time username/Argon2id password setup (replacing dev credentials), reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test (`tests/qemu_m6a_test.py`) | ✅ **Done / implemented and verified in QEMU** (2026-12-25); feeds the physical USB installer in 6B |
-| 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI + HID + mass storage, SATA/AHCI, NVMe, evdev keyboard/mouse, ACPI battery/AC/button/thermal, DRM/SimpleDRM + headless fallback (`-vga none`), local `/var/log/nexora-boot.log` + `pstore` + RTC; physical-laptop matrix, FDE/LUKS2 & production Secure Boot deferred | 🟡 **Partial (QEMU controller/headless baseline verified 2026-12-25)**; ⬜ physical-laptop matrix, FDE/LUKS2 & production Secure Boot deferred |
-| 7 | Connectivity: Wi-Fi, Bluetooth and networking | Ethernet (`virtio-net`/`e1000e`), virtual Wi-Fi (`cfg80211`/`mac80211`/`mac80211_hwsim` -> `wlan0`), Bluetooth core (`CONFIG_BT`), freestanding `/usr/bin/nexora-net`, Root CA anchor, RTC, airplane mode & per-app policy while preserving default-deny `EPERM`; physical wireless firmware blobs & WPA2/WPA3 supplicant deferred | 🟡 **Partial (QEMU baseline + virtual `wlan0` verified 2026-12-25)**; ⬜ physical wireless firmware & DHCP/DNS/WPA2/WPA3 supplicant deferred |
+| 6A | Installer and first-boot sign-in | Installer in the ISO (`mawax-install`): target disk selection, GPT 40 MiB FAT32 ESP + ext4 layout, copy signed kernel EFI stub/rootfs to disk, UEFI `Boot0001` entry via efivarfs, install-time username/Argon2id password setup (replacing dev credentials), reboot from installed disk to splash → graphical login → desktop, automated QEMU install-boot-sign-in-persistence test (`tests/qemu_m6a_test.py`) | ✅ **Done / implemented and verified in QEMU** (2026-12-25); feeds the physical USB installer in 6B |
+| 6B | Physical hardware enablement and real-hardware validation | USB xHCI/EHCI + HID + mass storage, SATA/AHCI, NVMe, evdev keyboard/mouse, ACPI battery/AC/button/thermal, DRM/SimpleDRM + headless fallback (`-vga none`), local `/var/log/mawax-boot.log` + `pstore` + RTC; physical-laptop matrix, FDE/LUKS2 & production Secure Boot deferred | 🟡 **Partial (QEMU controller/headless baseline verified 2026-12-25)**; ⬜ physical-laptop matrix, FDE/LUKS2 & production Secure Boot deferred |
+| 7 | Connectivity: Wi-Fi, Bluetooth and networking | Ethernet (`virtio-net`/`e1000e`), virtual Wi-Fi (`cfg80211`/`mac80211`/`mac80211_hwsim` -> `wlan0`), Bluetooth core (`CONFIG_BT`), freestanding `/usr/bin/mawax-net`, Root CA anchor, RTC, airplane mode & per-app policy while preserving default-deny `EPERM`; physical wireless firmware blobs & WPA2/WPA3 supplicant deferred | 🟡 **Partial (QEMU baseline + virtual `wlan0` verified 2026-12-25)**; ⬜ physical wireless firmware & DHCP/DNS/WPA2/WPA3 supplicant deferred |
 | 8 | Settings, Appearance and desktop completeness | Host-compiled TypeScript `NXUI2` signed UI bundle, cached layered ribbon-wave wallpapers + 2-pass blurred Liquid-Glass compositor, Calendar & System Health widgets, Control Center, 10-category persistent System Settings, floating Glass Dock, Files/Terminal/Activity Monitor/Calculator/Lock Screen, and external sandboxed GUI app IPC (`NXSURF1` + signed SDK `notes`); dynamic on-device JS/React runtime deferred | 🟡 **Partial (QEMU Liquid-Glass + `NXUI2` + external GUI IPC verified 2026-12-25)**; ⬜ dynamic on-device JS/React runtime deferred |
 | 9 | Applications, browser and software ecosystem | Planned target browser **Brave** (Chromium-based), isolated third-party runtime/libc boundary, signed/sandboxed packaging, Phase 8 compositor IPC + Phase 7 explicit per-app network policy, telemetry-off defaults, provenance/license review, signed remote update/package channel, browser acceptance tests; additional apps after baseline | ⬜ **Planned (not started)**; no browser or third-party software is installed |
-| 10 | Release hardening, UKI, A/B recovery and 1.0 gate | A/B root slots (`NEXORA_ROOT_A` + `NEXORA_ROOT_B`) + `/EFI/NEXORA/slot.conf` auto-rollback & recovery mode, `nexora-update` anti-rollback, deterministic kernel build metadata & optional `NEXORA_RELEASE=1` KASLR; full multi-section PE/COFF UKI, production HSM key custody, power-loss testing & 1.0 audit deferred | 🟡 **Partial (QEMU A/B slots + auto-rollback + anti-rollback + KASLR verified 2026-12-25)**; ⬜ full PE/COFF UKI, HSM key custody & 1.0 audit deferred |
+| 10 | Release hardening, UKI, A/B recovery and 1.0 gate | A/B root slots (`MAWAX_ROOT_A` + `MAWAX_ROOT_B`) + `/EFI/MAWAX/slot.conf` auto-rollback & recovery mode, `mawax-update` anti-rollback, deterministic kernel build metadata & optional `MAWAX_RELEASE=1` KASLR; full multi-section PE/COFF UKI, production HSM key custody, power-loss testing & 1.0 audit deferred | 🟡 **Partial (QEMU A/B slots + auto-rollback + anti-rollback + KASLR verified 2026-12-25)**; ⬜ full PE/COFF UKI, HSM key custody & 1.0 audit deferred |
 
 ## Feature status at a glance (Phase 5 vs planned)
 
@@ -215,7 +215,7 @@ is a QEMU-only development milestone and does not meet these targets yet.
 | **Keyboard / mouse / touchpad** | Desktop is driven by line-oriented serial commands; no evdev/input drivers or UI settings | **Phase 6B** input stack + **Phase 8** input settings |
 | **Accounts / session** | Fixed development credentials; login/logout only; no account management UI | **Phase 6A** install-time account setup + **Phase 8** account/session management UI |
 | **Everyday apps** | Built-in Welcome, Files, Terminal, Settings, About views are in-process/static; no real file manager/editor/media apps | **Phase 8** real file manager, terminal emulator, editor, archive/image/media/calculator, screenshot/recorder, system monitor, disk/storage, update/recovery UI |
-| **External GUI app IPC** | Not supported: built-in views run in-process; `nexora-app` is text-mode only | **Phase 8** - compositor IPC, shared-memory buffers, clipboard mediation and file-chooser portal for externally sandboxed GUI apps |
+| **External GUI app IPC** | Not supported: built-in views run in-process; `mawax-app` is text-mode only | **Phase 8** - compositor IPC, shared-memory buffers, clipboard mediation and file-chooser portal for externally sandboxed GUI apps |
 | **Notifications / shell** | Static panel/dock/status line; no notification center, quick settings, launcher search, workspaces, window move/resize/snap or lock screen | **Phase 8** desktop shell/window management and notifications |
 | **Accessibility / locale** | No accessibility features or locale/timezone/keyboard-layout settings | **Phase 8** accessibility, date/time, language/region and keyboard settings |
 | **Browser** | None installed; no browser runtime, network, audio, input or GPU support | **Phase 9** - target browser **Brave** + isolated third-party runtime/libc boundary (requires Phases 6B, 7 and 8) |
@@ -224,31 +224,31 @@ is a QEMU-only development milestone and does not meet these targets yet.
 
 ## Currently installed software (Phase 5 image)
 
-The Phase 5 ISO/rootfs is a QEMU live/test image containing only NEXORA-owned
+The Phase 5 ISO/rootfs is a QEMU live/test image containing only MAWAX-owned
 userspace plus upstream Linux kernel/Argon2/TweetNaCl. There is **no package
 manager for host distributions and no third-party browser or desktop
 application** (no Brave, Chrome, Firefox, Chromium, Electron, apt, dpkg,
 pacman, flatpak or snap) in the image.
 
-**NEXORA freestanding system binaries (built by `scripts/build-system.sh`):**
+**MAWAX freestanding system binaries (built by `scripts/build-system.sh`):**
 
-- `/sbin/nexora-init` - PID 1 system/service manager
-- `/sbin/nexora-login` - Argon2id login; selects `desktop` or `shell` session
-- `/usr/bin/nexora-sh` - base shell/CLI
-- `/usr/bin/nexora-sandbox`, `/usr/bin/nexora-probe` - Landlock + seccomp
+- `/sbin/mawax-init` - PID 1 system/service manager
+- `/sbin/mawax-login` - Argon2id login; selects `desktop` or `shell` session
+- `/usr/bin/mawax-sh` - base shell/CLI
+- `/usr/bin/mawax-sandbox`, `/usr/bin/mawax-probe` - Landlock + seccomp
   sandbox launcher and verification probe
-- `/usr/bin/nexora-pkg` - signed `NXPKG2` package manager
-- `/usr/bin/nexora-app` - per-app sandbox runtime (currently text-mode)
-- `/usr/bin/nexora-update` - signed `NXUPD1` atomic update/rollback tool
-- `/usr/bin/nexora-passwd` - Argon2id PHC password helper
-- `/usr/bin/nexora-install` - Phase 6A freestanding interactive installer (GPT + FAT32 ESP + ext4 rootfs + Argon2id user enrollment + UEFI `Boot0001`)
-- `/usr/bin/nexora-net` - Phase 7 freestanding connectivity & network policy manager (Ethernet discovery, airplane mode, per-app allowlist, Root CA/RTC status)
-- `/usr/bin/nexora-desktop` - Phase 5/8 macOS-inspired double-buffered desktop shell/compositor with persistent Settings Hub, Files, Terminal, System Monitor, Calculator and Lock Screen
-- `/usr/libexec/nexora-boot-report`, `/usr/libexec/nexora-splash`,
-  `/usr/libexec/nexora-heartbeat`, `/usr/libexec/nexora-restart-probe` -
-  boot splash and configured services (`rootfs/etc/nexora/services.conf`)
+- `/usr/bin/mawax-pkg` - signed `NXPKG2` package manager
+- `/usr/bin/mawax-app` - per-app sandbox runtime (currently text-mode)
+- `/usr/bin/mawax-update` - signed `NXUPD1` atomic update/rollback tool
+- `/usr/bin/mawax-passwd` - Argon2id PHC password helper
+- `/usr/bin/mawax-install` - Phase 6A freestanding interactive installer (GPT + FAT32 ESP + ext4 rootfs + Argon2id user enrollment + UEFI `Boot0001`)
+- `/usr/bin/mawax-net` - Phase 7 freestanding connectivity & network policy manager (Ethernet discovery, airplane mode, per-app allowlist, Root CA/RTC status)
+- `/usr/bin/mawax-desktop` - Phase 5/8 macOS-inspired double-buffered desktop shell/compositor with persistent Settings Hub, Files, Terminal, System Monitor, Calculator and Lock Screen
+- `/usr/libexec/mawax-boot-report`, `/usr/libexec/mawax-splash`,
+  `/usr/libexec/mawax-heartbeat`, `/usr/libexec/mawax-restart-probe` -
+  boot splash and configured services (`rootfs/etc/mawax/services.conf`)
 
-**Desktop built-in apps (compiled into `nexora-desktop`, not separate
+**Desktop built-in apps (compiled into `mawax-desktop`, not separate
 executables or packages):** Welcome, Files, Terminal, Settings, About. They
 are in-process views driven by serial commands, not externally loaded
 sandboxed GUI applications. These are visual/status views in Phase 5: the
@@ -257,14 +257,14 @@ input) and a functional Settings hub is planned for Phase 8.
 
 **Preloaded signed package/update artifacts (not third-party software):**
 
-- `/var/lib/nexora/packages/nexora-hello-1.0.nxp` - demo package (installed
-  on demand with `nexora-pkg install`)
-- `/var/lib/nexora/packages/nexora-app-welcome-1.0.nxp` - the `welcome` SDK
+- `/var/lib/mawax/packages/mawax-hello-1.0.nxp` - demo package (installed
+  on demand with `mawax-pkg install`)
+- `/var/lib/mawax/packages/mawax-app-welcome-1.0.nxp` - the `welcome` SDK
   sample app package (text-mode sandbox runtime, installed on demand)
-- `/var/lib/nexora/updates/nexora-update-1.1.nxu` - signed update bundle
-  carrying `nexora-hello` 1.1 and `nexora-app-welcome` 1.1 (plus tampered
-  negative fixtures `nexora-update-1.1-tampered.nxu` and
-  `nexora-hello-1.0-tampered.nxp`)
+- `/var/lib/mawax/updates/mawax-update-1.1.nxu` - signed update bundle
+  carrying `mawax-hello` 1.1 and `mawax-app-welcome` 1.1 (plus tampered
+  negative fixtures `mawax-update-1.1-tampered.nxu` and
+  `mawax-hello-1.0-tampered.nxp`)
 
 **Not installed / not present:** Brave or any web browser, office/graphics/
 media software, GitHub/Electron apps, host distribution tools/libraries, GPU
@@ -274,35 +274,35 @@ verified yet.
 
 ## Languages and build tooling
 
-Phase 5 uses the following languages/tooling. **Shipped NEXORA code is
+Phase 5 uses the following languages/tooling. **Shipped MAWAX code is
 freestanding C only**; Bash, Python and Make are host-side build/test tooling
 inside WSL2 and are not part of the boot image.
 
 | Language / format | Used for | Role in Phase 5 |
 | --- | --- | --- |
-| **C** (freestanding GNU C, GCC 13.3) | NEXORA stage 1 init, PID 1 manager, Argon2id login/auth, `nexora-sh`, `nexora-sandbox`/`nexora-probe`, `nexora-pkg`, `nexora-app`, `nexora-update`, `nexora-passwd`, `nexora-desktop`/`nexora-splash` and services, SDK sample app/helpers | **Shipped** — static freestanding ELF binaries built with `-ffreestanding -nostdlib -static -no-pie`; no libc/dynamic loader/undefined symbols; raw syscall wrappers |
-| **Upstream C and x86_64 assembly** | Pinned Linux 6.18.70 kernel (`kernel/source.lock`, built with upstream Kbuild; includes upstream architecture assembly) | **Shipped** — single signed kernel EFI stub image; no NEXORA-owned assembly files |
-| **Upstream C libraries** | Pinned Argon2/BLAKE2b (`phc-winner-argon2`) and TweetNaCl Ed25519 sources linked as upstream objects | **Shipped** — linked into NEXORA binaries; provenance/license recorded in `docs/provenance.md` |
-| **GNU Bash** | Fetch/verify, build, signing, rootfs/ISO generation, QEMU helpers (`scripts/*.sh`, `tools/nexora-sdk/build-app.sh`) | **Host only** — WSL2 build tooling, not in ISO/rootfs |
-| **Python 3** | Host package/update builders (`scripts/build-packages.py`, `scripts/build-updates.py`, `scripts/nxp_format.py`), SDK app builder (`tools/nexora-sdk/build_app.py`), automated tests/QEMU harness (`tests/*.py`) | **Host only** — build/test tooling; not in ISO/rootfs |
+| **C** (freestanding GNU C, GCC 13.3) | MAWAX stage 1 init, PID 1 manager, Argon2id login/auth, `mawax-sh`, `mawax-sandbox`/`mawax-probe`, `mawax-pkg`, `mawax-app`, `mawax-update`, `mawax-passwd`, `mawax-desktop`/`mawax-splash` and services, SDK sample app/helpers | **Shipped** — static freestanding ELF binaries built with `-ffreestanding -nostdlib -static -no-pie`; no libc/dynamic loader/undefined symbols; raw syscall wrappers |
+| **Upstream C and x86_64 assembly** | Pinned Linux 6.18.70 kernel (`kernel/source.lock`, built with upstream Kbuild; includes upstream architecture assembly) | **Shipped** — single signed kernel EFI stub image; no MAWAX-owned assembly files |
+| **Upstream C libraries** | Pinned Argon2/BLAKE2b (`phc-winner-argon2`) and TweetNaCl Ed25519 sources linked as upstream objects | **Shipped** — linked into MAWAX binaries; provenance/license recorded in `docs/provenance.md` |
+| **GNU Bash** | Fetch/verify, build, signing, rootfs/ISO generation, QEMU helpers (`scripts/*.sh`, `tools/mawax-sdk/build-app.sh`) | **Host only** — WSL2 build tooling, not in ISO/rootfs |
+| **Python 3** | Host package/update builders (`scripts/build-packages.py`, `scripts/build-updates.py`, `scripts/nxp_format.py`), SDK app builder (`tools/mawax-sdk/build_app.py`), automated tests/QEMU harness (`tests/*.py`) | **Host only** — build/test tooling; not in ISO/rootfs |
 | **GNU Make** | Top-level build/test entry points (`Makefile`) | **Host only** — WSL2 build/test tooling; not in ISO/rootfs |
-| **Markdown** | Repository documentation (`README.md`, `docs/`, component READMEs) | **Repository docs only** (`NEXORA.txt` is the shipped text notice) |
+| **Markdown** | Repository documentation (`README.md`, `docs/`, component READMEs) | **Repository docs only** (`MAWAX.txt` is the shipped text notice) |
 | **JSON, shell/config/lock formats** | Package/update manifests and test evidence (`*.json`), kernel config/fragment, lock pins, rootfs config (`*.conf`) | Manifests/config/fixtures as staged; data formats, not programming languages |
 | **TypeScript / React/TSX (planned Phase 8 UI)** | Planned UI source language and planned component layer for Settings, desktop shell and built-in apps; host TypeScript/React build tooling only | **Planned only — not present in Phase 5**; requires approved sandboxed on-device JS engine, signed UI bundles, native bridge and budget validation |
 
 **Explicit non-usage in Phase 5:** no Rust, Go, C++, or shipped
-JavaScript/TypeScript/Node.js/Electron userland is present in the NEXORA image;
-`nexora-sh` is a NEXORA freestanding C shell, not Bash. Host Python/Bash/Make
+JavaScript/TypeScript/Node.js/Electron userland is present in the MAWAX image;
+`mawax-sh` is a MAWAX freestanding C shell, not Bash. Host Python/Bash/Make
 exist only in the development environment (WSL2) and are not runtime
 dependencies of the OS. TypeScript UI is **planned for Phase 8**, not used in
 Phase 5.
 
-**Future phases:** native NEXORA system/userland code in Phases 6A/6B/7/8/10 is
+**Future phases:** native MAWAX system/userland code in Phases 6A/6B/7/8/10 is
 expected to continue in freestanding C with upstream-kernel C/assembly and host
 Bash/Python/Make tooling. **Phase 8 plans TypeScript as the UI source language**
 (with React/TSX as the planned component layer): TypeScript/React are compiled
 and bundled on the host in WSL2, and the signed UI bundle is executed on-device
-by an approved embeddable JS engine compiled into NEXORA with Landlock+seccomp
+by an approved embeddable JS engine compiled into MAWAX with Landlock+seccomp
 sandboxing, memory/CPU quotas, no direct hardware/filesystem/network access by
 default, no telemetry and a narrow native bridge to the C compositor/settings/
 services—no Node.js, Electron, Chromium or browser DOM as the OS shell.
@@ -314,7 +314,7 @@ toolchain is present now.
 **Considered/future languages (not used in Phase 5):**
 
 - **TypeScript (planned Phase 8 UI):** the chosen future UI source language for
-  NEXORA settings/desktop/built-in app surfaces. It is not used in Phase 5;
+  MAWAX settings/desktop/built-in app surfaces. It is not used in Phase 5;
   Phase 8 must pin and license-review the TypeScript compiler and the approved
   JS engine, document bundle/runtime size and memory/frame timings, and prove
   sandbox/network-denial behavior within the lightweight budgets.
@@ -323,36 +323,36 @@ toolchain is present now.
   and not shipped in Phase 5.
 - **React/TSX (planned Phase 8 UI component layer):** allowed only as an
   approved, pinned upstream UI library compiled to the JS engine and rendered
-  through a custom native NEXORA renderer—not a browser DOM, not Electron and
+  through a custom native MAWAX renderer—not a browser DOM, not Electron and
   not Node.js. If React overhead exceeds the 2 GB RAM / ISO ≤2 GB / CPU-only
   frame budget, the roadmap requires documenting and choosing a lighter
   TypeScript UI layer rather than exceeding budgets.
 - **Rust:** not used anywhere in the Phase 5 image or build. It is a possible
-  future option for memory-safe NEXORA components only after a freestanding
+  future option for memory-safe MAWAX components only after a freestanding
   (`no_std`/no host runtime) toolchain, reproducible-build, audit, provenance
   and lightweight-budget plan is approved; it is not a current dependency.
-- **C++:** not used by NEXORA-owned code in Phase 5. It may appear only as
+- **C++:** not used by MAWAX-owned code in Phase 5. It may appear only as
   upstream third-party code (for example Brave/Chromium in Phase 9) after the
   approved runtime/sandbox/provenance plan; it is not part of the baseline OS
   userspace or desktop.
 - **Assembly:** the pinned upstream Linux kernel already includes x86_64
-  assembly; NEXORA-owned code currently has no assembly files (C only). Future
+  assembly; MAWAX-owned code currently has no assembly files (C only). Future
   low-level boot/CPU-specific routines may use audited assembly only when
   necessary and documented in provenance.
 
 ## Browser plan: Brave (target, not implemented)
 
-**Target/default browser for NEXORA OS: Brave.** It is **not installed,
+**Target/default browser for MAWAX OS: Brave.** It is **not installed,
 packaged or verified in Phase 5**; the current image has no browser at all.
 Brave is Chromium-based third-party software and cannot simply be copied from
-a host distribution into NEXORA: the OS currently has a freestanding userspace
+a host distribution into MAWAX: the OS currently has a freestanding userspace
 with no libc/dynamic loader, no network stack, no audio stack, no
 keyboard/mouse/evdev input and no GPU/DRM driver. Integration is planned in
 **Phase 9** (after Phase 6B hardware, Phase 7 networking/Root CA/NTP, and
 Phase 8 compositor IPC/window management) and requires:
 
 - an approved runtime/porting architecture and sandbox profile (Landlock +
-  seccomp) consistent with NEXORA's independent-image and no-host-distro
+  seccomp) consistent with MAWAX's independent-image and no-host-distro
   rules;
 - signed packaging/updates, pinned source/version provenance, and complete
   license/notice review for Brave, Chromium and bundled third-party components
@@ -367,56 +367,56 @@ Phase 8 compositor IPC/window management) and requires:
 
 ## Phase 6A deliverables (M6A, verified 2026-12-25)
 
-- `kernel/config/nexora-x86_64.fragment`, `kernel/config/nexora-x86_64.config`, `scripts/build-kernel.sh` - enabled and verified `CONFIG_EFI_PARTITION=y`, `CONFIG_VFAT_FS=y`, `CONFIG_ISO9660_FS=y`, `CONFIG_BLK_DEV_LOOP=y`, `CONFIG_SATA_AHCI=y`, `CONFIG_BLK_DEV_SR=y` (bzImage 3.9 MB).
-- `init/nexora_init.c`, `scripts/build-init.sh` - updated stage 1 initramfs root discovery to support installed GPT root partitions (`/dev/vda2`, `/dev/sda2`), raw unpartitioned ext4 root images (`/dev/vda`, M2-M5 compatibility), and live ISO boot (`/dev/sr0` -> `/iso/nexora/rootfs.ext4` copied to tmpfs and mounted via `/dev/loop0`, moving `/iso` to `/media/iso`).
-- `system/installer/nexora_install.c` (`/usr/bin/nexora-install`, 31,936 bytes freestanding ELF64, no libc) - lists candidate block devices, prompts for target disk/username/no-echo password/YES confirmation, writes Protective MBR + Primary/Backup GPT with IEEE CRC32 and random GUIDs, formats 40 MiB FAT32 ESP, mounts `vfat` and installs signed `EFI/BOOT/BOOTX64.EFI`, writes ext4 rootfs to partition 2, enrolls the new Argon2id account (fresh random salt, replacing fixed development credentials), creates `/home/<user>` (`1000:1000`), and creates UEFI `Boot0001` + `BootOrder` via `/run/nexora/efivars`.
-- `system/auth/nexora_login.c`, `scripts/build-iso.sh`, `scripts/build-rootfs.sh`, `scripts/build-system.sh`, `Makefile` - ISO carries `/nexora/BOOTX64.EFI` and `/nexora/rootfs.ext4` (101 MB total); root login on the live ISO launches `session=installer-shell`; `make test-m6a` added and wired into `make test`.
+- `kernel/config/mawax-x86_64.fragment`, `kernel/config/mawax-x86_64.config`, `scripts/build-kernel.sh` - enabled and verified `CONFIG_EFI_PARTITION=y`, `CONFIG_VFAT_FS=y`, `CONFIG_ISO9660_FS=y`, `CONFIG_BLK_DEV_LOOP=y`, `CONFIG_SATA_AHCI=y`, `CONFIG_BLK_DEV_SR=y` (bzImage 3.9 MB).
+- `init/mawax_init.c`, `scripts/build-init.sh` - updated stage 1 initramfs root discovery to support installed GPT root partitions (`/dev/vda2`, `/dev/sda2`), raw unpartitioned ext4 root images (`/dev/vda`, M2-M5 compatibility), and live ISO boot (`/dev/sr0` -> `/iso/mawax/rootfs.ext4` copied to tmpfs and mounted via `/dev/loop0`, moving `/iso` to `/media/iso`).
+- `system/installer/mawax_install.c` (`/usr/bin/mawax-install`, 31,936 bytes freestanding ELF64, no libc) - lists candidate block devices, prompts for target disk/username/no-echo password/YES confirmation, writes Protective MBR + Primary/Backup GPT with IEEE CRC32 and random GUIDs, formats 40 MiB FAT32 ESP, mounts `vfat` and installs signed `EFI/BOOT/BOOTX64.EFI`, writes ext4 rootfs to partition 2, enrolls the new Argon2id account (fresh random salt, replacing fixed development credentials), creates `/home/<user>` (`1000:1000`), and creates UEFI `Boot0001` + `BootOrder` via `/run/mawax/efivars`.
+- `system/auth/mawax_login.c`, `scripts/build-iso.sh`, `scripts/build-rootfs.sh`, `scripts/build-system.sh`, `Makefile` - ISO carries `/mawax/BOOTX64.EFI` and `/mawax/rootfs.ext4` (101 MB total); root login on the live ISO launches `session=installer-shell`; `make test-m6a` added and wired into `make test`.
 - `tests/qemu_m6a_test.py` (`make test-m6a`) - PASS in 41.6s (QEMU TCG, 2 vCPU, 2048 MB, Secure Boot OVMF): Boot 1 live ISO install to blank 256 MiB disk -> Boot 2 detached ISO boot from installed `/dev/vda2` (`boot-count=1`, old dev credentials rejected, wrong password rejected, `alice` graphical desktop) -> Boot 3 reboot persistence (`boot-count=2`, `alice` graphical desktop); full regression `make test && make debug` PASS (3m19s).
 
 ## Phase 5 deliverables (M5, verified 2026-12-25)
 
-- `system/include/nexora_font5x7.h` - original NEXORA 5x7 ASCII glyph table
+- `system/include/mawax_font5x7.h` - original MAWAX 5x7 ASCII glyph table
   written for this project (no third-party font data) and
-  `system/include/nexora_gfx.h` - freestanding software renderer using
+  `system/include/mawax_gfx.h` - freestanding software renderer using
   `/dev/fb0` fbdev ioctls + `mmap` (no libc, no GPU/DRM dependency). Draws a
   1280x720 logical canvas centered in the current framebuffer mode for 16/24/32
   bpp: gradients, rounded-rect fills/outlines, circles, rings, lines and text.
-- `system/desktop/nexora_splash.c` (`/usr/libexec/nexora-splash`) - oneshot
+- `system/desktop/mawax_splash.c` (`/usr/libexec/mawax-splash`) - oneshot
   graphical boot splash service: branded card, rings, wordmark and progress
   bar rendered to the framebuffer, holds 2500 ms, logs
-  `NEXORA-SPLASH: rendered width=... height=... bpp=... logical=1280x720
+  `MAWAX-SPLASH: rendered width=... height=... bpp=... logical=1280x720
   render_ms=... hold_ms=2500`.
-- `system/auth/nexora_login.c` (graphical mode) - selects the session from
-  root-owned `/etc/nexora/session.conf` (`desktop` default, or `shell`), renders
+- `system/auth/mawax_login.c` (graphical mode) - selects the session from
+  root-owned `/etc/mawax/session.conf` (`desktop` default, or `shell`), renders
   the Argon2id login screen on `/dev/fb0` (`credentials`, `password`,
-  `verifying`, `error`, `granted`; `NEXORA-GUI: screen stage=...`), keeps the
+  `verifying`, `error`, `granted`; `MAWAX-GUI: screen stage=...`), keeps the
   existing line-oriented serial prompts and no-echo password handling, and
-  after authentication drops to uid/gid 1000 and execs `/usr/bin/nexora-desktop`
+  after authentication drops to uid/gid 1000 and execs `/usr/bin/mawax-desktop`
   passing the already-open framebuffer as fd 3 (the unprivileged desktop never
   opens `/dev/fb0`). Falls back to the text session if the framebuffer cannot
   be opened.
-- `system/desktop/nexora_desktop.c` (`/usr/bin/nexora-desktop`) - desktop shell
+- `system/desktop/mawax_desktop.c` (`/usr/bin/mawax-desktop`) - desktop shell
   and software compositor running as uid 1000: top panel, dock, status line,
   composited windows for built-in apps **Welcome**, **Files**, **Terminal**,
   **Settings** and **About**; teal/violet themes; logs
-  `NEXORA-DESKTOP: compositor ready ... uid=1000 render_ms=...`,
-  `NEXORA-DESKTOP: draw frame=... app=... theme=... render_ms=...`, idle memory
-  from `/proc/meminfo` and `NEXORA-DESKTOP: exit frames=...`. Interaction in
+  `MAWAX-DESKTOP: compositor ready ... uid=1000 render_ms=...`,
+  `MAWAX-DESKTOP: draw frame=... app=... theme=... render_ms=...`, idle memory
+  from `/proc/meminfo` and `MAWAX-DESKTOP: exit frames=...`. Interaction in
   this milestone is line-oriented over the serial console
   (`1..5`/app names, `0`/`close`, `t`/`theme`, `q`/`quit`); the built-in apps
   render in-process and are not externally loaded sandboxed applications.
-- `system/manager/nexora_init.c`, `rootfs/etc/nexora/services.conf` - service
+- `system/manager/mawax_init.c`, `rootfs/etc/mawax/services.conf` - service
   order `boot-report` oneshot, `splash` oneshot, then `heartbeat`,
   `restart-probe`, `login` daemons; PID 1 closes the framebuffer console after
   oneshots so runtime service logs/readiness go to serial only and never
   overwrite the graphical login or desktop.
-- `kernel/config/nexora-x86_64.fragment`/`.config`, `scripts/build-kernel.sh` -
+- `kernel/config/mawax-x86_64.fragment`/`.config`, `scripts/build-kernel.sh` -
   enable and require `CONFIG_FB_DEVICE=y` so `/dev/fb0` exists alongside
   `CONFIG_FB_EFI=y`/`CONFIG_SYSFB=y`.
 - `scripts/build-system.sh`, `scripts/build-rootfs.sh` - build/audit
-  `nexora-splash` and `nexora-desktop`; default `build/nexora-rootfs.ext4`
+  `mawax-splash` and `mawax-desktop`; default `build/mawax-rootfs.ext4`
   boots the `desktop` session while
-  `build/nexora-rootfs-shell.ext4` carries `session.conf=shell` for the
+  `build/mawax-rootfs-shell.ext4` carries `session.conf=shell` for the
   text-mode M3/M4/GDB regression tests.
 - `tests/qemu_m5_test.py` (`make test-m5`, also in `make test`) - Secure Boot
   QEMU test with VGA EDID 1280x720: verifies splash, graphical login stages,
@@ -458,9 +458,9 @@ Phase 8 compositor IPC/window management) and requires:
   cryptography.
 - `scripts/build-update-keys.sh` (via `ensure_update_keys` in
   `scripts/lib.sh`) - development Ed25519 signing key in the WSL cache
-  (`~/.cache/nexora-os/build/update-keys/update.key`, mode 0600, never
+  (`~/.cache/mawax-os/build/update-keys/update.key`, mode 0600, never
   committed or shipped); the public key is staged as
-  `/etc/nexora/update.pub`.
+  `/etc/mawax/update.pub`.
 - `scripts/nxp_format.py` - shared deterministic container/signature builder
   (OpenSSL Ed25519 signing at build time):
   - `NXPKG2` `.nxp`: 64-byte Ed25519 signature prefix over a body with 60-byte
@@ -469,51 +469,51 @@ Phase 8 compositor IPC/window management) and requires:
   - `NXUPD1` `.nxu`: 64-byte Ed25519 signature prefix over a body with magic,
     version and sorted package entries (filename + complete signed package).
 - `scripts/build-packages.py`/`.sh` - signed reproducible package builder
-  (built-in `nexora-hello` 1.0 and `--spec` JSON mode for apps/updates);
-  `scripts/package-specs/nexora-hello-1.1.json` update fixture.
+  (built-in `mawax-hello` 1.0 and `--spec` JSON mode for apps/updates);
+  `scripts/package-specs/mawax-hello-1.1.json` update fixture.
 - `scripts/build-apps.sh`, `scripts/build-updates.py`,
   `scripts/build-updates.sh` - build the SDK sample app (welcome 1.0 and 1.1)
-  and signed `nexora-update-1.1.nxu` (hello 1.1 + welcome 1.1), plus
-  byte-tampered negative fixtures (`nexora-update-1.1-tampered.nxu`,
-  `nexora-hello-1.0-tampered.nxp`).
-- `system/include/nexora_pkgfmt.h`, `system/pkg/nexora_pkg.c` - shared signed
+  and signed `mawax-update-1.1.nxu` (hello 1.1 + welcome 1.1), plus
+  byte-tampered negative fixtures (`mawax-update-1.1-tampered.nxu`,
+  `mawax-hello-1.0-tampered.nxp`).
+- `system/include/mawax_pkgfmt.h`, `system/pkg/mawax_pkg.c` - shared signed
   package parser/verifier (pinned TweetNaCl Ed25519 + upstream BLAKE2b-256);
-  `nexora-pkg verify|install|list` verifies against
-  `/etc/nexora/update.pub`; tampered packages fail with
-  `NEXORA-PKG: verify failed ... reason=signature`.
-- `system/include/nexora_landlock.h`, `system/sandbox/nexora_sandbox.c`,
-  `system/apps/nexora_app.c` (`/usr/bin/nexora-app`) - shared Landlock ruleset
-  helper and per-app sandbox launcher. Profiles in `/etc/nexora/apps/<app>.conf`
+  `mawax-pkg verify|install|list` verifies against
+  `/etc/mawax/update.pub`; tampered packages fail with
+  `MAWAX-PKG: verify failed ... reason=signature`.
+- `system/include/mawax_landlock.h`, `system/sandbox/mawax_sandbox.c`,
+  `system/apps/mawax_app.c` (`/usr/bin/mawax-app`) - shared Landlock ruleset
+  helper and per-app sandbox launcher. Profiles in `/etc/mawax/apps/<app>.conf`
   (`name=`, `exec=`, repeatable `ro=`/`rw=`, `~/` expands to `HOME`); applies
   Landlock + seccomp deny list with `no_new_privs`, creates `rw` dirs, fails
   closed (exit 126) before exec; logs
-  `NEXORA-APP: policy applied app=... landlock_abi=... seccomp=1 ro=... rw=...`.
-- `tools/nexora-sdk/` - SDK header `include/nexora_app.h`, `build_app.py`
+  `MAWAX-APP: policy applied app=... landlock_abi=... seccomp=1 ro=... rw=...`.
+- `tools/mawax-sdk/` - SDK header `include/mawax_app.h`, `build_app.py`
   compile/audit/manifest/profile generator and `build-app.sh` wrapper;
   compiles freestanding apps and packages binary/profile/data as a signed
   `.nxp` via `build-packages.py`.
-- `applications/welcome/` - NEXORA sample app (`nexora_welcome.c`, `app.json`
-  1.0, `app-1.1.json` 1.1): reads its message file, confirms `/etc/nexora/users.conf`
+- `applications/welcome/` - MAWAX sample app (`mawax_welcome.c`, `app.json`
+  1.0, `app-1.1.json` 1.1): reads its message file, confirms `/etc/mawax/users.conf`
   is denied (`EACCES`), confirms `socket(AF_INET)` is blocked (`EPERM`), writes
-  per-user state atomically; verified via `nexora-app run welcome` as root and
+  per-user state atomically; verified via `mawax-app run welcome` as root and
   uid 1000.
-- `system/update/nexora_update.c` (`/usr/bin/nexora-update`) - root-only
+- `system/update/mawax_update.c` (`/usr/bin/mawax-update`) - root-only
   signed atomic update tool:
   - `apply <file.nxu>` verifies bundle Ed25519 signature, embedded package
     signatures/digests and safe paths; backs up all existing targets into
-    `/var/lib/nexora/updates/txn/backups`, writes a text journal, then
-    atomically writes package copies to `/var/lib/nexora/packages/`, payload
-    files, `/var/lib/nexora/packages.db` and
-    `/var/lib/nexora/updates/state`; any failure rolls back automatically;
+    `/var/lib/mawax/updates/txn/backups`, writes a text journal, then
+    atomically writes package copies to `/var/lib/mawax/packages/`, payload
+    files, `/var/lib/mawax/packages.db` and
+    `/var/lib/mawax/updates/state`; any failure rolls back automatically;
   - `rollback` restores backed-up files, removes newly created targets and
     clears the transaction; `status` reports active/pending/none;
-  - tampered bundles fail with `NEXORA-UPDATE: error: signature verification failed`
+  - tampered bundles fail with `MAWAX-UPDATE: error: signature verification failed`
     before any target is modified.
 - `scripts/build-system.sh`, `scripts/build-rootfs.sh`, Makefile - build/audit
-  `nexora-app` and `nexora-update` (linking pinned BLAKE2b + TweetNaCl
+  `mawax-app` and `mawax-update` (linking pinned BLAKE2b + TweetNaCl
   objects with `--gc-sections`), stage `update.pub`, signed packages (hello 1.0,
-  welcome 1.0) into `/var/lib/nexora/packages/`, and the signed update bundle
-  plus negative fixtures into `/var/lib/nexora/updates/`.
+  welcome 1.0) into `/var/lib/mawax/packages/`, and the signed update bundle
+  plus negative fixtures into `/var/lib/mawax/updates/`.
 - `tests/package_test.py` (signed NXPKG2, `m4-package-test.json`),
   `tests/update_test.py` (NXUPD1, `m4-update-test.json`),
   `tests/qemu_m4_test.py` (Secure Boot QEMU signed verify/tamper install,
@@ -526,11 +526,11 @@ Phase 8 compositor IPC/window management) and requires:
 
 ### Verified Phase 4 results (TCG, 2026-12-24)
 
-- `tests/package_test.py`: PASS - `nexora-hello-1.0.nxp` 285 bytes, Ed25519
+- `tests/package_test.py`: PASS - `mawax-hello-1.0.nxp` 285 bytes, Ed25519
   signature verified, payload BLAKE2b-256
   `5362e991aaeface60c861641a42f4f33a6d3b5b2a3fb1d23de5eb2b72a3a261b`,
   byte-identical rebuilds, signature/payload tamper rejected.
-- `tests/update_test.py`: PASS - `nexora-update-1.1.nxu` 10589 bytes,
+- `tests/update_test.py`: PASS - `mawax-update-1.1.nxu` 10589 bytes,
   version 1.1, 2 embedded signed packages, byte-identical rebuilds,
   tampered bundle/package and wrong-key verification rejected.
 - `tests/qemu_m4_test.py`: PASS in 7.9 s - signed package verification,
@@ -542,7 +542,7 @@ Phase 8 compositor IPC/window management) and requires:
 
 ## Current hardware compatibility (as of Phase 5)
 
-**No 100% laptop compatibility claim.** NEXORA OS is verified only under
+**No 100% laptop compatibility claim.** MAWAX OS is verified only under
 QEMU/OVMF with emulated devices; it is not yet laptop-ready and several
 peripheral classes have no driver at all.
 
@@ -559,7 +559,7 @@ peripheral classes have no driver at all.
 | Kernel modules | Not supported | `CONFIG_MODULES` unset; current image is a single built-in kernel, so adding drivers means enabling built-ins or designing a module policy |
 | Installer / real disk | Not implemented | 64 MB ext4 image embedded in ISO and attached as virtio-blk; no partitioning or USB install flow |
 
-To make NEXORA OS usable on physical laptops and actually test the **install →
+To make MAWAX OS usable on physical laptops and actually test the **install →
 reboot → sign in → desktop** flow on real hardware, the work is split into:
 
 - **Phase 6A (QEMU acceptance first):** installer program in the ISO, disk
@@ -591,7 +591,7 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   physical-hardware validation. Current Phase 5 runtime is QEMU/OVMF only,
   USB ports do not work and no 100% compatibility with all laptop brands/ports
   is claimed. The physical-hardware acceptance target is to test the installed
-  NEXORA OS on real hardware: UEFI boot → USB installer → install to internal
+  MAWAX OS on real hardware: UEFI boot → USB installer → install to internal
   disk → reboot → splash → graphical sign-in → desktop; this requires Phase 6A
   plus Phase 6B.
 - **Full-disk encryption (dm-crypt/LUKS2 + Argon2id)** and its unlock flow
@@ -609,7 +609,7 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   phase and 100% compatibility across laptop brands is not claimed. See
   “Current hardware compatibility” and planned Phase 6A/6B above. Boot splash
   adds a deliberate 2.5 s hold before login.
-- **Externally loaded GUI applications under `nexora-app` sandbox profiles**:
+- **Externally loaded GUI applications under `mawax-app` sandbox profiles**:
   desktop built-in apps run in-process in the compositor; the signed SDK app
   runtime remains text-mode in this phase. No desktop IPC broker, resource
   limits or GUI toolkit exists yet.
@@ -654,7 +654,7 @@ reboot → sign in → desktop** flow on real hardware, the work is split into:
   re-enablement, power-loss crash-consistency testing and bit-for-bit
   reproducible full-image builds.
 - Broader application sandbox broker/IPC mediation/resource limits and
-  additional NEXORA applications beyond the built-in desktop apps and SDK
+  additional MAWAX applications beyond the built-in desktop apps and SDK
   sample `welcome`.
 
 ## Permanent non-goals vs. deferred capabilities

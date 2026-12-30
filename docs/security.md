@@ -1,24 +1,24 @@
 # Security requirements and status
 
-Security is a hard requirement for NEXORA OS. This page records the product
+Security is a hard requirement for MAWAX OS. This page records the product
 requirements and honestly separates what is implemented and verified in QEMU
 (Phases 1–6A plus 6B/7/8/10 baselines) from what remains deferred for physical
 hardware or production release.
 
 > **2026-12-25 security additions (verified in QEMU):**
-> - **Phase 6A install-time credential enrollment:** `nexora-install` generates
+> - **Phase 6A install-time credential enrollment:** `mawax-install` generates
 >   a fresh random 16-byte salt via `getrandom`, hashes the enrolled user's
 >   password with Argon2id (self-verified before writing `users.conf` mode
->   `0600`), and removes fixed development credentials (`root`/`nexora-dev`,
->   `nexora`/`nexora-user`) from the installed disk (verified in `qemu_m6a_test.py`).
-> - **Phase 7 connectivity policy:** Ethernet drivers and `nexora-net` add
+>   `0600`), and removes fixed development credentials (`root`/`mawax-dev`,
+>   `mawax`/`mawax-user`) from the installed disk (verified in `qemu_m6a_test.py`).
+> - **Phase 7 connectivity policy:** Ethernet drivers and `mawax-net` add
 >   interface discovery, airplane mode, Root CA trust store anchor, and
 >   persistent per-app policy metadata while PID 1's inherited seccomp-BPF
->   filter keeps default-deny networking enforced (`EPERM` verified by `nexora-probe`).
-> - **Phase 10 anti-rollback & release hardening:** `nexora-update` rejects
+>   filter keeps default-deny networking enforced (`EPERM` verified by `mawax-probe`).
+> - **Phase 10 anti-rollback & release hardening:** `mawax-update` rejects
 >   replays/downgrades of older or equal update versions (`anti-rollback rejected`
 >   verified in `qemu_m6b_m10_test.py`); kernel builds support deterministic
->   timestamps (`KBUILD_BUILD_TIMESTAMP`) and optional `NEXORA_RELEASE=1` KASLR.
+>   timestamps (`KBUILD_BUILD_TIMESTAMP`) and optional `MAWAX_RELEASE=1` KASLR.
 > - **Still deferred:** FDE/LUKS2, production Secure Boot/update HSM key custody,
 >   full PE/COFF UKI, A/B slots, physical-hardware security validation, and
 >   Phase 9 Brave sandbox/runtime isolation.
@@ -41,68 +41,68 @@ hardware or production release.
 
 | Requirement | Current status (Phase 5 / M5) | Planned direction |
 | --- | --- | --- |
-| Signed boot / UKI | **Partial.** The pinned Linux 6.18.70 EFI stub image (with fixed built-in command line and embedded stage 1 initramfs) is signed with the NEXORA development `db` key using `sbsign` and verified with `sbverify` at build time. This is not yet a separately structured PE/COFF UKI with distinct cmdline/initrd/signature sections | Later phase: full UKI assembly, production key custody, recovery/rollback boot policy |
-| Secure Boot | **Partial (verified in QEMU/OVMF).** OVMF Secure Boot firmware gets a per-run variable store enrolling NEXORA development PK/KEK/db; the signed ISO boots and reports `secure-boot=1`, while the unsigned companion ISO is rejected with `Access Denied`. No production key custody, MOK/Microsoft UEFI CA enrollment, installer key enrollment or dbx lifecycle exists yet | Later phase: production enrollment flow and hardware validation |
+| Signed boot / UKI | **Partial.** The pinned Linux 6.18.70 EFI stub image (with fixed built-in command line and embedded stage 1 initramfs) is signed with the MAWAX development `db` key using `sbsign` and verified with `sbverify` at build time. This is not yet a separately structured PE/COFF UKI with distinct cmdline/initrd/signature sections | Later phase: full UKI assembly, production key custody, recovery/rollback boot policy |
+| Secure Boot | **Partial (verified in QEMU/OVMF).** OVMF Secure Boot firmware gets a per-run variable store enrolling MAWAX development PK/KEK/db; the signed ISO boots and reports `secure-boot=1`, while the unsigned companion ISO is rejected with `Access Denied`. No production key custody, MOK/Microsoft UEFI CA enrollment, installer key enrollment or dbx lifecycle exists yet | Later phase: production enrollment flow and hardware validation |
 | Full-disk encryption | **Not implemented (deferred).** The persistent root filesystem is still an unencrypted 64 MB ext4 image. Host verification tooling has no `cryptsetup` (apt access blocked) and the kernel config does not enable dm-crypt/LUKS2, so the LUKS2 unlock flow was not implemented or verified | Later phase: dm-crypt/LUKS2 root with Argon2id (standard kernel crypto only), implemented and tested with real tooling |
-| Argon2id authentication | **Implemented and verified (QEMU).** Freestanding `/sbin/nexora-login` verifies PHC Argon2id strings from `/etc/nexora/users.conf` (0600, root-owned) using the pinned upstream `phc-winner-argon2` reference `20190702` linked into the binary. Defaults `m=16384 KiB, t=2, p=1`, 16-byte salt, 32-byte tag, `$argon2id$v=19$...`; wrong password rejected, correct accepted, no echo on serial; gid/uid drop before shell. Phase 5 adds a graphical login screen on `/dev/fb0` (selected by root-owned `/etc/nexora/session.conf`), with the framebuffer passed as fd 3 to the uid 1000 desktop | Installer-enrolled per-machine credentials, production account management, idle lock/re-auth policy |
-| Application sandboxing | **Implemented with per-app profiles and verified (QEMU).** `/usr/bin/nexora-sandbox` applies Landlock (ABI 7) + stacked seccomp-BPF to arbitrary commands. `/usr/bin/nexora-app` reads root-owned `/etc/nexora/apps/<app>.conf` (`name`, `exec`, repeatable `ro`/`rw`, `~/` expanded to `HOME`), creates `rw` directories, applies Landlock + seccomp deny list with `PR_SET_NO_NEW_PRIVS`, fails closed (exit 126) before exec, and then execs the app. Sample SDK app `welcome` verified as root and uid 1000: policy applied, message readable, `users.conf` read denied (`EACCES`), socket denied (`EPERM`), per-user state written | Later: IPC/broker mediation, resource limits, richer profile policy and GUI integration |
-| Signed atomic updates | **Implemented with rollback and verified (QEMU).** `NXPKG2` packages carry a 64-byte Ed25519 (RFC 8032) signature prefix over the deterministic package body plus BLAKE2b-256 payload digest; `NXUPD1` bundles carry an Ed25519 signature over embedded signed packages. Guest verification uses pinned TweetNaCl `20140427` + pinned upstream BLAKE2b. Root-only `/usr/bin/nexora-update apply` verifies everything, backs up all targets + writes a journal, then atomically writes package store copies, payload files, package DB and version state; failures roll back; `rollback` restores previous files and removes new ones; tampered bundle/package rejected before changes | Later: production key custody/revocation, A/B system slots, boot-failure auto-revert, anti-rollback/freshness metadata, network delivery, production channel signing |
+| Argon2id authentication | **Implemented and verified (QEMU).** Freestanding `/sbin/mawax-login` verifies PHC Argon2id strings from `/etc/mawax/users.conf` (0600, root-owned) using the pinned upstream `phc-winner-argon2` reference `20190702` linked into the binary. Defaults `m=16384 KiB, t=2, p=1`, 16-byte salt, 32-byte tag, `$argon2id$v=19$...`; wrong password rejected, correct accepted, no echo on serial; gid/uid drop before shell. Phase 5 adds a graphical login screen on `/dev/fb0` (selected by root-owned `/etc/mawax/session.conf`), with the framebuffer passed as fd 3 to the uid 1000 desktop | Installer-enrolled per-machine credentials, production account management, idle lock/re-auth policy |
+| Application sandboxing | **Implemented with per-app profiles and verified (QEMU).** `/usr/bin/mawax-sandbox` applies Landlock (ABI 7) + stacked seccomp-BPF to arbitrary commands. `/usr/bin/mawax-app` reads root-owned `/etc/mawax/apps/<app>.conf` (`name`, `exec`, repeatable `ro`/`rw`, `~/` expanded to `HOME`), creates `rw` directories, applies Landlock + seccomp deny list with `PR_SET_NO_NEW_PRIVS`, fails closed (exit 126) before exec, and then execs the app. Sample SDK app `welcome` verified as root and uid 1000: policy applied, message readable, `users.conf` read denied (`EACCES`), socket denied (`EPERM`), per-user state written | Later: IPC/broker mediation, resource limits, richer profile policy and GUI integration |
+| Signed atomic updates | **Implemented with rollback and verified (QEMU).** `NXPKG2` packages carry a 64-byte Ed25519 (RFC 8032) signature prefix over the deterministic package body plus BLAKE2b-256 payload digest; `NXUPD1` bundles carry an Ed25519 signature over embedded signed packages. Guest verification uses pinned TweetNaCl `20140427` + pinned upstream BLAKE2b. Root-only `/usr/bin/mawax-update apply` verifies everything, backs up all targets + writes a journal, then atomically writes package store copies, payload files, package DB and version state; failures roll back; `rollback` restores previous files and removes new ones; tampered bundle/package rejected before changes | Later: production key custody/revocation, A/B system slots, boot-failure auto-revert, anti-rollback/freshness metadata, network delivery, production channel signing |
 | Default-deny networking | **Implemented as runtime policy + minimal kernel surface.** Kernel enables `CONFIG_NET=y` and `CONFIG_INET=y` only because Linux 6.18 seccomp-BPF filtering and the network core build depend on them; IPv6, UNIX, PACKET, NETDEVICES, NIC drivers and `VIRTIO_NET` are disabled and QEMU uses `-nic none`. PID 1 installs an inherited seccomp-BPF filter denying socket/io_uring syscalls before spawning any service; unsandboxed, sandboxed and app-runtime processes receive `EPERM` | Keep default-deny as the invariant when real network support is added in a later phase; per-service/app allowlists only |
 | No telemetry | **Satisfied.** No telemetry code, no network-enabled services; all sockets are denied by inherited seccomp and no network devices exist | Maintain as a permanent invariant |
-| No custom cryptography | **Satisfied.** NEXORA implements no cryptography. Standard primitives only: upstream Linux, pinned PHC Argon2 reference (Argon2id + BLAKE2b), pinned TweetNaCl (Ed25519 verification), OpenSSL for development signing/host verification, `sbsign`/`sbverify`, OVMF, kernel Landlock/seccomp | Maintain: never home-grown algorithms |
+| No custom cryptography | **Satisfied.** MAWAX implements no cryptography. Standard primitives only: upstream Linux, pinned PHC Argon2 reference (Argon2id + BLAKE2b), pinned TweetNaCl (Ed25519 verification), OpenSSL for development signing/host verification, `sbsign`/`sbverify`, OVMF, kernel Landlock/seccomp | Maintain: never home-grown algorithms |
 
 ## Security baseline (implemented through Phase 5)
 
-- **Signed packages (`NXPKG2`, `system/include/nexora_pkgfmt.h`,
-  `system/pkg/nexora_pkg.c`).** Package blob = 64-byte Ed25519 signature
+- **Signed packages (`NXPKG2`, `system/include/mawax_pkgfmt.h`,
+  `system/pkg/mawax_pkg.c`).** Package blob = 64-byte Ed25519 signature
   followed by a deterministic body: 60-byte header (`NXPKG2\n\0`, lengths,
   reserved=0, file count, payload length, BLAKE2b-256 payload digest),
-  name/version/arch, then sorted payload entries. `nexora-pkg verify` verifies
-  the signature against `/etc/nexora/update.pub` using pinned TweetNaCl
+  name/version/arch, then sorted payload entries. `mawax-pkg verify` verifies
+  the signature against `/etc/mawax/update.pub` using pinned TweetNaCl
   `crypto_sign_open`, then parses bounds and checks the payload digest with the
   pinned upstream BLAKE2b implementation. `install` is euid-0 only, only
-  accepts safe absolute paths under `/usr/...` or `/etc/nexora/...` with no
+  accepts safe absolute paths under `/usr/...` or `/etc/mawax/...` with no
   `..`/control/backslash components, writes files atomically (temp+rename)
   with the package's modes, creates directories, and records installs
-  idempotently in `/var/lib/nexora/packages.db`. Tampered fixtures fail with
-  `NEXORA-PKG: verify failed ... reason=signature` (verified in QEMU).
+  idempotently in `/var/lib/mawax/packages.db`. Tampered fixtures fail with
+  `MAWAX-PKG: verify failed ... reason=signature` (verified in QEMU).
 - **Signed update bundles (`NXUPD1`, `scripts/nxp_format.py`,
-  `system/update/nexora_update.c`).** Bundle = 64-byte Ed25519 signature over
+  `system/update/mawax_update.c`).** Bundle = 64-byte Ed25519 signature over
   a deterministic body: magic `NXUPD1\n\0`, version length/reserved/package
   count, version string, then package entries sorted by filename (filename +
-  complete signed package). `nexora-update apply <file.nxu>` (euid 0 only):
-  1. Verifies the bundle signature with `/etc/nexora/update.pub`; any failure
-     prints `NEXORA-UPDATE: error: signature verification failed` and exits
+  complete signed package). `mawax-update apply <file.nxu>` (euid 0 only):
+  1. Verifies the bundle signature with `/etc/mawax/update.pub`; any failure
+     prints `MAWAX-UPDATE: error: signature verification failed` and exits
      without touching the system.
   2. Parses structure/bounds, requires each filename to equal
      `<package-name>-<package-version>.nxp`, verifies every embedded package's
      Ed25519 signature and BLAKE2b-256 digest, and requires every target path
      to be safe (absolute, no control/backslash/`..`), unique and within the
      action limits.
-  3. Plans actions: copy each signed `.nxp` to `/var/lib/nexora/packages/`,
+  3. Plans actions: copy each signed `.nxp` to `/var/lib/mawax/packages/`,
      write each package payload file, append new `name version digest` entries
-     to `/var/lib/nexora/packages.db`, and write
-     `/var/lib/nexora/updates/state` (`version=<version>`). Duplicate DB
+     to `/var/lib/mawax/packages.db`, and write
+     `/var/lib/mawax/updates/state` (`version=<version>`). Duplicate DB
      entries for already-recorded package versions are skipped.
   4. Before modifying targets, reads all existing target files, writes
-     backups into `/var/lib/nexora/updates/txn/backups/<slot>` (0600) and
-     writes `/var/lib/nexora/updates/txn/journal` (0600, lines
+     backups into `/var/lib/mawax/updates/txn/backups/<slot>` (0600) and
+     writes `/var/lib/mawax/updates/txn/journal` (0600, lines
      `<existed> <mode> <slot> <path>`).
   5. Atomically writes all planned files, syncs, and prints
-     `NEXORA-UPDATE: applied version=... packages=... files=... rollback=available`.
+     `MAWAX-UPDATE: applied version=... packages=... files=... rollback=available`.
      If any write fails, it automatically runs rollback.
   6. `rollback` (euid 0 only) reads the journal, restores existing files from
      backups with original modes, deletes targets that did not exist before,
      removes the transaction artifacts and prints
-     `NEXORA-UPDATE: rolled back files=N`. `status` reports active version,
+     `MAWAX-UPDATE: rolled back files=N`. `status` reports active version,
      pending transaction, or no active update.
   QEMU verified: tampered bundle rejected with no changes; valid 1.1 bundle
   applied (`2 packages`, `6 files`); rollback restored 1.0 files/DB, removed
   1.1 store packages/changelog/state; non-root apply/rollback rejected
   (`requires root (uid=1000)`).
-- **Per-application sandbox profiles (`system/apps/nexora_app.c`,
-  `system/include/nexora_landlock.h`).** Root-owned
-  `/etc/nexora/apps/<app>.conf` lines: `name=<app>` (must match requested
+- **Per-application sandbox profiles (`system/apps/mawax_app.c`,
+  `system/include/mawax_landlock.h`).** Root-owned
+  `/etc/mawax/apps/<app>.conf` lines: `name=<app>` (must match requested
   app), `exec=<absolute path>`, repeatable `ro=<path>` (execute/read file,
   read dir) and `rw=<path>` (read/write/create/truncate/etc. as handled by
   Landlock ABI); a leading `~/` expands to `HOME`; the exec path gets an
@@ -111,75 +111,75 @@ hardware or production release.
   (network, module, mount, reboot/kexec, keyctl, namespaces, ptrace, perf,
   bpf, userfaultfd, io_uring) are applied with `PR_SET_NO_NEW_PRIVS`; any
   setup failure exits 126 before executing the app. The launcher logs
-  `NEXORA-APP: policy applied app=... landlock_abi=... seccomp=1 ro=... rw=...`.
+  `MAWAX-APP: policy applied app=... landlock_abi=... seccomp=1 ro=... rw=...`.
   The app inherits PID 1's default-deny network seccomp filter in addition to
   the per-app filter.
-- **NEXORA SDK (`tools/nexora-sdk/`).** `build_app.py` compiles a freestanding
+- **MAWAX SDK (`tools/mawax-sdk/`).** `build_app.py` compiles a freestanding
   app with the same no-libc/no-dynamic-loader flags, audits `nm -u`/ELF64/no
   `INTERP`, generates the profile from manifest `ro`/`rw`, embeds app version
-  as `NEXORA_APP_VERSION`, and packages binary/profile/data via the signed
+  as `MAWAX_APP_VERSION`, and packages binary/profile/data via the signed
   `build-packages.py`. `build-app.sh` wraps this using the development update
   key. Sample app `welcome` (`applications/welcome/`) verifies its own
-  sandbox: reads `/usr/share/nexora/apps/welcome/message.txt`, expects
-  `/etc/nexora/users.conf` open to fail with `EACCES`, expects
+  sandbox: reads `/usr/share/mawax/apps/welcome/message.txt`, expects
+  `/etc/mawax/users.conf` open to fail with `EACCES`, expects
   `socket(AF_INET)` to fail with `EPERM`, and atomically writes
   `~/.local/share/welcome/state.txt`; it reports
   `denied=ok socket=blocked state=written` (verified for root and uid 1000).
 - **Development update signing key.** Ed25519 key generated once in the WSL
-  cache (`~/.cache/nexora-os/build/update-keys/update.key`, mode 0600) via
+  cache (`~/.cache/mawax-os/build/update-keys/update.key`, mode 0600) via
   `scripts/build-update-keys.sh`; private key is never committed or copied
-  into the ISO. The public key is staged at `/etc/nexora/update.pub`.
+  into the ISO. The public key is staged at `/etc/mawax/update.pub`.
   Signing at build time uses OpenSSL 3 Ed25519 (deterministic RFC 8032), and
   guest verification uses pinned TweetNaCl; host tests independently verify
   with OpenSSL. This is a **development key**, not production custody.
-- **Argon2id authentication (`system/auth/nexora_login.c`).** Uses the pinned
+- **Argon2id authentication (`system/auth/mawax_login.c`).** Uses the pinned
   PHC reference implementation (`third_party/argon2.lock`, SHA-256 verified on
   fetch) compiled freestanding; no libc, no host crypto library. Compares the
   computed tag to the decoded PHC tag with a length-checked loop and wipes the
   password/account buffers. The login service is started by PID 1 from the
-  root-owned `/etc/nexora/services.conf` and restarted if it exits. Phase 5
+  root-owned `/etc/mawax/services.conf` and restarted if it exits. Phase 5
   adds a graphical login screen on `/dev/fb0` selected by the root-owned
-  `/etc/nexora/session.conf`: the login process opens the framebuffer while
+  `/etc/mawax/session.conf`: the login process opens the framebuffer while
   root, renders each auth stage, then drops gid/uid and execs the uid 1000
   desktop with only the framebuffer fd inherited as fd 3; the unprivileged
   desktop never opens `/dev/fb0`. Wrong passwords are rejected with a rendered
-  error frame and never echoed on serial; `NEXORA-AUTH: login ok ...` records
+  error frame and never echoed on serial; `MAWAX-AUTH: login ok ...` records
   `session=desktop|shell`. The M5 test asserts passwords are absent from its
   serial transcript and JSON evidence.
-- **Development accounts only.** `/etc/nexora/users.conf` is generated at
-  image build time by `nexora-passwd` and contains `root` (uid 0, gid 0,
-  `/root`, password `nexora-dev`) and `nexora` (uid 1000, gid 1000,
-  `/home/nexora`, password `nexora-user`) with fixed development salts. These
+- **Development accounts only.** `/etc/mawax/users.conf` is generated at
+  image build time by `mawax-passwd` and contains `root` (uid 0, gid 0,
+  `/root`, password `mawax-dev`) and `mawax` (uid 1000, gid 1000,
+  `/home/mawax`, password `mawax-user`) with fixed development salts. These
   are **development credentials**, documented here so they are not mistaken
   for secrets; production enrollment is deferred to the installer. The file is
   root-owned mode 0600, and the unprivileged account cannot read it (verified).
 - **Password input handling.** The tty echo flag is cleared before printing
   the `Password: ` prompt and restored afterwards; passwords are never echoed to
   the serial console (asserted by the M3/M4/M5 tests). A wrong password logs
-  `NEXORA-AUTH: login failed user=...` and throttles before re-prompting. The
+  `MAWAX-AUTH: login failed user=...` and throttles before re-prompting. The
   graphical login path uses the same prompts/echo handling and renders only the
   auth stage, not the password.
-- **Privilege separation.** After authentication `nexora-login` drops gid then
-  uid (`setgid`/`setuid`) before exec'ing `/usr/bin/nexora-sh` (or
-  `/usr/bin/nexora-desktop` for the desktop session, with the root-opened
+- **Privilege separation.** After authentication `mawax-login` drops gid then
+  uid (`setgid`/`setuid`) before exec'ing `/usr/bin/mawax-sh` (or
+  `/usr/bin/mawax-desktop` for the desktop session, with the root-opened
   framebuffer passed as fd 3 via cleared `FD_CLOEXEC`); the root account gets
   uid/gid 0 and `/root`, the unprivileged account uid/gid 1000 and
-  `/home/nexora` (owned 1000:1000). Package installation and update
+  `/home/mawax` (owned 1000:1000). Package installation and update
   apply/rollback check effective uid 0; non-root attempts fail with
   `install requires root (uid=1000)` / `apply requires root (uid=1000)`
   (verified). The Phase 5 desktop runs as uid 1000 and uses only the inherited
   framebuffer fd; `/dev/fb0` is not granted to the unprivileged account.
-- **Shared sandbox helpers.** `system/include/nexora_landlock.h` handles
+- **Shared sandbox helpers.** `system/include/mawax_landlock.h` handles
   Landlock ABI negotiation (ABI 1-7 rights), ruleset creation, per-path
-  `ro`/`rw` rules and `landlock_restrict_self`; `system/include/nexora_seccomp.h`
-  builds and installs the seccomp-BPF deny list. `nexora-sandbox`,
-  `nexora-app`, `nexora-probe` and PID 1 use the same deny-list/network
+  `ro`/`rw` rules and `landlock_restrict_self`; `system/include/mawax_seccomp.h`
+  builds and installs the seccomp-BPF deny list. `mawax-sandbox`,
+  `mawax-app`, `mawax-probe` and PID 1 use the same deny-list/network
   policy definitions.
 - **Default-deny network policy (PID 1).** Before spawning any service, PID 1
   sets `PR_SET_NO_NEW_PRIVS` and installs a seccomp-BPF filter denying all
   socket-related syscalls and io_uring (41-55, 288, 299, 307, 425-427) with
   `EPERM`. The filter is inherited across fork/exec and cannot be removed;
-  `nexora-app`/`nexora-sandbox` stack their own filters on top. Defense in
+  `mawax-app`/`mawax-sandbox` stack their own filters on top. Defense in
   depth: no NIC drivers, no `VIRTIO_NET`, no IPv6/UNIX/PACKET protocol
   families, no NETDEVICES, and QEMU runs with `-nic none`.
 - **Freestanding audited userspace.** All Phase 3/4/5 binaries (including
@@ -202,7 +202,7 @@ hardware or production release.
   is unchanged.
 - **Build/input integrity.** Linux, Argon2 and TweetNaCl source files are
   SHA-256 verified on fetch against their lock files; kernel config checks
-  fail on dropped required options; rootfs is staged only from NEXORA files
+  fail on dropped required options; rootfs is staged only from MAWAX files
   and binaries with normalized ownership/modes and verified by `e2fsck`; the
   private Ed25519 key stays in the WSL cache.
 
@@ -212,7 +212,7 @@ hardware or production release.
 - **No production Secure Boot key custody**: physical laptops will not trust
   the development db key; production enrollment/MOK/dbx lifecycle is deferred
   and needed before real-hardware deployment.
-- **Physical-hardware and peripheral security is unvalidated:** NEXORA OS runs
+- **Physical-hardware and peripheral security is unvalidated:** MAWAX OS runs
   only under QEMU/OVMF. No USB, SATA/AHCI, NVMe, MMC, PCIe device assignment,
   GPU/DRM, ACPI power/thermal, audio or Wi-Fi/Bluetooth drivers are enabled;
   `CONFIG_MODULES` is unset. USB ports do not work in this phase, and there is
@@ -260,10 +260,10 @@ hardware or production release.
   recovery flow.
 - **Development credentials, salts and update signing key** are fixed/public
   development fixtures in the repository/build output/cache; they are for QEMU
-  verification only. The public key `/etc/nexora/update.pub` is not tied to
+  verification only. The public key `/etc/mawax/update.pub` is not tied to
   Secure Boot measurement/TPM, and there is no production key custody, key
   rotation, revocation or signing-service isolation.
-- **Update transaction limits:** `nexora-update` is an explicit signed
+- **Update transaction limits:** `mawax-update` is an explicit signed
   atomic apply/rollback over the single persistent rootfs, not an A/B system
   image switch. There is no automatic rollback on boot failure, no
   bootloader/EFI recovery slot, no network update delivery, and no
@@ -274,8 +274,8 @@ hardware or production release.
   packages it references are signed; the DB is restored from backups during
   rollback).
 - **Package install is per-file atomic, not a full transaction**; a failure
-  during `nexora-pkg install` can leave partially written files (the signed
-  package and digest are still verified; `nexora-update` is the transactional
+  during `mawax-pkg install` can leave partially written files (the signed
+  package and digest are still verified; `mawax-update` is the transactional
   install path).
 - **Development Secure Boot keys** are cached in WSL and enrolled into a
   per-run OVMF variable store; no production key custody (HSM/offline
@@ -314,8 +314,8 @@ hardware or production release.
   copied into images. Argon2 and TweetNaCl sources are fetched only by
   `scripts/fetch-argon2.sh` / `scripts/fetch-tweetnacl.sh` into the WSL cache
   and SHA-256 verified.
-- The unsigned ISO (`build/nexora-unsigned.iso`) exists solely for the
-  Secure Boot negative test and must never be presented as the NEXORA OS
+- The unsigned ISO (`build/mawax-unsigned.iso`) exists solely for the
+  Secure Boot negative test and must never be presented as the MAWAX OS
   release image.
 - `make run` and tests use `-nic none`; the only network-like endpoint is
   QEMU's `-gdb tcp:127.0.0.1:<random port>` in `make debug` and manual GDB.
@@ -326,8 +326,8 @@ hardware or production release.
   tampered packages/bundles are rejected and rolled-back 1.1 artifacts are
   absent. The M5 desktop test asserts passwords are absent from the serial
   transcript and JSON evidence, checks teal/violet accent pixels and
-  pixel-identical login screens, and fails on `NEXORA-GUI: error` or
-  `NEXORA-DESKTOP: error` markers.
+  pixel-identical login screens, and fails on `MAWAX-GUI: error` or
+  `MAWAX-DESKTOP: error` markers.
 - Hardware drivers and physical-laptop support are **not** part of the Phase 5
   test evidence: QEMU tests use emulated virtio-blk, VGA/EDID and serial only.
   No USB, SATA/NVMe, input/evdev, ACPI battery/power, GPU/DRM, audio or Wi-Fi
