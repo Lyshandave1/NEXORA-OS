@@ -1,12 +1,12 @@
 /*
- * NEXORA OS - Pre-rasterized Anti-Aliased TrueType Font Atlas (Inter, OFL-1.1)
+ * MAWAX OS - Pre-rasterized Anti-Aliased TrueType Font Atlas (Inter, OFL-1.1)
  * Generated on host via FreeType 2 (scripts/build-fonts.py).
  * Source SHA-256: 29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031
  * Pure static 8-bit grayscale coverage data — zero runtime libc/FreeType.
  */
 
-#ifndef NEXORA_FONT_AA_H
-#define NEXORA_FONT_AA_H
+#ifndef MAWAX_FONT_AA_H
+#define MAWAX_FONT_AA_H
 
 struct nx_aa_glyph {
     unsigned char w;
@@ -1637,4 +1637,4 @@ static const unsigned char nx_font22_alpha[15647] = {
 #define NX_FONT22_PX 22
 #define NX_FONT22_ASCENT 18
 
-#endif /* NEXORA_FONT_AA_H */
+#endif /* MAWAX_FONT_AA_H */

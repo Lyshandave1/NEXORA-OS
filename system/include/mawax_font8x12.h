@@ -1,14 +1,14 @@
 /*
- * NEXORA OS - original proportional 8x12 geometric sans-serif font (Phase 8)
+ * MAWAX OS - original proportional 8x12 geometric sans-serif font (Phase 8)
  *
- * Clean mixed-case ASCII glyph set (0x20..0x7E) authored for NEXORA OS.
+ * Clean mixed-case ASCII glyph set (0x20..0x7E) authored for MAWAX OS.
  * Includes proper uppercase, lowercase, digits and punctuation with per-glyph
  * advance widths so desktop UI text looks crisp and modern instead of chunky
  * all-caps 5x7 blocks. No third-party font data.
  */
 
-#ifndef NEXORA_FONT8X12_H
-#define NEXORA_FONT8X12_H
+#ifndef MAWAX_FONT8X12_H
+#define MAWAX_FONT8X12_H
 
 struct nx_glyph12 {
     unsigned char width;      /* advance width in pixels (at scale 1) */
@@ -121,4 +121,4 @@ static inline const struct nx_glyph12 *nx_font12_glyph(char c)
     return &nx_font12_table[u - 0x20];
 }
 
-#endif /* NEXORA_FONT8X12_H */
+#endif /* MAWAX_FONT8X12_H */

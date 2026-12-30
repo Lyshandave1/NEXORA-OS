@@ -1,13 +1,13 @@
 /*
- * NEXORA OS - NEXORA-authored 5x7 bitmap font (Phase 5)
+ * MAWAX OS - MAWAX-authored 5x7 bitmap font (Phase 5)
  *
- * Original NEXORA glyph table: each glyph is 7 rows of 5 bits (bit 4 is the
+ * Original MAWAX glyph table: each glyph is 7 rows of 5 bits (bit 4 is the
  * leftmost pixel). Lowercase input is rendered with the uppercase glyphs.
  * No third-party font data is used.
  */
 
-#ifndef NEXORA_FONT5X7_H
-#define NEXORA_FONT5X7_H
+#ifndef MAWAX_FONT5X7_H
+#define MAWAX_FONT5X7_H
 
 struct nx_glyph {
     char ch;
@@ -99,4 +99,4 @@ static inline const struct nx_glyph *nx_font_glyph(char c)
     return &nx_font5x7[0];
 }
 
-#endif /* NEXORA_FONT5X7_H */
+#endif /* MAWAX_FONT5X7_H */
