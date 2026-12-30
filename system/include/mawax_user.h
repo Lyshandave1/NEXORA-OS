@@ -1,7 +1,7 @@
 /*
- * NEXORA OS - freestanding userspace runtime
+ * MAWAX OS - freestanding userspace runtime
  *
- * Shared, header-only runtime for NEXORA-owned PID 1 stages and system
+ * Shared, header-only runtime for MAWAX-owned PID 1 stages and system
  * services. It uses raw Linux x86_64 system calls and links against no C
  * library. It is compiled into each binary with:
  *
@@ -11,8 +11,8 @@
  *       -no-pie -Wl,--build-id=none -Wl,-e,_start
  */
 
-#ifndef NEXORA_USER_H
-#define NEXORA_USER_H
+#ifndef MAWAX_USER_H
+#define MAWAX_USER_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -519,7 +519,7 @@ static inline nx_ulong nx_trim_trailing(char *s, nx_ulong len)
 }
 
 /*
- * NEXORA text-mode console. NEXORA-owned output is written directly to the
+ * MAWAX text-mode console. MAWAX-owned output is written directly to the
  * serial port (for automated tests/logs) and to the framebuffer virtual
  * terminal (for the screen). Direct writes keep the output independent of
  * the kernel console log level, which is set low in the boot command line.
@@ -976,4 +976,4 @@ static inline void nx_put_ulong_fd(int fd, unsigned long value)
     }
 }
 
-#endif /* NEXORA_USER_H */
+#endif /* MAWAX_USER_H */

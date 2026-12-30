@@ -1,20 +1,20 @@
 /*
- * NEXORA OS - Argon2id authentication helper (Phase 3)
+ * MAWAX OS - Argon2id authentication helper (Phase 3)
  *
  * Thin freestanding wrapper around the pinned PHC Argon2 reference
- * implementation (third_party/argon2.lock). NEXORA does not implement any
+ * implementation (third_party/argon2.lock). MAWAX does not implement any
  * cryptographic primitive itself: the reference library performs Argon2id,
- * and NEXORA only formats/parses the standard PHC string and compares the
+ * and MAWAX only formats/parses the standard PHC string and compares the
  * resulting tag in constant time.
  *
  * Default cost for low-end targets: m=16384 KiB (16 MiB), t=2, p=1,
  * 16-byte salt, 32-byte tag.
  */
 
-#ifndef NEXORA_ARGON2_H
-#define NEXORA_ARGON2_H
+#ifndef MAWAX_ARGON2_H
+#define MAWAX_ARGON2_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 #include <argon2.h>
 
 #define NX_ARGON2_DEFAULT_M_KIB 16384U
@@ -308,4 +308,4 @@ static int nx_argon2id_verify(const char *phc, const char *password)
     return diff == 0;
 }
 
-#endif /* NEXORA_ARGON2_H */
+#endif /* MAWAX_ARGON2_H */
