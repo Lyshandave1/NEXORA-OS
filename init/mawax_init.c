@@ -1,24 +1,24 @@
 /*
- * NEXORA OS - Phase 6A stage 1 init (initramfs PID 1)
+ * MAWAX OS - Phase 6A stage 1 init (initramfs PID 1)
  *
  * Own freestanding init that runs from the kernel's embedded initramfs:
  *   1. mounts devtmpfs, procfs and sysfs
- *   2. locates the NEXORA root filesystem:
- *      - explicit nexora.root=<device> if set on kernel cmdline
+ *   2. locates the MAWAX root filesystem:
+ *      - explicit mawax.root=<device> if set on kernel cmdline
  *      - installed GPT root partition (/dev/vda2, /dev/sda2)
  *      - raw unpartitioned ext4 rootfs (/dev/vda, M2-M5 compatibility)
- *      - live ISO fallback (/dev/sr0 -> /iso/nexora/rootfs.ext4 copied into
+ *      - live ISO fallback (/dev/sr0 -> /iso/mawax/rootfs.ext4 copied into
  *        tmpfs and mounted via /dev/loop0, with /iso moved to /media/iso
- *        for nexora-install)
+ *        for mawax-install)
  *   3. moves the pseudo-filesystems and switch-roots into /newroot
- *   4. executes /sbin/nexora-init (the NEXORA system manager) as PID 1
+ *   4. executes /sbin/mawax-init (the MAWAX system manager) as PID 1
  *
  * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define PREFIX "nexora-init[stage1]"
+#define PREFIX "mawax-init[stage1]"
 #define NX_LOOP_SET_FD 0x4C00UL
 
 static void log_line(const struct nx_console *con, const char *message)
@@ -67,7 +67,7 @@ static int parse_root_cmdline(char *root, nx_ulong cap)
             p++;
         saved = *p;
         *p = '\0';
-        if (nx_startswith(start, "nexora.root=")) {
+        if (nx_startswith(start, "mawax.root=")) {
             (void)nx_strlcpy(root, start + 12, cap);
             found = 1;
         }
@@ -194,9 +194,9 @@ static int try_mount_live_iso(const struct nx_console *con)
         return -1;
     }
 
-    log_line(con, "loading /iso/nexora/rootfs.ext4 into RAM for live session");
-    if (copy_file("/iso/nexora/rootfs.ext4", "/tmp/live-rootfs.ext4") != 0) {
-        log_failure(con, "failed to copy /iso/nexora/rootfs.ext4", 0);
+    log_line(con, "loading /iso/mawax/rootfs.ext4 into RAM for live session");
+    if (copy_file("/iso/mawax/rootfs.ext4", "/tmp/live-rootfs.ext4") != 0) {
+        log_failure(con, "failed to copy /iso/mawax/rootfs.ext4", 0);
         return -1;
     }
 
@@ -239,9 +239,9 @@ static int try_mount_ab_disk(const struct nx_console *con,
     if (!device_exists(p2))
         return -1;
 
-    /* Check ESP /EFI/NEXORA/slot.conf for A/B slot selection & auto-rollback. */
+    /* Check ESP /EFI/MAWAX/slot.conf for A/B slot selection & auto-rollback. */
     if (device_exists(p1) && nx_mount(p1, "/iso", "vfat", 0, NULL) == 0) {
-        if (nx_read_file("/iso/EFI/NEXORA/slot.conf", buf, sizeof(buf)) > 0) {
+        if (nx_read_file("/iso/EFI/MAWAX/slot.conf", buf, sizeof(buf)) > 0) {
             char *line = buf;
             while (*line != '\0') {
                 char *end = line;
@@ -254,12 +254,12 @@ static int try_mount_ab_disk(const struct nx_console *con,
             }
         }
         if (recovery) {
-            log_line(con, "NEXORA-AB: recovery mode active, booting known-good slot A");
+            log_line(con, "MAWAX-AB: recovery mode active, booting known-good slot A");
             active = 'A';
         } else if (active == 'B' && tries >= 3) {
             const char *reset = "active=A\ntries=0\nrecovery=0\n";
-            log_line(con, "NEXORA-AB: slot B boot failure limit reached, auto-rolling back to slot A");
-            (void)nx_write_file("/iso/EFI/NEXORA/slot.conf", reset, nx_strlen(reset), 0644);
+            log_line(con, "MAWAX-AB: slot B boot failure limit reached, auto-rolling back to slot A");
+            (void)nx_write_file("/iso/EFI/MAWAX/slot.conf", reset, nx_strlen(reset), 0644);
             nx_sync();
             active = 'A';
         }
@@ -269,7 +269,7 @@ static int try_mount_ab_disk(const struct nx_console *con,
     if (active == 'B' && device_exists(p3)) {
         if (try_mount_ext4(con, p3, "installed ext4 root (slot B)") == 0)
             return 0;
-        log_line(con, "NEXORA-AB: slot B mount failed, auto-rolling back to slot A");
+        log_line(con, "MAWAX-AB: slot B mount failed, auto-rolling back to slot A");
     }
     return try_mount_ext4(con, p2, "installed ext4 root");
 }
@@ -294,7 +294,7 @@ __attribute__((noreturn, used)) void _start(void)
     int mounted = 0;
     unsigned long waited = 0;
     long ret;
-    char *const argv[] = { "/sbin/nexora-init", NULL };
+    char *const argv[] = { "/sbin/mawax-init", NULL };
     char *const envp[] = {
         "PATH=/sbin:/usr/sbin:/bin:/usr/bin",
         "HOME=/",
@@ -309,7 +309,7 @@ __attribute__((noreturn, used)) void _start(void)
              NX_MS_NOSUID | NX_MS_NODEV | NX_MS_NOEXEC, NULL);
     nx_console_init(&con);
 
-    log_line(&con, "starting NEXORA OS stage 1 initramfs");
+    log_line(&con, "starting MAWAX OS stage 1 initramfs");
 
     root[0] = '\0';
     explicit_root = parse_root_cmdline(root, sizeof(root));
@@ -318,7 +318,7 @@ __attribute__((noreturn, used)) void _start(void)
         if (wait_for_device(root, 5000) != 0 ||
             try_mount_ext4(&con, root, "ext4 root") != 0) {
             log_failure(&con, "failed to mount explicit root", 0);
-            nx_fatal(PREFIX, "NEXORA BOOT FAILED: root mount");
+            nx_fatal(PREFIX, "MAWAX BOOT FAILED: root mount");
         }
         mounted = 1;
     } else {
@@ -355,8 +355,8 @@ __attribute__((noreturn, used)) void _start(void)
     }
 
     if (!mounted) {
-        log_failure(&con, "no NEXORA root filesystem or live ISO found", 0);
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: root device missing");
+        log_failure(&con, "no MAWAX root filesystem or live ISO found", 0);
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: root device missing");
     }
 
     if (live_iso) {
@@ -372,26 +372,26 @@ __attribute__((noreturn, used)) void _start(void)
     ret = nx_syscall1(NX_SYS_chdir, (long)"/newroot");
     if (ret < 0) {
         log_failure(&con, "chdir /newroot failed", ret);
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chdir");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: chdir");
     }
 
     ret = nx_mount(".", "/", NULL, NX_MS_MOVE, NULL);
     if (ret < 0) {
         log_failure(&con, "moving new root to / failed", ret);
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: switch_root");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: switch_root");
     }
 
     ret = nx_syscall1(NX_SYS_chroot, (long)".");
     if (ret < 0) {
         log_failure(&con, "chroot failed", ret);
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chroot");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: chroot");
     }
     if (nx_syscall1(NX_SYS_chdir, (long)"/") < 0)
-        nx_fatal(PREFIX, "NEXORA BOOT FAILED: chdir /");
+        nx_fatal(PREFIX, "MAWAX BOOT FAILED: chdir /");
 
-    log_line(&con, "switching to /sbin/nexora-init (system manager)");
+    log_line(&con, "switching to /sbin/mawax-init (system manager)");
 
     ret = nx_execve(argv[0], argv, envp);
-    log_failure(&con, "exec /sbin/nexora-init failed", ret);
-    nx_fatal(PREFIX, "NEXORA BOOT FAILED: exec system manager");
+    log_failure(&con, "exec /sbin/mawax-init failed", ret);
+    nx_fatal(PREFIX, "MAWAX BOOT FAILED: exec system manager");
 }
