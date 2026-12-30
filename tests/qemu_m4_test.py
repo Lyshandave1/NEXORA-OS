@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Automated Phase 4 (M4) signed package/update + app sandbox test for NEXORA OS.
+"""Automated Phase 4 (M4) signed package/update + app sandbox test for MAWAX OS.
 
-Boots the signed NEXORA ISO under OVMF Secure Boot and drives the serial
+Boots the signed MAWAX ISO under OVMF Secure Boot and drives the serial
 console over a QEMU unix socket. Verifies the implemented Phase 4 scope:
 
 - signed NXPKG2 packages: Ed25519 (pinned TweetNaCl in the guest) + BLAKE2b-256
-  payload digest; nexora-pkg verify accepts the signed nexora-hello 1.0 and
+  payload digest; mawax-pkg verify accepts the signed mawax-hello 1.0 and
   welcome 1.0 packages and rejects the tampered package fixture;
 - SDK sample app welcome 1.0 installed from its signed package and executed
-  through the per-app profile runtime (/usr/bin/nexora-app run welcome):
+  through the per-app profile runtime (/usr/bin/mawax-app run welcome):
   Landlock grants only profile paths, denied fixture returns EACCES, socket is
   denied by seccomp-BPF, and the app writes its per-user state file;
-- signed NXUPD1 update bundle (nexora-hello 1.1 + welcome 1.1): tampered bundle
-  rejected without changes, valid bundle applied atomically by nexora-update
+- signed NXUPD1 update bundle (mawax-hello 1.1 + welcome 1.1): tampered bundle
+  rejected without changes, valid bundle applied atomically by mawax-update
   (state recorded, files/database updated, rollback available);
 - rollback restores the prior files/database and removes new update files;
 - unprivileged uid 1000 cannot apply updates, and can run the sandboxed app
@@ -47,29 +47,29 @@ from qemu_boot_test import (  # noqa: E402 - reuse verified Phase 2 QEMU helpers
 )
 
 REPO_ROOT = SCRIPT_DIR.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs-shell.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "mawax-rootfs-shell.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
-HELLO_10 = "/var/lib/nexora/packages/nexora-hello-1.0.nxp"
-HELLO_11 = "/var/lib/nexora/packages/nexora-hello-1.1.nxp"
-WELCOME_10 = "/var/lib/nexora/packages/nexora-app-welcome-1.0.nxp"
-WELCOME_11 = "/var/lib/nexora/packages/nexora-app-welcome-1.1.nxp"
-TAMPERED_PKG = "/var/lib/nexora/updates/nexora-hello-1.0-tampered.nxp"
-TAMPERED_BUNDLE = "/var/lib/nexora/updates/nexora-update-1.1-tampered.nxu"
-UPDATE_BUNDLE = "/var/lib/nexora/updates/nexora-update-1.1.nxu"
+HELLO_10 = "/var/lib/mawax/packages/mawax-hello-1.0.nxp"
+HELLO_11 = "/var/lib/mawax/packages/mawax-hello-1.1.nxp"
+WELCOME_10 = "/var/lib/mawax/packages/mawax-app-welcome-1.0.nxp"
+WELCOME_11 = "/var/lib/mawax/packages/mawax-app-welcome-1.1.nxp"
+TAMPERED_PKG = "/var/lib/mawax/updates/mawax-hello-1.0-tampered.nxp"
+TAMPERED_BUNDLE = "/var/lib/mawax/updates/mawax-update-1.1-tampered.nxu"
+UPDATE_BUNDLE = "/var/lib/mawax/updates/mawax-update-1.1.nxu"
 
-ROOT_PROMPT = "root@nexora:/root# "
-USER_PROMPT = "nexora@nexora:/home/nexora$ "
+ROOT_PROMPT = "root@mawax:/root# "
+USER_PROMPT = "mawax@mawax:/home/mawax$ "
 
 
 def log(message: str) -> None:
-    print(f"[nexora-m4] {message}", flush=True)
+    print(f"[mawax-m4] {message}", flush=True)
 
 
 class GuestConsole:
-    """Line-oriented driver for the NEXORA serial console."""
+    """Line-oriented driver for the MAWAX serial console."""
 
     def __init__(self, sock: socket.socket) -> None:
         self.sock = sock
@@ -148,15 +148,15 @@ def qemu_cmd(
 ) -> list[str]:
     return [
         qemu,
-        "-name", "NEXORA OS Phase 4 updates and app sandbox",
+        "-name", "MAWAX OS Phase 4 updates and app sandbox",
         "-machine", "q35",
         *accel_args(),
         "-m", str(memory),
         "-smp", str(cpus),
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_fd}",
-        "-drive", f"file={rootfs_copy},if=none,id=nexora-root,format=raw,cache=writeback",
-        "-device", "virtio-blk-pci,drive=nexora-root",
+        "-drive", f"file={rootfs_copy},if=none,id=mawax-root,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=mawax-root",
         "-vga", "std",
         "-nic", "none",
         "-cdrom", str(iso),
@@ -178,169 +178,169 @@ def run_session(g: GuestConsole, marker_timeout: float) -> None:
         expect(prompt, f"{label}:prompt")
 
     # --- Boot to login prompt -------------------------------------------------
-    expect("NEXORA SYSTEM READY", "boot:system-ready", 90.0)
-    expect("NEXORA-LOGIN: ready", "login:started", 30.0)
-    expect("nexora login: ", "login:prompt1", 30.0)
+    expect("MAWAX SYSTEM READY", "boot:system-ready", 90.0)
+    expect("MAWAX-LOGIN: ready", "login:started", 30.0)
+    expect("mawax login: ", "login:prompt1", 30.0)
 
     g.send_line("root", label="login:root-username")
     expect("Password: ", "login:root-password-prompt")
-    g.send_line("nexora-dev", secret=True, label="login:root-password")
-    expect("NEXORA-AUTH: login ok user=root", "auth:root-ok")
-    expect("NEXORA-SH: session user=root uid=0 gid=0 cwd=/root", "shell:root-start")
+    g.send_line("mawax-dev", secret=True, label="login:root-password")
+    expect("MAWAX-AUTH: login ok user=root", "auth:root-ok")
+    expect("MAWAX-SH: session user=root uid=0 gid=0 cwd=/root", "shell:root-start")
     expect(ROOT_PROMPT, "shell:root-prompt1")
 
     # --- Signed package verification, tamper rejection, installs --------------
-    cmd(f"nexora-pkg verify {HELLO_10}",
-        "NEXORA-PKG: verify ok name=nexora-hello version=1.0 arch=x86_64 files=2 digest=",
+    cmd(f"mawax-pkg verify {HELLO_10}",
+        "MAWAX-PKG: verify ok name=mawax-hello version=1.0 arch=x86_64 files=2 digest=",
         "pkg:verify-hello-1.0", ROOT_PROMPT)
-    cmd(f"nexora-pkg verify {WELCOME_10}",
-        "NEXORA-PKG: verify ok name=nexora-app-welcome version=1.0 arch=x86_64 files=3 digest=",
+    cmd(f"mawax-pkg verify {WELCOME_10}",
+        "MAWAX-PKG: verify ok name=mawax-app-welcome version=1.0 arch=x86_64 files=3 digest=",
         "pkg:verify-welcome-1.0", ROOT_PROMPT)
-    cmd(f"nexora-pkg verify {TAMPERED_PKG}",
-        "NEXORA-PKG: verify failed path=" + TAMPERED_PKG + " reason=",
+    cmd(f"mawax-pkg verify {TAMPERED_PKG}",
+        "MAWAX-PKG: verify failed path=" + TAMPERED_PKG + " reason=",
         "pkg:verify-tampered", ROOT_PROMPT)
-    cmd(f"nexora-pkg install {HELLO_10}",
-        "NEXORA-PKG: installed name=nexora-hello version=1.0 files=2",
+    cmd(f"mawax-pkg install {HELLO_10}",
+        "MAWAX-PKG: installed name=mawax-hello version=1.0 files=2",
         "pkg:install-hello-1.0", ROOT_PROMPT)
-    cmd(f"nexora-pkg install {WELCOME_10}",
-        "NEXORA-PKG: installed name=nexora-app-welcome version=1.0 files=3",
+    cmd(f"mawax-pkg install {WELCOME_10}",
+        "MAWAX-PKG: installed name=mawax-app-welcome version=1.0 files=3",
         "pkg:install-welcome-1.0", ROOT_PROMPT)
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-hello version=1.0 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-hello version=1.0 digest=",
         "pkg:list-hello-1.0", ROOT_PROMPT)
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-app-welcome version=1.0 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-app-welcome version=1.0 digest=",
         "pkg:list-welcome-1.0", ROOT_PROMPT)
 
     # --- Sandboxed SDK sample app welcome 1.0 as root -------------------------
-    g.send_line("nexora-app run welcome", label="cmd:app:root-v1.0")
-    expect("NEXORA-APP: policy applied app=welcome landlock_abi=", "app:root-applied-1.0")
-    expect("NEXORA-WELCOME: version=1.0 message=Welcome to NEXORA OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
+    g.send_line("mawax-app run welcome", label="cmd:app:root-v1.0")
+    expect("MAWAX-APP: policy applied app=welcome landlock_abi=", "app:root-applied-1.0")
+    expect("MAWAX-WELCOME: version=1.0 message=Welcome to MAWAX OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
            "app:root-welcome-1.0")
     expect(ROOT_PROMPT, "app:root-prompt-1.0")
     cmd("cat /root/.local/share/welcome/state.txt",
-        "welcome 1.0 ran under NEXORA sandbox",
+        "welcome 1.0 ran under MAWAX sandbox",
         "app:root-state-1.0", ROOT_PROMPT)
 
     # --- Tampered update bundle is rejected without touching the system ------
-    cmd("nexora-update status", "NEXORA-UPDATE: no active update",
+    cmd("mawax-update status", "MAWAX-UPDATE: no active update",
         "update:status-empty", ROOT_PROMPT)
-    cmd(f"nexora-update apply {TAMPERED_BUNDLE}",
-        "NEXORA-UPDATE: error: signature verification failed",
+    cmd(f"mawax-update apply {TAMPERED_BUNDLE}",
+        "MAWAX-UPDATE: error: signature verification failed",
         "update:apply-tampered", ROOT_PROMPT)
-    cmd("nexora-update status", "NEXORA-UPDATE: no active update",
+    cmd("mawax-update status", "MAWAX-UPDATE: no active update",
         "update:status-after-tampered", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/hello.txt",
-        "Hello from the NEXORA package manager.",
+    cmd("cat /usr/share/mawax/hello.txt",
+        "Hello from the MAWAX package manager.",
         "update:hello-unchanged-after-tampered", ROOT_PROMPT)
 
     # --- Apply the signed 1.1 update bundle (hello + welcome) -----------------
-    g.send_line(f"nexora-update apply {UPDATE_BUNDLE}", label="cmd:update:apply-1.1")
-    expect("NEXORA-UPDATE: applied version=1.1 packages=2 files=6 rollback=available",
+    g.send_line(f"mawax-update apply {UPDATE_BUNDLE}", label="cmd:update:apply-1.1")
+    expect("MAWAX-UPDATE: applied version=1.1 packages=2 files=6 rollback=available",
            "update:applied-1.1")
     expect(ROOT_PROMPT, "update:apply-prompt")
-    cmd("nexora-update status",
-        "NEXORA-UPDATE: active version=1.1 rollback=available",
+    cmd("mawax-update status",
+        "MAWAX-UPDATE: active version=1.1 rollback=available",
         "update:status-active", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/hello.txt",
-        "Hello from the NEXORA package manager (signed update 1.1).",
+    cmd("cat /usr/share/mawax/hello.txt",
+        "Hello from the MAWAX package manager (signed update 1.1).",
         "update:hello-1.1", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/changelog.txt",
-        "nexora-hello 1.1: delivered by signed atomic update.",
+    cmd("cat /usr/share/mawax/changelog.txt",
+        "mawax-hello 1.1: delivered by signed atomic update.",
         "update:changelog-1.1", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/pkg-version.txt", "nexora-hello 1.1",
+    cmd("cat /usr/share/mawax/pkg-version.txt", "mawax-hello 1.1",
         "update:pkg-version-1.1", ROOT_PROMPT)
-    cmd(f"nexora-pkg verify {HELLO_11}",
-        "NEXORA-PKG: verify ok name=nexora-hello version=1.1 arch=x86_64 files=3 digest=",
+    cmd(f"mawax-pkg verify {HELLO_11}",
+        "MAWAX-PKG: verify ok name=mawax-hello version=1.1 arch=x86_64 files=3 digest=",
         "update:verify-hello-1.1", ROOT_PROMPT)
-    cmd(f"nexora-pkg verify {WELCOME_11}",
-        "NEXORA-PKG: verify ok name=nexora-app-welcome version=1.1 arch=x86_64 files=3 digest=",
+    cmd(f"mawax-pkg verify {WELCOME_11}",
+        "MAWAX-PKG: verify ok name=mawax-app-welcome version=1.1 arch=x86_64 files=3 digest=",
         "update:verify-welcome-1.1", ROOT_PROMPT)
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-hello version=1.1 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-hello version=1.1 digest=",
         "update:list-hello-1.1", ROOT_PROMPT)
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-app-welcome version=1.1 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-app-welcome version=1.1 digest=",
         "update:list-welcome-1.1", ROOT_PROMPT)
 
-    g.send_line("nexora-app run welcome", label="cmd:app:root-v1.1")
-    expect("NEXORA-APP: policy applied app=welcome landlock_abi=", "app:root-applied-1.1")
-    expect("NEXORA-WELCOME: version=1.1 message=Welcome to NEXORA OS from the signed app package (v1.1 update). denied=ok socket=blocked state=written",
+    g.send_line("mawax-app run welcome", label="cmd:app:root-v1.1")
+    expect("MAWAX-APP: policy applied app=welcome landlock_abi=", "app:root-applied-1.1")
+    expect("MAWAX-WELCOME: version=1.1 message=Welcome to MAWAX OS from the signed app package (v1.1 update). denied=ok socket=blocked state=written",
            "app:root-welcome-1.1")
     expect(ROOT_PROMPT, "app:root-prompt-1.1")
     cmd("cat /root/.local/share/welcome/state.txt",
-        "welcome 1.1 ran under NEXORA sandbox",
+        "welcome 1.1 ran under MAWAX sandbox",
         "app:root-state-1.1", ROOT_PROMPT)
 
     # --- Roll back the transaction -------------------------------------------
-    g.send_line("nexora-update rollback", label="cmd:update:rollback")
-    expect("NEXORA-UPDATE: rolled back files=10", "update:rolled-back")
+    g.send_line("mawax-update rollback", label="cmd:update:rollback")
+    expect("MAWAX-UPDATE: rolled back files=10", "update:rolled-back")
     expect(ROOT_PROMPT, "update:rollback-prompt")
-    cmd("nexora-update status", "NEXORA-UPDATE: no active update",
+    cmd("mawax-update status", "MAWAX-UPDATE: no active update",
         "update:status-after-rollback", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/hello.txt",
-        "Hello from the NEXORA package manager.",
+    cmd("cat /usr/share/mawax/hello.txt",
+        "Hello from the MAWAX package manager.",
         "update:hello-restored-1.0", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/changelog.txt",
-        "cat: /usr/share/nexora/changelog.txt: No such file or directory",
+    cmd("cat /usr/share/mawax/changelog.txt",
+        "cat: /usr/share/mawax/changelog.txt: No such file or directory",
         "update:changelog-removed", ROOT_PROMPT)
-    cmd("cat /usr/share/nexora/pkg-version.txt", "nexora-hello 1.0",
+    cmd("cat /usr/share/mawax/pkg-version.txt", "mawax-hello 1.0",
         "update:pkg-version-restored", ROOT_PROMPT)
-    cmd("ls /var/lib/nexora/packages",
-        "nexora-hello-1.0.nxp",
+    cmd("ls /var/lib/mawax/packages",
+        "mawax-hello-1.0.nxp",
         "update:store-hello-1.0-present", ROOT_PROMPT)
-    g.send_line("ls /var/lib/nexora/packages", label="cmd:update:store-list-after-rollback")
-    listing = expect("nexora-app-welcome-1.0.nxp", "update:store-welcome-1.0-present")
+    g.send_line("ls /var/lib/mawax/packages", label="cmd:update:store-list-after-rollback")
+    listing = expect("mawax-app-welcome-1.0.nxp", "update:store-welcome-1.0-present")
     expect(ROOT_PROMPT, "update:store-list-prompt")
-    if "nexora-hello-1.1.nxp" in listing or "nexora-app-welcome-1.1.nxp" in listing:
+    if "mawax-hello-1.1.nxp" in listing or "mawax-app-welcome-1.1.nxp" in listing:
         raise AssertionError("rolled-back update packages still present in package store")
-    cmd("nexora-pkg list",
-        "NEXORA-PKG: installed name=nexora-hello version=1.0 digest=",
+    cmd("mawax-pkg list",
+        "MAWAX-PKG: installed name=mawax-hello version=1.0 digest=",
         "update:list-hello-restored", ROOT_PROMPT)
 
-    g.send_line("nexora-app run welcome", label="cmd:app:root-v1.0-after-rollback")
-    expect("NEXORA-APP: policy applied app=welcome landlock_abi=", "app:root-applied-restored")
-    expect("NEXORA-WELCOME: version=1.0 message=Welcome to NEXORA OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
+    g.send_line("mawax-app run welcome", label="cmd:app:root-v1.0-after-rollback")
+    expect("MAWAX-APP: policy applied app=welcome landlock_abi=", "app:root-applied-restored")
+    expect("MAWAX-WELCOME: version=1.0 message=Welcome to MAWAX OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
            "app:root-welcome-restored")
     expect(ROOT_PROMPT, "app:root-prompt-restored")
     cmd("cat /root/.local/share/welcome/state.txt",
-        "welcome 1.0 ran under NEXORA sandbox",
+        "welcome 1.0 ran under MAWAX sandbox",
         "app:root-state-restored", ROOT_PROMPT)
 
     # --- Logout, unprivileged account ---------------------------------------
     g.send_line("exit", label="cmd:root:exit")
-    expect("NEXORA-SH: session ended", "shell:root-ended")
-    expect("nexora-init: restarting daemon login", "login:service-restart")
-    expect("nexora login: ", "login:prompt2", 30.0)
+    expect("MAWAX-SH: session ended", "shell:root-ended")
+    expect("mawax-init: restarting daemon login", "login:service-restart")
+    expect("mawax login: ", "login:prompt2", 30.0)
 
-    g.send_line("nexora", label="login:nexora-username")
-    expect("Password: ", "login:nexora-password-prompt")
-    g.send_line("nexora-user", secret=True, label="login:nexora-password")
-    expect("NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000", "auth:nexora-ok")
-    expect("NEXORA-SH: session user=nexora uid=1000 gid=1000 cwd=/home/nexora",
-           "shell:nexora-start")
-    expect(USER_PROMPT, "shell:nexora-prompt")
+    g.send_line("mawax", label="login:mawax-username")
+    expect("Password: ", "login:mawax-password-prompt")
+    g.send_line("mawax-user", secret=True, label="login:mawax-password")
+    expect("MAWAX-AUTH: login ok user=mawax uid=1000 gid=1000", "auth:mawax-ok")
+    expect("MAWAX-SH: session user=mawax uid=1000 gid=1000 cwd=/home/mawax",
+           "shell:mawax-start")
+    expect(USER_PROMPT, "shell:mawax-prompt")
 
-    cmd(f"nexora-update apply {UPDATE_BUNDLE}",
-        "NEXORA-UPDATE: error: apply requires root (uid=1000)",
+    cmd(f"mawax-update apply {UPDATE_BUNDLE}",
+        "MAWAX-UPDATE: error: apply requires root (uid=1000)",
         "update:apply-denied-user", USER_PROMPT)
-    cmd("nexora-update rollback",
-        "NEXORA-UPDATE: error: rollback requires root (uid=1000)",
+    cmd("mawax-update rollback",
+        "MAWAX-UPDATE: error: rollback requires root (uid=1000)",
         "update:rollback-denied-user", USER_PROMPT)
 
-    g.send_line("nexora-app run welcome", label="cmd:app:user-v1.0")
-    expect("NEXORA-APP: policy applied app=welcome landlock_abi=", "app:user-applied")
-    expect("NEXORA-WELCOME: version=1.0 message=Welcome to NEXORA OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
+    g.send_line("mawax-app run welcome", label="cmd:app:user-v1.0")
+    expect("MAWAX-APP: policy applied app=welcome landlock_abi=", "app:user-applied")
+    expect("MAWAX-WELCOME: version=1.0 message=Welcome to MAWAX OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
            "app:user-welcome-1.0")
     expect(USER_PROMPT, "app:user-prompt")
-    cmd("cat /home/nexora/.local/share/welcome/state.txt",
-        "welcome 1.0 ran under NEXORA sandbox",
+    cmd("cat /home/mawax/.local/share/welcome/state.txt",
+        "welcome 1.0 ran under MAWAX sandbox",
         "app:user-state-1.0", USER_PROMPT)
 
-    g.send_line("exit", label="cmd:nexora:exit")
-    expect("NEXORA-SH: session ended", "shell:nexora-ended")
-    expect("nexora-init: restarting daemon login", "login:service-restart2")
-    expect("nexora login: ", "login:prompt3", 30.0)
+    g.send_line("exit", label="cmd:mawax:exit")
+    expect("MAWAX-SH: session ended", "shell:mawax-ended")
+    expect("mawax-init: restarting daemon login", "login:service-restart2")
+    expect("mawax login: ", "login:prompt3", 30.0)
 
 
 def main() -> int:
@@ -348,13 +348,13 @@ def main() -> int:
     parser.add_argument("--iso", type=Path, default=ISO_DEFAULT)
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
     parser.add_argument("--keys-dir", type=Path,
-                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
+                        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))))
     parser.add_argument("--timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M4_TIMEOUT", "210")))
+                        default=float(os.environ.get("MAWAX_M4_TIMEOUT", "210")))
     parser.add_argument("--marker-timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M4_MARKER_TIMEOUT", "30")))
+                        default=float(os.environ.get("MAWAX_M4_MARKER_TIMEOUT", "30")))
     parser.add_argument("--memory", type=int,
-                        default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     args = parser.parse_args()
 
@@ -368,7 +368,7 @@ def main() -> int:
     qemu = qemu_executable()
     ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-m4-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-m4-"))
     serial_socket = temp_dir / "serial.sock"
     monitor_socket = temp_dir / "monitor.sock"
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -417,42 +417,42 @@ def main() -> int:
         # Security assertions over the complete transcript.
         serial_text = transcript
         for marker in (
-            "NEXORA-PKG: verify ok name=nexora-hello version=1.0 arch=x86_64 files=2 digest=",
-            "NEXORA-PKG: verify failed path=" + TAMPERED_PKG + " reason=",
-            "NEXORA-APP: policy applied app=welcome landlock_abi=",
-            "NEXORA-WELCOME: version=1.0 message=Welcome to NEXORA OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
-            "NEXORA-UPDATE: error: signature verification failed",
-            "NEXORA-UPDATE: applied version=1.1 packages=2 files=6 rollback=available",
-            "NEXORA-WELCOME: version=1.1 message=Welcome to NEXORA OS from the signed app package (v1.1 update). denied=ok socket=blocked state=written",
-            "NEXORA-UPDATE: rolled back files=10",
-            "NEXORA-UPDATE: error: apply requires root (uid=1000)",
-            "NEXORA-UPDATE: error: rollback requires root (uid=1000)",
+            "MAWAX-PKG: verify ok name=mawax-hello version=1.0 arch=x86_64 files=2 digest=",
+            "MAWAX-PKG: verify failed path=" + TAMPERED_PKG + " reason=",
+            "MAWAX-APP: policy applied app=welcome landlock_abi=",
+            "MAWAX-WELCOME: version=1.0 message=Welcome to MAWAX OS from the signed app package (v1.0). denied=ok socket=blocked state=written",
+            "MAWAX-UPDATE: error: signature verification failed",
+            "MAWAX-UPDATE: applied version=1.1 packages=2 files=6 rollback=available",
+            "MAWAX-WELCOME: version=1.1 message=Welcome to MAWAX OS from the signed app package (v1.1 update). denied=ok socket=blocked state=written",
+            "MAWAX-UPDATE: rolled back files=10",
+            "MAWAX-UPDATE: error: apply requires root (uid=1000)",
+            "MAWAX-UPDATE: error: rollback requires root (uid=1000)",
         ):
             if marker not in serial_text:
                 failure_reasons.append(f"missing transcript marker: {marker!r}")
-        if serial_text.count("NEXORA-UPDATE: no active update") != 3:
+        if serial_text.count("MAWAX-UPDATE: no active update") != 3:
             failure_reasons.append("unexpected number of 'no active update' status lines")
-        if serial_text.count("NEXORA-UPDATE: active version=1.1 rollback=available") != 1:
+        if serial_text.count("MAWAX-UPDATE: active version=1.1 rollback=available") != 1:
             failure_reasons.append("active update state was not recorded exactly once")
-        if serial_text.count("NEXORA-UPDATE: applied version=1.1") != 1:
+        if serial_text.count("MAWAX-UPDATE: applied version=1.1") != 1:
             failure_reasons.append("update apply was not successful exactly once")
-        if serial_text.count("NEXORA-UPDATE: rolled back files=10") != 1:
+        if serial_text.count("MAWAX-UPDATE: rolled back files=10") != 1:
             failure_reasons.append("update rollback was not successful exactly once")
         if "unexpected" in serial_text:
             failure_reasons.append("app reported an unexpected sandbox result")
 
         # Passwords must never be echoed to the serial console.
-        for secret in ("nexora-dev", "nexora-user"):
+        for secret in ("mawax-dev", "mawax-user"):
             if secret in serial_text:
                 failure_reasons.append(f"secret was echoed on serial console: {secret!r}")
 
-        for bad in ("Kernel panic", "not syncing", "NEXORA BOOT FAILED",
-                    "NEXORA-APP: exec failed", "nexora-app: command not found"):
+        for bad in ("Kernel panic", "not syncing", "MAWAX BOOT FAILED",
+                    "MAWAX-APP: exec failed", "mawax-app: command not found"):
             if bad in serial_text:
                 failure_reasons.append(f"unexpected failure text in serial log: {bad!r}")
 
         summary = {
-            "test": "NEXORA OS Phase 4 M4 signed packages, atomic update, rollback and app sandbox",
+            "test": "MAWAX OS Phase 4 M4 signed packages, atomic update, rollback and app sandbox",
             "passed": not failure_reasons,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso.resolve()),
@@ -476,8 +476,8 @@ def main() -> int:
         log("Key transcript lines:")
         for line in transcript.splitlines():
             if any(key in line for key in (
-                "NEXORA-AUTH", "NEXORA-PKG", "NEXORA-APP", "NEXORA-WELCOME",
-                "NEXORA-UPDATE", "NEXORA-SH", "NEXORA-LOGIN", "NEXORA SYSTEM READY",
+                "MAWAX-AUTH", "MAWAX-PKG", "MAWAX-APP", "MAWAX-WELCOME",
+                "MAWAX-UPDATE", "MAWAX-SH", "MAWAX-LOGIN", "MAWAX SYSTEM READY",
                 "restarting daemon login", "requires root",
             )):
                 log(f"  {line}")

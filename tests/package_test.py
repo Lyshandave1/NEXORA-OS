@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Host-side reproducibility and signature test for NEXORA .nxp packages (M4).
+"""Host-side reproducibility and signature test for MAWAX .nxp packages (M4).
 
-Builds the signed nexora-hello 1.0 package twice in isolated directories with
+Builds the signed mawax-hello 1.0 package twice in isolated directories with
 scripts/build-packages.py, compares bytes/manifests, checks that the tracked
 build output matches a fresh rebuild, verifies the 64-byte Ed25519 signature
 (OpenSSL, RFC 8032) and the BLAKE2b-256 payload digest, confirms payload
@@ -25,18 +25,18 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from nxp_format import PKG_HEADER_LEN, PKG_MAGIC, SIG_LEN, verify_ed25519  # noqa: E402
 
 BUILDER = REPO_ROOT / "scripts" / "build-packages.py"
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
 KEY_DIR = Path(os.environ.get(
-    "NEXORA_UPDATE_KEY_DIR",
-    str(Path.home() / ".cache" / "nexora-os" / "build" / "update-keys"),
+    "MAWAX_UPDATE_KEY_DIR",
+    str(Path.home() / ".cache" / "mawax-os" / "build" / "update-keys"),
 ))
 SIGNING_KEY = KEY_DIR / "update.key"
 PUB_PEM = KEY_DIR / "update.pub.pem"
-PKG_NAME = "nexora-hello-1.0.nxp"
+PKG_NAME = "mawax-hello-1.0.nxp"
 
 
 def log(message: str) -> None:
-    print(f"[nexora-pkg-test] {message}", flush=True)
+    print(f"[mawax-pkg-test] {message}", flush=True)
 
 
 def build(out_dir: Path) -> None:
@@ -110,7 +110,7 @@ def parse_and_verify(blob: bytes, pub_pem: Path) -> dict:
 
 
 def main() -> int:
-    temp = Path(tempfile.mkdtemp(prefix="nexora-pkg-test-"))
+    temp = Path(tempfile.mkdtemp(prefix="mawax-pkg-test-"))
     failure_reasons: list[str] = []
     try:
         if not SIGNING_KEY.is_file() or not PUB_PEM.is_file():
@@ -167,7 +167,7 @@ def main() -> int:
             pass
 
         summary = {
-            "test": "NEXORA OS M4 signed reproducible .nxp package format",
+            "test": "MAWAX OS M4 signed reproducible .nxp package format",
             "passed": not failure_reasons,
             "format": "NXPKG2",
             "signature": "ed25519 (RFC 8032, 64-byte detached-prefix signature)",

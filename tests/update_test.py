@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Host-side signed update bundle test for NEXORA OS (Phase 4 / M4).
+"""Host-side signed update bundle test for MAWAX OS (Phase 4 / M4).
 
-Builds the SDK sample app (welcome 1.0 and 1.1) and the nexora-hello 1.1
+Builds the SDK sample app (welcome 1.0 and 1.1) and the mawax-hello 1.1
 package twice in isolated directories, builds signed NXUPD1 update bundles
 with the development Ed25519 key, and verifies:
 
@@ -34,20 +34,20 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 from nxp_format import SIG_LEN, UPDATE_MAGIC, verify_ed25519  # noqa: E402
 from package_test import parse_and_verify  # noqa: E402
 
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
 KEY_DIR = Path(os.environ.get(
-    "NEXORA_UPDATE_KEY_DIR",
-    str(Path.home() / ".cache" / "nexora-os" / "build" / "update-keys"),
+    "MAWAX_UPDATE_KEY_DIR",
+    str(Path.home() / ".cache" / "mawax-os" / "build" / "update-keys"),
 ))
 SIGNING_KEY = KEY_DIR / "update.key"
 PUB_PEM = KEY_DIR / "update.pub.pem"
-BUILD_APP = REPO_ROOT / "tools" / "nexora-sdk" / "build_app.py"
+BUILD_APP = REPO_ROOT / "tools" / "mawax-sdk" / "build_app.py"
 BUILD_PACKAGES = REPO_ROOT / "scripts" / "build-packages.py"
 BUILD_UPDATES = REPO_ROOT / "scripts" / "build-updates.py"
 
 
 def log(message: str) -> None:
-    print(f"[nexora-update-test] {message}", flush=True)
+    print(f"[mawax-update-test] {message}", flush=True)
 
 
 def run(cmd: list[str], what: str) -> None:
@@ -67,11 +67,11 @@ def build_app(manifest: Path, out_dir: Path) -> Path:
 
 def build_hello_11(out_dir: Path) -> Path:
     run([sys.executable, str(BUILD_PACKAGES),
-         "--spec", str(REPO_ROOT / "scripts" / "package-specs" / "nexora-hello-1.1.json"),
+         "--spec", str(REPO_ROOT / "scripts" / "package-specs" / "mawax-hello-1.1.json"),
          "--out", str(out_dir), "--signing-key", str(SIGNING_KEY)], "build hello 1.1")
-    pkg = out_dir / "nexora-hello-1.1.nxp"
+    pkg = out_dir / "mawax-hello-1.1.nxp"
     if not pkg.is_file():
-        raise RuntimeError("nexora-hello-1.1.nxp was not built")
+        raise RuntimeError("mawax-hello-1.1.nxp was not built")
     return pkg
 
 
@@ -81,9 +81,9 @@ def build_bundle(packages: list[Path], out_dir: Path) -> Path:
     for pkg in packages:
         cmd.extend(["--package", str(pkg)])
     run(cmd, "build update bundle")
-    bundle = out_dir / "nexora-update-1.1.nxu"
+    bundle = out_dir / "mawax-update-1.1.nxu"
     if not bundle.is_file():
-        raise RuntimeError("nexora-update-1.1.nxu was not built")
+        raise RuntimeError("mawax-update-1.1.nxu was not built")
     return bundle
 
 
@@ -132,7 +132,7 @@ def parse_update(blob: bytes, pub_pem: Path) -> dict:
 
 
 def main() -> int:
-    temp = Path(tempfile.mkdtemp(prefix="nexora-update-test-"))
+    temp = Path(tempfile.mkdtemp(prefix="mawax-update-test-"))
     failure_reasons: list[str] = []
     try:
         if not SIGNING_KEY.is_file() or not PUB_PEM.is_file():
@@ -167,13 +167,13 @@ def main() -> int:
                 if side_manifest.read_bytes() != other_manifest.read_bytes():
                     failure_reasons.append(f"manifest rebuild differs for {key}")
 
-        tracked_app = ARTIFACT_DIR / "apps" / "nexora-app-welcome-1.0.nxp"
+        tracked_app = ARTIFACT_DIR / "apps" / "mawax-app-welcome-1.0.nxp"
         if not tracked_app.is_file():
             failure_reasons.append(f"tracked app package missing: {tracked_app}")
         elif tracked_app.read_bytes() != a["app10"].read_bytes():
             failure_reasons.append("build/apps welcome 1.0 differs from fresh rebuild")
 
-        tracked_bundle = ARTIFACT_DIR / "updates" / "nexora-update-1.1.nxu"
+        tracked_bundle = ARTIFACT_DIR / "updates" / "mawax-update-1.1.nxu"
         if not tracked_bundle.is_file():
             failure_reasons.append(f"tracked update bundle missing: {tracked_bundle}")
         elif tracked_bundle.read_bytes() != a["bundle"].read_bytes():
@@ -188,12 +188,12 @@ def main() -> int:
         if app10_info["version"] != "1.0" or app11_info["version"] != "1.1":
             failure_reasons.append("app package versions are not 1.0 and 1.1")
         app_paths = [entry["path"] for entry in app11_info["entries"]]
-        for required in ("/usr/libexec/nexora-apps/welcome", "/etc/nexora/apps/welcome.conf",
-                         "/usr/share/nexora/apps/welcome/message.txt"):
+        for required in ("/usr/libexec/mawax-apps/welcome", "/etc/mawax/apps/welcome.conf",
+                         "/usr/share/mawax/apps/welcome/message.txt"):
             if required not in app_paths:
                 failure_reasons.append(f"app package missing required entry {required}")
         listed = sorted(pkg["file"] for pkg in parsed_bundle["packages"])
-        if listed != ["nexora-app-welcome-1.1.nxp", "nexora-hello-1.1.nxp"]:
+        if listed != ["mawax-app-welcome-1.1.nxp", "mawax-hello-1.1.nxp"]:
             failure_reasons.append(f"unexpected embedded packages: {listed}")
 
         # Tampered bundle must fail signature verification.
@@ -206,7 +206,7 @@ def main() -> int:
             tampered_bundle_rejected = True
         if not tampered_bundle_rejected:
             failure_reasons.append("tampered update bundle was not rejected")
-        tracked_tampered = ARTIFACT_DIR / "updates" / "nexora-update-1.1-tampered.nxu"
+        tracked_tampered = ARTIFACT_DIR / "updates" / "mawax-update-1.1-tampered.nxu"
         if tracked_tampered.is_file():
             try:
                 parse_update(tracked_tampered.read_bytes(), PUB_PEM)
@@ -215,7 +215,7 @@ def main() -> int:
                 pass
 
         # Tampered package fixture must fail package verification.
-        tracked_tampered_pkg = ARTIFACT_DIR / "updates" / "nexora-hello-1.0-tampered.nxp"
+        tracked_tampered_pkg = ARTIFACT_DIR / "updates" / "mawax-hello-1.0-tampered.nxp"
         tampered_pkg_rejected = False
         if tracked_tampered_pkg.is_file():
             try:
@@ -241,7 +241,7 @@ def main() -> int:
             failure_reasons.append("bundle signature verified under a wrong public key")
 
         summary = {
-            "test": "NEXORA OS M4 signed deterministic update bundle (NXUPD1)",
+            "test": "MAWAX OS M4 signed deterministic update bundle (NXUPD1)",
             "passed": not failure_reasons,
             "format": "NXUPD1",
             "version": parsed_bundle["version"],

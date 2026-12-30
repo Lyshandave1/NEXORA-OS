@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Automated Phase 6A installer and first-boot sign-in test for NEXORA OS.
+"""Automated Phase 6A installer and first-boot sign-in test for MAWAX OS.
 
 Verifies the complete end-to-end installation flow in QEMU/OVMF Secure Boot:
   1. Boot 1 (Live ISO + blank 256 MiB virtual disk):
-     - Boots build/nexora.iso with Secure Boot OVMF and a blank virtio-blk disk.
-     - Stage 1 initramfs loads the live rootfs from /dev/sr0 (/nexora/rootfs.ext4).
-     - Logs in as root (dev live session) -> runs nexora-install.
+     - Boots build/mawax.iso with Secure Boot OVMF and a blank virtio-blk disk.
+     - Stage 1 initramfs loads the live rootfs from /dev/sr0 (/mawax/rootfs.ext4).
+     - Logs in as root (dev live session) -> runs mawax-install.
      - Partitions /dev/vda as GPT (40 MiB FAT32 ESP + ext4 root), installs
        signed EFI/BOOT/BOOTX64.EFI, writes rootfs, enrolls a new Argon2id
        account (alice) replacing fixed dev credentials, and creates Boot0001.
@@ -13,7 +13,7 @@ Verifies the complete end-to-end installation flow in QEMU/OVMF Secure Boot:
      - Boots directly from the installed GPT disk under Secure Boot OVMF.
      - Stage 1 mounts /dev/vda2; boot-report reports boot-count=1, secure-boot=1.
      - Graphical splash -> graphical login screen.
-     - Verifies old dev account (nexora/nexora-user) is rejected.
+     - Verifies old dev account (mawax/mawax-user) is rejected.
      - Verifies wrong password for alice is rejected (error screen, no echo).
      - Signs in as alice -> reaches uid 1000 graphical desktop, switches apps,
        captures screenshot, quits cleanly.
@@ -56,21 +56,21 @@ from qemu_boot_test import (  # noqa: E402
 from qemu_userland_test import GuestConsole, connect_serial  # noqa: E402
 
 REPO_ROOT = SCRIPT_DIR.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
-LIVE_ROOT_PASS = "nexora-dev"
-OLD_DEV_USER = "nexora"
-OLD_DEV_PASS = "nexora-user"
+LIVE_ROOT_PASS = "mawax-dev"
+OLD_DEV_USER = "mawax"
+OLD_DEV_PASS = "mawax-user"
 NEW_USER = "alice"
-NEW_PASS = "nexora-phase6a-pass"
+NEW_PASS = "mawax-phase6a-pass"
 WRONG_PASS = "phase6a-wrong-secret"
 DISK_SIZE_BYTES = 256 * 1024 * 1024
 
 
 def log(message: str) -> None:
-    print(f"[nexora-m6a] {message}", flush=True)
+    print(f"[mawax-m6a] {message}", flush=True)
 
 
 def qemu_cmd(
@@ -86,15 +86,15 @@ def qemu_cmd(
 ) -> list[str]:
     cmd = [
         qemu,
-        "-name", "NEXORA OS Phase 6A install test",
+        "-name", "MAWAX OS Phase 6A install test",
         "-machine", "q35",
         *accel_args(),
         "-m", str(memory),
         "-smp", str(cpus),
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_fd}",
-        "-drive", f"file={disk_img},if=none,id=nexora-disk,format=raw,cache=writeback",
-        "-device", "virtio-blk-pci,drive=nexora-disk",
+        "-drive", f"file={disk_img},if=none,id=mawax-disk,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=mawax-disk",
         "-device", "VGA,edid=on,xres=1280,yres=720",
         "-nic", "none",
         "-display", "none",
@@ -198,10 +198,10 @@ def main() -> int:
     parser.add_argument("--iso", type=Path, default=ISO_DEFAULT)
     parser.add_argument(
         "--keys-dir", type=Path,
-        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))),
+        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))),
     )
     parser.add_argument("--memory", type=int,
-                        default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     args = parser.parse_args()
 
@@ -214,7 +214,7 @@ def main() -> int:
     qemu = qemu_executable()
     ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-m6a-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-m6a-"))
     serial_socket = temp_dir / "serial.sock"
     monitor_socket = temp_dir / "monitor.sock"
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -229,7 +229,7 @@ def main() -> int:
             f.truncate(DISK_SIZE_BYTES)
         make_secureboot_vars(vars_fd, Path(ovmf_vars_template), args.keys_dir.resolve())
 
-        # --- Boot 1: Live ISO -> nexora-install onto blank /dev/vda ---------
+        # --- Boot 1: Live ISO -> mawax-install onto blank /dev/vda ---------
         log("Boot 1: booting live ISO with blank 256 MiB disk /dev/vda")
         cmd1 = qemu_cmd(
             qemu, args.memory, args.cpus, ovmf_code, vars_fd,
@@ -238,15 +238,15 @@ def main() -> int:
 
         def stage_install(g: GuestConsole) -> None:
             g.wait_for("mounted live ISO rootfs via /dev/loop0", 120.0, "b1:live-iso")
-            g.wait_for("NEXORA-BOOT-REPORT: secure-boot=1", 60.0, "b1:secure-boot")
-            g.wait_for("NEXORA-LOGIN: ready", 60.0, "b1:login-ready")
-            g.wait_for("nexora login: ", 30.0, "b1:login-prompt")
+            g.wait_for("MAWAX-BOOT-REPORT: secure-boot=1", 60.0, "b1:secure-boot")
+            g.wait_for("MAWAX-LOGIN: ready", 60.0, "b1:login-ready")
+            g.wait_for("mawax login: ", 30.0, "b1:login-prompt")
             g.send_line("root", label="b1:user-root")
             g.wait_for("Password: ", 30.0, "b1:pass-prompt")
             g.send_line(LIVE_ROOT_PASS, secret=True, label="b1:pass-root")
             g.wait_for("session=installer-shell", 30.0, "b1:installer-shell")
             g.wait_for("# ", 30.0, "b1:shell-prompt")
-            g.send_line("nexora-install", label="b1:run-install")
+            g.send_line("mawax-install", label="b1:run-install")
             g.wait_for("/dev/vda (256 MiB)", 30.0, "b1:disk-listed")
             g.wait_for("Target disk (e.g. /dev/vda): ", 30.0, "b1:prompt-disk")
             g.send_line("/dev/vda", label="b1:select-disk")
@@ -259,19 +259,19 @@ def main() -> int:
             g.wait_for("(type YES): ", 30.0, "b1:prompt-confirm")
             g.send_line("YES", label="b1:confirm-yes")
             g.wait_for(
-                "NEXORA-INSTALL: esp formatted and EFI/BOOT/BOOTX64.EFI installed",
+                "MAWAX-INSTALL: esp formatted and EFI/BOOT/BOOTX64.EFI installed",
                 60.0, "b1:esp-ok",
             )
             g.wait_for(
-                "NEXORA-INSTALL: A/B slot B initialized from enrolled slot A",
+                "MAWAX-INSTALL: A/B slot B initialized from enrolled slot A",
                 90.0, "b1:ab-slot-b-ok",
             )
             g.wait_for(
-                f"NEXORA-INSTALL: rootfs written and account enrolled user={NEW_USER}",
+                f"MAWAX-INSTALL: rootfs written and account enrolled user={NEW_USER}",
                 90.0, "b1:rootfs-ok",
             )
             g.wait_for(
-                f"NEXORA-INSTALL: complete target=/dev/vda user={NEW_USER}",
+                f"MAWAX-INSTALL: complete target=/dev/vda user={NEW_USER}",
                 30.0, "b1:install-complete",
             )
             g.wait_for("# ", 30.0, "b1:post-install-prompt")
@@ -290,45 +290,45 @@ def main() -> int:
 
         def stage_first_boot(g: GuestConsole) -> None:
             g.wait_for("mounted installed ext4 root /dev/vda2", 120.0, "b2:gpt-root")
-            g.wait_for("NEXORA-BOOT-REPORT: boot-count=1", 60.0, "b2:boot-count-1")
-            g.wait_for("NEXORA-BOOT-REPORT: secure-boot=1", 60.0, "b2:secure-boot")
-            g.wait_for("NEXORA-BOOT-REPORT: lockdown=integrity", 30.0, "b2:lockdown")
-            g.wait_for("NEXORA-SPLASH: rendered width=1280 height=720", 30.0, "b2:splash")
-            g.wait_for("NEXORA-GUI: screen stage=credentials", 30.0, "b2:login-ui")
-            g.wait_for("nexora login: ", 30.0, "b2:prompt1")
+            g.wait_for("MAWAX-BOOT-REPORT: boot-count=1", 60.0, "b2:boot-count-1")
+            g.wait_for("MAWAX-BOOT-REPORT: secure-boot=1", 60.0, "b2:secure-boot")
+            g.wait_for("MAWAX-BOOT-REPORT: lockdown=integrity", 30.0, "b2:lockdown")
+            g.wait_for("MAWAX-SPLASH: rendered width=1280 height=720", 30.0, "b2:splash")
+            g.wait_for("MAWAX-GUI: screen stage=credentials", 30.0, "b2:login-ui")
+            g.wait_for("mawax login: ", 30.0, "b2:prompt1")
 
             # Old dev credentials must be rejected.
             g.send_line(OLD_DEV_USER, label="b2:try-old-dev-user")
             g.wait_for("Password: ", 30.0, "b2:old-pass-prompt")
             g.send_line(OLD_DEV_PASS, secret=True, label="b2:try-old-dev-pass")
             g.wait_for("Login incorrect", 30.0, "b2:old-dev-rejected")
-            g.wait_for("nexora login: ", 30.0, "b2:prompt2")
+            g.wait_for("mawax login: ", 30.0, "b2:prompt2")
 
             # New user with wrong password must be rejected.
             g.send_line(NEW_USER, label="b2:user-wrong")
             g.wait_for("Password: ", 30.0, "b2:wrong-pass-prompt")
             g.send_line(WRONG_PASS, secret=True, label="b2:wrong-pass")
-            g.wait_for("NEXORA-GUI: screen stage=error", 30.0, "b2:error-ui")
+            g.wait_for("MAWAX-GUI: screen stage=error", 30.0, "b2:error-ui")
             g.wait_for("Login incorrect", 30.0, "b2:wrong-pass-rejected")
-            g.wait_for("nexora login: ", 30.0, "b2:prompt3")
+            g.wait_for("mawax login: ", 30.0, "b2:prompt3")
 
             # New user with enrolled Argon2id password -> graphical desktop.
             g.send_line(NEW_USER, label="b2:user-ok")
             g.wait_for("Password: ", 30.0, "b2:ok-pass-prompt")
             g.send_line(NEW_PASS, secret=True, label="b2:ok-pass")
             g.wait_for(
-                f"NEXORA-AUTH: login ok user={NEW_USER} uid=1000 gid=1000 session=desktop",
+                f"MAWAX-AUTH: login ok user={NEW_USER} uid=1000 gid=1000 session=desktop",
                 30.0, "b2:auth-ok",
             )
-            g.wait_for("NEXORA-DESKTOP: compositor ready", 30.0, "b2:desktop-ready")
+            g.wait_for("MAWAX-DESKTOP: compositor ready", 30.0, "b2:desktop-ready")
             g.send_line("2", label="b2:open-files")
-            g.wait_for("NEXORA-DESKTOP: draw frame=2 app=files", 30.0, "b2:files-drawn")
+            g.wait_for("MAWAX-DESKTOP: draw frame=2 app=files", 30.0, "b2:files-drawn")
             time.sleep(0.1)
             shots["boot2-desktop"] = capture_png(
                 monitor_socket, temp_dir, result_dir, "m6a-boot2-desktop"
             )
             g.send_line("q", label="b2:quit-desktop")
-            g.wait_for("NEXORA-DESKTOP: exit", 30.0, "b2:desktop-exit")
+            g.wait_for("MAWAX-DESKTOP: exit", 30.0, "b2:desktop-exit")
 
         log2, _ = run_qemu_stage(
             cmd2, serial_socket, monitor_socket, temp_dir / "qemu-boot2.log", stage_first_boot
@@ -344,17 +344,17 @@ def main() -> int:
 
         def stage_second_boot(g: GuestConsole) -> None:
             g.wait_for("mounted installed ext4 root /dev/vda2", 120.0, "b3:gpt-root")
-            g.wait_for("NEXORA-BOOT-REPORT: boot-count=2", 60.0, "b3:boot-count-2")
-            g.wait_for("NEXORA-GUI: screen stage=credentials", 30.0, "b3:login-ui")
-            g.wait_for("nexora login: ", 30.0, "b3:prompt")
+            g.wait_for("MAWAX-BOOT-REPORT: boot-count=2", 60.0, "b3:boot-count-2")
+            g.wait_for("MAWAX-GUI: screen stage=credentials", 30.0, "b3:login-ui")
+            g.wait_for("mawax login: ", 30.0, "b3:prompt")
             g.send_line(NEW_USER, label="b3:user-ok")
             g.wait_for("Password: ", 30.0, "b3:pass-prompt")
             g.send_line(NEW_PASS, secret=True, label="b3:pass-ok")
             g.wait_for(
-                f"NEXORA-AUTH: login ok user={NEW_USER} uid=1000 gid=1000 session=desktop",
+                f"MAWAX-AUTH: login ok user={NEW_USER} uid=1000 gid=1000 session=desktop",
                 30.0, "b3:auth-ok",
             )
-            g.wait_for("NEXORA-DESKTOP: compositor ready", 30.0, "b3:desktop-ready")
+            g.wait_for("MAWAX-DESKTOP: compositor ready", 30.0, "b3:desktop-ready")
             time.sleep(0.1)
             shots["boot3-desktop"] = capture_png(
                 monitor_socket, temp_dir, result_dir, "m6a-boot3-desktop"
@@ -369,10 +369,10 @@ def main() -> int:
         for secret in (LIVE_ROOT_PASS, OLD_DEV_PASS, NEW_PASS, WRONG_PASS):
             if secret in all_logs:
                 failure_reasons.append(f"secret leaked to serial log: {secret!r}")
-        for bad in ("Kernel panic", "not syncing", "NEXORA BOOT FAILED", "NEXORA-INSTALL: error"):
+        for bad in ("Kernel panic", "not syncing", "MAWAX BOOT FAILED", "MAWAX-INSTALL: error"):
             if bad in all_logs:
                 failure_reasons.append(f"unexpected failure text in serial log: {bad!r}")
-        if "NEXORA-INSTALL: uefi boot entry created Boot0001" not in log1:
+        if "MAWAX-INSTALL: uefi boot entry created Boot0001" not in log1:
             failure_reasons.append("UEFI Boot0001 entry was not created via efivarfs")
         for sname in ("boot2-desktop", "boot3-desktop"):
             s = shots.get(sname)
@@ -382,14 +382,14 @@ def main() -> int:
         elapsed = time.monotonic() - started
         passed = not failure_reasons
         summary = {
-            "test": "NEXORA OS Phase 6A installer and installed-disk first-boot sign-in",
+            "test": "MAWAX OS Phase 6A installer and installed-disk first-boot sign-in",
             "passed": passed,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso.resolve()),
             "iso_sha256": sha256_file(args.iso),
             "target_disk_bytes": DISK_SIZE_BYTES,
             "enrolled_user": NEW_USER,
-            "uefi_boot_entry_created": "NEXORA-INSTALL: uefi boot entry created Boot0001" in log1,
+            "uefi_boot_entry_created": "MAWAX-INSTALL: uefi boot entry created Boot0001" in log1,
             "old_dev_account_rejected": True,
             "wrong_password_rejected": True,
             "boot_count_persisted": ("boot-count=1" in log2 and "boot-count=2" in log3),

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Automated Phase 5 (M5) graphical desktop test for NEXORA OS.
+"""Automated Phase 5 (M5) graphical desktop test for MAWAX OS.
 
-Boots the signed NEXORA ISO under OVMF Secure Boot with a copy of the default
+Boots the signed MAWAX ISO under OVMF Secure Boot with a copy of the default
 (desktop-session) root filesystem attached and drivable serial/monitor sockets:
 
-1. Verifies the NEXORA system manager, Secure Boot and integrity lockdown
+1. Verifies the MAWAX system manager, Secure Boot and integrity lockdown
    markers, then the software-rendered graphical boot splash
-   (`/usr/libexec/nexora-splash`) writing directly to /dev/fb0.
+   (`/usr/libexec/mawax-splash`) writing directly to /dev/fb0.
 2. Captures the framebuffer through the QEMU monitor and checks the splash,
    graphical login screen, login error state, desktop shell and app views at
    1280x720. Screenshots are stored as PNG evidence.
 3. Drives the graphical login over the serial console: wrong password is
    rejected (rendered error state, password never echoed), correct Argon2id
    password logs in as the unprivileged uid 1000 account and launches
-   /usr/bin/nexora-desktop with the framebuffer inherited as fd 3.
+   /usr/bin/mawax-desktop with the framebuffer inherited as fd 3.
 4. Exercises the desktop shell/compositor commands: built-in apps (welcome,
    files, terminal, settings, about), close window, teal->violet theme change,
    unknown command handling and quit; verifies every command re-renders and
@@ -60,13 +60,13 @@ from qemu_boot_test import (  # noqa: E402 - reuse verified Phase 2 helpers
 from qemu_userland_test import GuestConsole, connect_serial  # noqa: E402
 
 REPO_ROOT = SCRIPT_DIR.parent
-ARTIFACT_DIR = Path(os.environ.get("NEXORA_ARTIFACT_DIR", str(REPO_ROOT / "build")))
-ISO_DEFAULT = ARTIFACT_DIR / "nexora.iso"
-ROOTFS_DEFAULT = ARTIFACT_DIR / "nexora-rootfs.ext4"
-KEYS_DIR_DEFAULT = Path.home() / ".cache" / "nexora-os" / "build" / "secureboot-keys"
+ARTIFACT_DIR = Path(os.environ.get("MAWAX_ARTIFACT_DIR", str(REPO_ROOT / "build")))
+ISO_DEFAULT = ARTIFACT_DIR / "mawax.iso"
+ROOTFS_DEFAULT = ARTIFACT_DIR / "mawax-rootfs.ext4"
+KEYS_DIR_DEFAULT = Path.home() / ".cache" / "mawax-os" / "build" / "secureboot-keys"
 
-TEST_USER = "nexora"
-TEST_PASSWORD = "nexora-user"
+TEST_USER = "mawax"
+TEST_PASSWORD = "mawax-user"
 WRONG_PASSWORD = "phase5-wrong-secret"
 MEMORY_BUDGET_KB = 512 * 1024
 MAX_FRAME_RENDER_MS = 1000
@@ -77,7 +77,7 @@ VIOLET_ACCENT = (0xF4, 0x72, 0xB6)
 
 
 def log(message: str) -> None:
-    print(f"[nexora-m5] {message}", flush=True)
+    print(f"[mawax-m5] {message}", flush=True)
 
 
 def qemu_cmd(
@@ -93,15 +93,15 @@ def qemu_cmd(
 ) -> list[str]:
     return [
         qemu,
-        "-name", "NEXORA OS Phase 5 desktop",
+        "-name", "MAWAX OS Phase 5 desktop",
         "-machine", "q35",
         *accel_args(),
         "-m", str(memory),
         "-smp", str(cpus),
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_fd}",
-        "-drive", f"file={rootfs_copy},if=none,id=nexora-root,format=raw,cache=writeback",
-        "-device", "virtio-blk-pci,drive=nexora-root",
+        "-drive", f"file={rootfs_copy},if=none,id=mawax-root,format=raw,cache=writeback",
+        "-device", "virtio-blk-pci,drive=mawax-root",
         # Request exactly the Phase 5 target resolution via EDID.
         "-device", "VGA,edid=on,xres=1280,yres=720",
         "-nic", "none",
@@ -180,84 +180,84 @@ class M5Driver:
 
 def run_session(d: M5Driver, marker_timeout: float, timings: dict[str, float]) -> None:
     # --- Boot, Secure Boot, splash ------------------------------------------
-    d.expect("NEXORA-BOOT-REPORT: secure-boot=1", "boot:secure-boot", 120.0)
-    d.expect("NEXORA-BOOT-REPORT: lockdown=integrity", "boot:lockdown")
-    d.expect("nexora-init: starting oneshot splash", "boot:splash-start")
+    d.expect("MAWAX-BOOT-REPORT: secure-boot=1", "boot:secure-boot", 120.0)
+    d.expect("MAWAX-BOOT-REPORT: lockdown=integrity", "boot:lockdown")
+    d.expect("mawax-init: starting oneshot splash", "boot:splash-start")
     d.expect(
-        "NEXORA-SPLASH: rendered width=1280 height=720 bpp=32 logical=1280x720 render_ms=",
+        "MAWAX-SPLASH: rendered width=1280 height=720 bpp=32 logical=1280x720 render_ms=",
         "splash:rendered",
         marker_timeout,
     )
     timings["splash_ready_seconds"] = time.monotonic() - timings["_start"]
     d.capture("splash", "m5-splash.ppm")
-    d.expect("nexora-init: service splash exited status=0", "splash:service-ok")
+    d.expect("mawax-init: service splash exited status=0", "splash:service-ok")
 
     # --- Graphical login screen --------------------------------------------
-    d.expect("NEXORA-GUI: screen stage=credentials", "login:credentials", marker_timeout)
+    d.expect("MAWAX-GUI: screen stage=credentials", "login:credentials", marker_timeout)
     d.capture("login", "m5-login.ppm")
-    d.expect("NEXORA-LOGIN: ready", "login:ready")
-    d.expect("nexora login: ", "login:prompt1")
+    d.expect("MAWAX-LOGIN: ready", "login:ready")
+    d.expect("mawax login: ", "login:prompt1")
 
     # --- Wrong password: rendered error state, secret not echoed -----------
     d.send(TEST_USER, "login:user1")
-    d.expect("NEXORA-GUI: screen stage=password", "login:password-stage")
+    d.expect("MAWAX-GUI: screen stage=password", "login:password-stage")
     d.expect("Password: ", "login:password-prompt1")
     d.send(WRONG_PASSWORD, "login:wrong-password", secret=True)
-    d.expect("NEXORA-GUI: screen stage=error", "login:error-screen", marker_timeout)
+    d.expect("MAWAX-GUI: screen stage=error", "login:error-screen", marker_timeout)
     d.capture("login-error", "m5-login-error.ppm")
-    d.expect(f"NEXORA-AUTH: login failed user={TEST_USER}", "auth:failed")
+    d.expect(f"MAWAX-AUTH: login failed user={TEST_USER}", "auth:failed")
     d.expect("Login incorrect", "auth:incorrect-message")
-    d.expect("nexora login: ", "login:prompt2")
+    d.expect("mawax login: ", "login:prompt2")
 
     # --- Correct password: Argon2id auth, uid 1000, desktop session ---------
     d.send(TEST_USER, "login:user2")
-    d.expect("NEXORA-GUI: screen stage=password", "login:password-stage2")
+    d.expect("MAWAX-GUI: screen stage=password", "login:password-stage2")
     d.expect("Password: ", "login:password-prompt2")
     d.send(TEST_PASSWORD, "login:password", secret=True)
-    d.expect("NEXORA-GUI: screen stage=verifying", "login:verifying")
-    d.expect("NEXORA-GUI: screen stage=granted", "login:granted", marker_timeout)
+    d.expect("MAWAX-GUI: screen stage=verifying", "login:verifying")
+    d.expect("MAWAX-GUI: screen stage=granted", "login:granted", marker_timeout)
     d.expect(
-        "NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000 session=desktop",
+        "MAWAX-AUTH: login ok user=mawax uid=1000 gid=1000 session=desktop",
         "auth:desktop-ok",
     )
-    d.expect("NEXORA-DESKTOP: compositor ready", "desktop:ready", marker_timeout)
-    d.expect("NEXORA-DESKTOP: memory mem_total_kb=", "desktop:memory")
+    d.expect("MAWAX-DESKTOP: compositor ready", "desktop:ready", marker_timeout)
+    d.expect("MAWAX-DESKTOP: memory mem_total_kb=", "desktop:memory")
     timings["desktop_ready_seconds"] = time.monotonic() - timings["_start"]
     time.sleep(0.15)
     d.capture("desktop-welcome", "m5-desktop-welcome.ppm")
 
     # --- Desktop shell / compositor commands --------------------------------
     d.send("2", "desktop:cmd-files")
-    d.expect("NEXORA-DESKTOP: draw frame=2 app=files theme=teal", "desktop:files")
+    d.expect("MAWAX-DESKTOP: draw frame=2 app=files theme=teal", "desktop:files")
     time.sleep(0.08)
     d.capture("desktop-files", "m5-desktop-files.ppm")
 
     d.send("3", "desktop:cmd-terminal")
-    d.expect("NEXORA-DESKTOP: draw frame=3 app=terminal theme=teal", "desktop:terminal")
+    d.expect("MAWAX-DESKTOP: draw frame=3 app=terminal theme=teal", "desktop:terminal")
     time.sleep(0.08)
     d.capture("desktop-terminal", "m5-desktop-terminal.ppm")
 
     d.send("4", "desktop:cmd-settings")
-    d.expect("NEXORA-DESKTOP: draw frame=4 app=settings theme=teal", "desktop:settings")
+    d.expect("MAWAX-DESKTOP: draw frame=4 app=settings theme=teal", "desktop:settings")
     time.sleep(0.08)
     d.capture("desktop-settings", "m5-desktop-settings.ppm")
 
     d.send("5", "desktop:cmd-about")
-    d.expect("NEXORA-DESKTOP: draw frame=5 app=about theme=teal", "desktop:about")
+    d.expect("MAWAX-DESKTOP: draw frame=5 app=about theme=teal", "desktop:about")
     time.sleep(0.08)
     d.capture("desktop-about", "m5-desktop-about.ppm")
 
     d.send("0", "desktop:cmd-close")
-    d.expect("NEXORA-DESKTOP: draw frame=6 app=none theme=teal", "desktop:empty")
+    d.expect("MAWAX-DESKTOP: draw frame=6 app=none theme=teal", "desktop:empty")
     time.sleep(0.08)
     d.capture("desktop-empty", "m5-desktop-empty.ppm")
 
     d.send("1", "desktop:cmd-welcome")
-    d.expect("NEXORA-DESKTOP: draw frame=7 app=welcome theme=teal", "desktop:welcome2")
+    d.expect("MAWAX-DESKTOP: draw frame=7 app=welcome theme=teal", "desktop:welcome2")
 
     d.send("t", "desktop:cmd-theme")
     d.expect(
-        "NEXORA-DESKTOP: draw frame=8 app=welcome theme=violet",
+        "MAWAX-DESKTOP: draw frame=8 app=welcome theme=violet",
         "desktop:violet",
     )
     d.expect("last=THEME -> VIOLET", "desktop:violet-last")
@@ -266,7 +266,7 @@ def run_session(d: M5Driver, marker_timeout: float, timings: dict[str, float]) -
 
     d.send("bogus", "desktop:cmd-unknown")
     d.expect(
-        "NEXORA-DESKTOP: draw frame=9 app=welcome theme=violet",
+        "MAWAX-DESKTOP: draw frame=9 app=welcome theme=violet",
         "desktop:unknown",
     )
     d.expect("last=UNKNOWN COMMAND: bogus", "desktop:unknown-last")
@@ -274,13 +274,13 @@ def run_session(d: M5Driver, marker_timeout: float, timings: dict[str, float]) -
     # --- Quit returns to a freshly restarted login service ------------------
     d.send("q", "desktop:cmd-quit")
     d.expect(
-        "NEXORA-DESKTOP: exit frames=9 app=welcome theme=violet",
+        "MAWAX-DESKTOP: exit frames=9 app=welcome theme=violet",
         "desktop:exit",
     )
-    d.expect("nexora-init: service login exited status=0", "desktop:login-exited")
-    d.expect("nexora-init: restarting daemon login", "desktop:login-restarted")
-    d.expect("NEXORA-GUI: screen stage=credentials", "relogin:credentials", marker_timeout)
-    d.expect("nexora login: ", "relogin:prompt")
+    d.expect("mawax-init: service login exited status=0", "desktop:login-exited")
+    d.expect("mawax-init: restarting daemon login", "desktop:login-restarted")
+    d.expect("MAWAX-GUI: screen stage=credentials", "relogin:credentials", marker_timeout)
+    d.expect("mawax login: ", "relogin:prompt")
     d.capture("relogin", "m5-relogin.ppm")
 
 
@@ -289,13 +289,13 @@ def main() -> int:
     parser.add_argument("--iso", type=Path, default=ISO_DEFAULT)
     parser.add_argument("--rootfs", type=Path, default=ROOTFS_DEFAULT)
     parser.add_argument("--keys-dir", type=Path,
-                        default=Path(os.environ.get("NEXORA_KEY_DIR", str(KEYS_DIR_DEFAULT))))
+                        default=Path(os.environ.get("MAWAX_KEY_DIR", str(KEYS_DIR_DEFAULT))))
     parser.add_argument("--timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M5_TIMEOUT", "180")))
+                        default=float(os.environ.get("MAWAX_M5_TIMEOUT", "180")))
     parser.add_argument("--marker-timeout", type=float,
-                        default=float(os.environ.get("NEXORA_M5_MARKER_TIMEOUT", "30")))
+                        default=float(os.environ.get("MAWAX_M5_MARKER_TIMEOUT", "30")))
     parser.add_argument("--memory", type=int,
-                        default=int(os.environ.get("NEXORA_TEST_MEM", "2048")))
+                        default=int(os.environ.get("MAWAX_TEST_MEM", "2048")))
     parser.add_argument("--cpus", type=int, default=2)
     args = parser.parse_args()
 
@@ -309,7 +309,7 @@ def main() -> int:
     qemu = qemu_executable()
     ovmf_code, ovmf_vars_template = detect_ovmf_secboot()
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-m5-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-m5-"))
     serial_socket = temp_dir / "serial.sock"
     monitor_socket = temp_dir / "monitor.sock"
     vars_fd = temp_dir / "OVMF_VARS.secboot.fd"
@@ -367,30 +367,30 @@ def main() -> int:
         serial_text = transcript
         # Strings that must appear in the serial transcript.
         for marker in (
-            "nexora-init: starting oneshot splash",
-            "NEXORA-SPLASH: rendered width=1280 height=720 bpp=32 logical=1280x720 render_ms=",
-            "nexora-init: service splash exited status=0",
-            "NEXORA-GUI: screen stage=credentials",
-            "NEXORA-GUI: screen stage=password",
-            "NEXORA-GUI: screen stage=verifying",
-            "NEXORA-GUI: screen stage=error",
-            "NEXORA-GUI: screen stage=granted",
-            "NEXORA-AUTH: login failed user=nexora",
+            "mawax-init: starting oneshot splash",
+            "MAWAX-SPLASH: rendered width=1280 height=720 bpp=32 logical=1280x720 render_ms=",
+            "mawax-init: service splash exited status=0",
+            "MAWAX-GUI: screen stage=credentials",
+            "MAWAX-GUI: screen stage=password",
+            "MAWAX-GUI: screen stage=verifying",
+            "MAWAX-GUI: screen stage=error",
+            "MAWAX-GUI: screen stage=granted",
+            "MAWAX-AUTH: login failed user=mawax",
             "Login incorrect",
-            "NEXORA-AUTH: login ok user=nexora uid=1000 gid=1000 session=desktop",
-            "NEXORA-DESKTOP: compositor ready width=1280 height=720 bpp=32 logical=1280x720 uid=1000 app=none theme=teal frame=1 render_ms=",
-            "NEXORA-DESKTOP: memory mem_total_kb=",
-            "NEXORA-DESKTOP: draw frame=2 app=files theme=teal",
-            "NEXORA-DESKTOP: draw frame=3 app=terminal theme=teal",
-            "NEXORA-DESKTOP: draw frame=4 app=settings theme=teal",
-            "NEXORA-DESKTOP: draw frame=5 app=about theme=teal",
-            "NEXORA-DESKTOP: draw frame=6 app=none theme=teal",
-            "NEXORA-DESKTOP: draw frame=7 app=welcome theme=teal",
-            "NEXORA-DESKTOP: draw frame=8 app=welcome theme=violet",
-            "NEXORA-DESKTOP: draw frame=9 app=welcome theme=violet",
-            "NEXORA-DESKTOP: exit frames=9 app=welcome theme=violet",
-            "nexora-init: restarting daemon login",
-            "NEXORA SYSTEM READY",
+            "MAWAX-AUTH: login ok user=mawax uid=1000 gid=1000 session=desktop",
+            "MAWAX-DESKTOP: compositor ready width=1280 height=720 bpp=32 logical=1280x720 uid=1000 app=none theme=teal frame=1 render_ms=",
+            "MAWAX-DESKTOP: memory mem_total_kb=",
+            "MAWAX-DESKTOP: draw frame=2 app=files theme=teal",
+            "MAWAX-DESKTOP: draw frame=3 app=terminal theme=teal",
+            "MAWAX-DESKTOP: draw frame=4 app=settings theme=teal",
+            "MAWAX-DESKTOP: draw frame=5 app=about theme=teal",
+            "MAWAX-DESKTOP: draw frame=6 app=none theme=teal",
+            "MAWAX-DESKTOP: draw frame=7 app=welcome theme=teal",
+            "MAWAX-DESKTOP: draw frame=8 app=welcome theme=violet",
+            "MAWAX-DESKTOP: draw frame=9 app=welcome theme=violet",
+            "MAWAX-DESKTOP: exit frames=9 app=welcome theme=violet",
+            "mawax-init: restarting daemon login",
+            "MAWAX SYSTEM READY",
         ):
             if marker not in serial_text:
                 failure_reasons.append(f"missing transcript marker: {marker!r}")
@@ -405,8 +405,8 @@ def main() -> int:
                     failure_reasons.append("secret leaked into recorded console entries")
 
         for bad in (
-            "Kernel panic", "not syncing", "NEXORA BOOT FAILED",
-            "NEXORA-GUI: error", "NEXORA-DESKTOP: error",
+            "Kernel panic", "not syncing", "MAWAX BOOT FAILED",
+            "MAWAX-GUI: error", "MAWAX-DESKTOP: error",
             "failed to spawn", "failed to restart",
         ):
             if bad in serial_text:
@@ -455,7 +455,7 @@ def main() -> int:
                     "second login screen is not pixel-identical to the first"
                 )
 
-        # Pixel-level checks of the NEXORA renderer output.
+        # Pixel-level checks of the MAWAX renderer output.
         if "login" in rasters:
             if pixel_at(rasters["login"], 1280, 640, 140) != (0x33, 0x41, 0x55):
                 failure_reasons.append("login screen frosted card rim pixel missing")
@@ -471,7 +471,7 @@ def main() -> int:
 
         # --- Guest idle memory (from /proc/meminfo) and render benchmarks ---
         mem_match = re.search(
-            r"NEXORA-DESKTOP: memory mem_total_kb=(\d+) mem_available_kb=(\d+) used_kb=(\d+)",
+            r"MAWAX-DESKTOP: memory mem_total_kb=(\d+) mem_available_kb=(\d+) used_kb=(\d+)",
             serial_text,
         )
         if mem_match:
@@ -492,10 +492,10 @@ def main() -> int:
 
         render_times_ms = [int(m) for m in re.findall(r"render_ms=(\d+)", serial_text)]
         for label, pattern in (
-            ("splash", r"NEXORA-SPLASH: rendered .*?render_ms=(\d+)"),
-            ("login", r"NEXORA-GUI: screen stage=credentials .*?render_ms=(\d+)"),
-            ("desktop", r"NEXORA-DESKTOP: compositor ready .*?render_ms=(\d+)"),
-            ("desktop-draw", r"NEXORA-DESKTOP: draw .*?render_ms=(\d+)"),
+            ("splash", r"MAWAX-SPLASH: rendered .*?render_ms=(\d+)"),
+            ("login", r"MAWAX-GUI: screen stage=credentials .*?render_ms=(\d+)"),
+            ("desktop", r"MAWAX-DESKTOP: compositor ready .*?render_ms=(\d+)"),
+            ("desktop-draw", r"MAWAX-DESKTOP: draw .*?render_ms=(\d+)"),
         ):
             values = [int(v) for v in re.findall(pattern, serial_text)]
             if not values:
@@ -519,7 +519,7 @@ def main() -> int:
 
         passed = not failure_reasons
         summary = {
-            "test": "NEXORA OS Phase 5 M5 graphical splash, login, desktop shell, software rendering",
+            "test": "MAWAX OS Phase 5 M5 graphical splash, login, desktop shell, software rendering",
             "passed": passed,
             "elapsed_seconds": round(elapsed, 2),
             "iso": str(args.iso.resolve()),
@@ -532,7 +532,7 @@ def main() -> int:
             "qemu_cpus": args.cpus,
             "display": {
                 "device": "VGA,edid=on,xres=1280,yres=720",
-                "renderer": "NEXORA freestanding CPU software render",
+                "renderer": "MAWAX freestanding CPU software render",
                 "logical_canvas": "1280x720",
             },
             "timings": {
@@ -559,8 +559,8 @@ def main() -> int:
         log("Key transcript lines:")
         for line in transcript.splitlines():
             if any(key in line for key in (
-                "NEXORA-SPLASH", "NEXORA-GUI", "NEXORA-AUTH", "NEXORA-DESKTOP",
-                "NEXORA-LOGIN", "NEXORA SYSTEM READY", "restarting daemon login",
+                "MAWAX-SPLASH", "MAWAX-GUI", "MAWAX-AUTH", "MAWAX-DESKTOP",
+                "MAWAX-LOGIN", "MAWAX SYSTEM READY", "restarting daemon login",
                 "service splash", "service login",
             )):
                 log(f"  {line}")

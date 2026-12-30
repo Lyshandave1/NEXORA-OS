@@ -4,7 +4,7 @@ Phase 2/3/4/5 automated verification:
 
 - `package_test.py` (`make test-package`, first step of `make test`) - host
   reproducibility/signature test for the deterministic signed `.nxp` package
-  format: builds `nexora-hello-1.0.nxp` twice in isolated directories,
+  format: builds `mawax-hello-1.0.nxp` twice in isolated directories,
   requires byte-identical package and manifest output matching
   `build/packages/`, verifies the 64-byte Ed25519 signature prefix against the
   development update public key, validates the `NXPKG2` header, BLAKE2b-256
@@ -12,16 +12,16 @@ Phase 2/3/4/5 automated verification:
   is detected. Evidence: `build/artifacts/m4-package-test.json`.
 - `update_test.py` (`make test-update`, part of `make test`) - host
   reproducibility/signature test for the signed `NXUPD1` update bundle:
-  builds the SDK app 1.1 package, `nexora-hello-1.1.nxp` and
-  `nexora-update-1.1.nxu` twice, requires deterministic output matching
+  builds the SDK app 1.1 package, `mawax-hello-1.1.nxp` and
+  `mawax-update-1.1.nxu` twice, requires deterministic output matching
   `build/updates/`, verifies the bundle Ed25519 signature and every embedded
   package signature/digest/filename, and confirms tampered bundle/package and
   wrong-key verification are rejected. Evidence:
   `build/artifacts/m4-update-test.json`.
 - `qemu_boot_test.py` (part of `make test`) - boots the signed
-  `build/nexora.iso` under QEMU/OVMF with Secure Boot enabled and NEXORA
+  `build/mawax.iso` under QEMU/OVMF with Secure Boot enabled and MAWAX
   development PK/KEK/db enrolled, with a private copy of the default
-  `build/nexora-rootfs.ext4` attached as virtio-blk. Verifies the signed boot,
+  `build/mawax-rootfs.ext4` attached as virtio-blk. Verifies the signed boot,
   stage 1 switch-root, system manager banner, boot report (Secure Boot=1,
   lockdown=integrity, ext4 root, boot-count=1), splash/desktop boot path,
   heartbeat daemon startup, supervision restart probe, framebuffer screenshot
@@ -30,19 +30,19 @@ Phase 2/3/4/5 automated verification:
   ISO is rejected by OVMF Secure Boot. Evidence goes to `build/artifacts/`
   with `m2-` prefixes.
 - `qemu_userland_test.py` (`make test-userland`, part of `make test`) - boots
-  the signed ISO under Secure Boot OVMF with the `build/nexora-rootfs-shell.ext4`
+  the signed ISO under Secure Boot OVMF with the `build/mawax-rootfs-shell.ext4`
   variant and drives the QEMU serial console over a Unix socket: Argon2id
-  wrong/correct logins for `root` and `nexora` without password echo, shell
+  wrong/correct logins for `root` and `mawax` without password echo, shell
   built-ins/external commands, privilege separation (`users.conf` denied,
-  package install root-only), signed `nexora-pkg` verify/install/list/
+  package install root-only), signed `mawax-pkg` verify/install/list/
   idempotence and extracted payload reads, unsandboxed and Landlock+seccomp
-  sandboxed `nexora-probe`, and login daemon restart after shell exit. Evidence:
+  sandboxed `mawax-probe`, and login daemon restart after shell exit. Evidence:
   `build/artifacts/m3-userland-serial.log`, `m3-userland-test.json`,
   `m3-qemu.log`.
 - `qemu_m4_test.py` (`make test-m4`, part of `make test`) - boots the signed
   ISO under Secure Boot OVMF with the shell-session rootfs variant and drives
   the serial console: signed package verify for hello/welcome 1.0 and tampered
-  rejection, installs, `nexora-app run welcome` as root and uid 1000, tampered
+  rejection, installs, `mawax-app run welcome` as root and uid 1000, tampered
   update bundle rejection, signed update 1.1 apply, verification of updated
   files/DB/state/app, rollback, root-only apply/rollback, and unprivileged
   welcome state write. Evidence: `build/artifacts/m4-qemu-test.json`,
