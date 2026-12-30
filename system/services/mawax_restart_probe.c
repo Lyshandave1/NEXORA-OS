@@ -1,7 +1,7 @@
 /*
- * NEXORA OS - supervision probe daemon service (Phase 2)
+ * MAWAX OS - supervision probe daemon service (Phase 2)
  *
- * Proves that the NEXORA system manager supervises daemon services and
+ * Proves that the MAWAX system manager supervises daemon services and
  * restarts them when they exit:
  *   - attempt 1 logs its start, waits briefly, then exits cleanly
  *   - the manager reaps it, logs the exit and restarts it
@@ -11,11 +11,11 @@
  * Raw Linux x86_64 system calls only; no libc.
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#define PREFIX "NEXORA-RESTART-PROBE"
-#define STATE_DIR "/run/nexora"
-#define COUNT_PATH "/run/nexora/restart-probe-count"
+#define PREFIX "MAWAX-RESTART-PROBE"
+#define STATE_DIR "/run/mawax"
+#define COUNT_PATH "/run/mawax/restart-probe-count"
 
 static void report(const struct nx_console *con, const char *message)
 {

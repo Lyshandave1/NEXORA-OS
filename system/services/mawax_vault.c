@@ -1,14 +1,14 @@
 /*
- * NEXORA OS - Phase 13 Encrypted Keychain Vault, Multi-User & Privacy Portals
+ * MAWAX OS - Phase 13 Encrypted Keychain Vault, Multi-User & Privacy Portals
  *
- * Freestanding tool (/usr/bin/nexora-vault) providing:
- *   - Encrypted per-user Keychain store (~/.local/share/nexora-vault.bin)
+ * Freestanding tool (/usr/bin/mawax-vault) providing:
+ *   - Encrypted per-user Keychain store (~/.local/share/mawax-vault.bin)
  *     using upstream BLAKE2b-256 keyed stream + MAC (no plaintext secrets on disk)
  *   - Multi-user listing and privacy portal permission inspection
- *     (/etc/nexora/permissions.conf)
+ *     (/etc/mawax/permissions.conf)
  */
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 #include "blake2.h"
 
 #define VAULT_MAGIC "NXVLT1\0\0"
@@ -134,10 +134,10 @@ __attribute__((noreturn)) void vault_main(long argc, char **argv)
 {
     if (argc >= 5 && nx_strcmp(argv[1], "seal") == 0) {
         if (vault_seal(argv[2], argv[3], argv[4]) == 0) {
-            nx_puts_fd(1, "NEXORA-VAULT: sealed encrypted record\n");
+            nx_puts_fd(1, "MAWAX-VAULT: sealed encrypted record\n");
             (void)nx_syscall1(NX_SYS_exit, 0);
         } else {
-            nx_puts_fd(2, "NEXORA-VAULT: error: seal failed\n");
+            nx_puts_fd(2, "MAWAX-VAULT: error: seal failed\n");
             (void)nx_syscall1(NX_SYS_exit, 1);
         }
         for (;;) ;
@@ -145,30 +145,30 @@ __attribute__((noreturn)) void vault_main(long argc, char **argv)
     if (argc >= 4 && nx_strcmp(argv[1], "unseal") == 0) {
         char out[256];
         if (vault_unseal(argv[2], argv[3], out, sizeof(out)) == 0) {
-            nx_puts_fd(1, "NEXORA-VAULT: unsealed=");
+            nx_puts_fd(1, "MAWAX-VAULT: unsealed=");
             nx_puts_fd(1, out);
             nx_puts_fd(1, "\n");
             memset(out, 0, sizeof(out));
             (void)nx_syscall1(NX_SYS_exit, 0);
         } else {
-            nx_puts_fd(2, "NEXORA-VAULT: error: authentication failed\n");
+            nx_puts_fd(2, "MAWAX-VAULT: error: authentication failed\n");
             (void)nx_syscall1(NX_SYS_exit, 1);
         }
         for (;;) ;
     }
     if (argc >= 2 && nx_strcmp(argv[1], "permissions") == 0) {
         char buf[1024];
-        if (nx_read_file("/etc/nexora/permissions.conf", buf, sizeof(buf)) > 0) {
-            nx_puts_fd(1, "NEXORA-PORTALS: permissions:\n");
+        if (nx_read_file("/etc/mawax/permissions.conf", buf, sizeof(buf)) > 0) {
+            nx_puts_fd(1, "MAWAX-PORTALS: permissions:\n");
             nx_puts_fd(1, buf);
         } else {
-            nx_puts_fd(1, "NEXORA-PORTALS: default=deny\n");
+            nx_puts_fd(1, "MAWAX-PORTALS: default=deny\n");
         }
         (void)nx_syscall1(NX_SYS_exit, 0);
         for (;;) ;
     }
 
-    nx_puts_fd(1, "usage: nexora-vault seal <file> <pass> <secret> | unseal <file> <pass> | permissions\n");
+    nx_puts_fd(1, "usage: mawax-vault seal <file> <pass> <secret> | unseal <file> <pass> | permissions\n");
     (void)nx_syscall1(NX_SYS_exit, 0);
     for (;;) ;
 }
