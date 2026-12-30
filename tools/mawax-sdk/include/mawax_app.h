@@ -1,23 +1,23 @@
 /*
- * NEXORA OS SDK - freestanding application entry helpers (Phase 4)
+ * MAWAX OS SDK - freestanding application entry helpers (Phase 4)
  *
- * Header-only helpers for NEXORA applications compiled with the SDK against
- * the NEXORA userspace runtime (nexora_user.h). Applications are freestanding
+ * Header-only helpers for MAWAX applications compiled with the SDK against
+ * the MAWAX userspace runtime (mawax_user.h). Applications are freestanding
  * static ELF64 binaries with raw Linux syscalls and no C library; they run
  * inside the per-application Landlock + seccomp sandbox applied by
- * /usr/bin/nexora-app.
+ * /usr/bin/mawax-app.
  *
- * NEXORA_APP_VERSION is set by tools/nexora-sdk/build_app.py from the app
+ * MAWAX_APP_VERSION is set by tools/mawax-sdk/build_app.py from the app
  * manifest at build time. Include exactly one translation unit per binary.
  */
 
-#ifndef NEXORA_APP_H
-#define NEXORA_APP_H
+#ifndef MAWAX_APP_H
+#define MAWAX_APP_H
 
-#include "nexora_user.h"
+#include "mawax_user.h"
 
-#ifndef NEXORA_APP_VERSION
-#define NEXORA_APP_VERSION "1.0"
+#ifndef MAWAX_APP_VERSION
+#define MAWAX_APP_VERSION "1.0"
 #endif
 
 static inline const char *nx_env_get(char *const envp[], const char *key)
@@ -39,7 +39,7 @@ static inline const char *nx_env_get(char *const envp[], const char *key)
  * Define the process entry point. fn must be __attribute__((used, noreturn))
  * with the signature void fn(long argc, char **argv, char **envp).
  */
-#define NEXORA_APP_ENTRY(fn) \
+#define MAWAX_APP_ENTRY(fn) \
     __attribute__((naked, noreturn)) void _start(void) \
     { \
         __asm__ __volatile__( \
@@ -55,4 +55,4 @@ static inline const char *nx_env_get(char *const envp[], const char *key)
             : "rdi", "rsi", "rdx"); \
     }
 
-#endif /* NEXORA_APP_H */
+#endif /* MAWAX_APP_H */

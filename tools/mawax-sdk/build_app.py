@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""NEXORA SDK application builder (Phase 4).
+"""MAWAX SDK application builder (Phase 4).
 
-Compiles a freestanding NEXORA application from its app manifest with the
-NEXORA userspace runtime, generates its sandbox profile, and packages the
+Compiles a freestanding MAWAX application from its app manifest with the
+MAWAX userspace runtime, generates its sandbox profile, and packages the
 binary, profile and data files as a signed, deterministic NXPKG2 .nxp
 package via scripts/build-packages.py.
 
@@ -11,8 +11,8 @@ Usage:
 
 Manifest fields:
   name, version, app, source (relative to the manifest), optional arch
-  binary (default /usr/libexec/nexora-apps/<app>)
-  profile (default /etc/nexora/apps/<app>.conf)
+  binary (default /usr/libexec/mawax-apps/<app>)
+  profile (default /etc/mawax/apps/<app>.conf)
   ro (list), rw (list), files (list of path/mode/text/base64/file)
 """
 
@@ -29,11 +29,11 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BUILD_PACKAGES = REPO_ROOT / "scripts" / "build-packages.py"
-DEFAULT_KEY = Path.home() / ".cache" / "nexora-os" / "build" / "update-keys" / "update.key"
+DEFAULT_KEY = Path.home() / ".cache" / "mawax-os" / "build" / "update-keys" / "update.key"
 
 
 def fail(message: str) -> "None":
-    print(f"[nexora-sdk] ERROR: {message}", file=sys.stderr)
+    print(f"[mawax-sdk] ERROR: {message}", file=sys.stderr)
     raise SystemExit(1)
 
 
@@ -64,8 +64,8 @@ def compile_app(source: Path, output: Path, version: str) -> None:
         "-Wl,--build-id=none",
         "-Wl,-e,_start",
         "-I", str(REPO_ROOT / "system" / "include"),
-        "-I", str(REPO_ROOT / "tools" / "nexora-sdk" / "include"),
-        f'-DNEXORA_APP_VERSION="{version}"',
+        "-I", str(REPO_ROOT / "tools" / "mawax-sdk" / "include"),
+        f'-DMAWAX_APP_VERSION="{version}"',
         "-o", str(output),
         str(source),
     ]
@@ -95,7 +95,7 @@ def main() -> int:
     parser.add_argument("manifest", type=Path)
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--signing-key", type=Path,
-                        default=Path(os.environ.get("NEXORA_UPDATE_KEY", str(DEFAULT_KEY))))
+                        default=Path(os.environ.get("MAWAX_UPDATE_KEY", str(DEFAULT_KEY))))
     args = parser.parse_args()
 
     manifest_path = args.manifest.resolve()
@@ -110,8 +110,8 @@ def main() -> int:
         app = manifest["app"]
         source = (manifest_path.parent / manifest["source"]).resolve()
         arch = manifest.get("arch", "x86_64")
-        binary = manifest.get("binary", f"/usr/libexec/nexora-apps/{app}")
-        profile = manifest.get("profile", f"/etc/nexora/apps/{app}.conf")
+        binary = manifest.get("binary", f"/usr/libexec/mawax-apps/{app}")
+        profile = manifest.get("profile", f"/etc/mawax/apps/{app}.conf")
         ro = list(manifest.get("ro", []))
         rw = list(manifest.get("rw", []))
         data_files = list(manifest.get("files", []))
@@ -123,13 +123,13 @@ def main() -> int:
     if not args.signing_key.is_file():
         fail(f"signing key not found: {args.signing_key}")
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="nexora-sdk-app-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="mawax-sdk-app-"))
     try:
         binary_out = temp_dir / app
         compile_app(source, binary_out, version)
 
         profile_lines = [
-            f"# NEXORA app profile: {app}",
+            f"# MAWAX app profile: {app}",
             f"name={app}",
             f"exec={binary}",
         ]
@@ -169,7 +169,7 @@ def main() -> int:
         )
         if proc.returncode != 0:
             fail(f"package build failed:\n{proc.stdout}{proc.stderr}")
-        print(f"[nexora-sdk] Built signed app {app} {version} from {manifest_path.name}")
+        print(f"[mawax-sdk] Built signed app {app} {version} from {manifest_path.name}")
         return 0
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
