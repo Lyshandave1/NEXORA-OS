@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host build tool: rasterize pinned OFL-1.1 Inter TrueType font via libfreetype.so.6
-into a compact 8-bit anti-aliased glyph atlas C header (system/include/nexora_font_aa.h).
+into a compact 8-bit anti-aliased glyph atlas C header (system/include/mawax_font_aa.h).
 
 This runs ONLY on the build host (WSL2); the guest OS remains 100% freestanding C
 with zero runtime FreeType/libc dependency and blazing-fast alpha-blended AA text.
@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FONT_CACHE = Path.home() / ".cache" / "nexora-os" / "build" / "fonts" / "Inter-Regular.ttf"
-OUT_HEADER = REPO_ROOT / "system" / "include" / "nexora_font_aa.h"
+FONT_CACHE = Path.home() / ".cache" / "mawax-os" / "build" / "fonts" / "Inter-Regular.ttf"
+OUT_HEADER = REPO_ROOT / "system" / "include" / "mawax_font_aa.h"
 EXPECTED_SHA256 = "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
 
 # FreeType 2.13 x86_64 ABI structs (subset up to bitmap_left / bitmap_top)
@@ -176,14 +176,14 @@ def main() -> int:
 
     lines = [
         "/*",
-        " * NEXORA OS - Pre-rasterized Anti-Aliased TrueType Font Atlas (Inter, OFL-1.1)",
+        " * MAWAX OS - Pre-rasterized Anti-Aliased TrueType Font Atlas (Inter, OFL-1.1)",
         " * Generated on host via FreeType 2 (scripts/build-fonts.py).",
         f" * Source SHA-256: {EXPECTED_SHA256}",
         " * Pure static 8-bit grayscale coverage data — zero runtime libc/FreeType.",
         " */",
         "",
-        "#ifndef NEXORA_FONT_AA_H",
-        "#define NEXORA_FONT_AA_H",
+        "#ifndef MAWAX_FONT_AA_H",
+        "#define MAWAX_FONT_AA_H",
         "",
         "struct nx_aa_glyph {",
         "    unsigned char w;",
@@ -197,10 +197,10 @@ def main() -> int:
     ]
     emit_font_arrays(lines, "nx_font14", 14, 12, g14, b14)
     emit_font_arrays(lines, "nx_font22", 22, 18, g22, b22)
-    lines.append("#endif /* NEXORA_FONT_AA_H */")
+    lines.append("#endif /* MAWAX_FONT_AA_H */")
     OUT_HEADER.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(
-        f"[nexora-fonts] Generated {OUT_HEADER.name}: "
+        f"[mawax-fonts] Generated {OUT_HEADER.name}: "
         f"14px={len(b14)}B ('A' {a_w}x{a_h} adv={a_adv}), 22px={len(b22)}B"
     )
     return 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign a TypeScript-compiled NEXORA UI payload into a deterministic NXUI2 bundle."""
+"""Sign a TypeScript-compiled MAWAX UI payload into a deterministic NXUI2 bundle."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def main() -> int:
     args.tampered_out.write_bytes(bytes(tampered))
 
     print(
-        f"[nexora-ui] Signed NXUI2 bundle: {args.out} ({len(signed)} bytes, "
+        f"[mawax-ui] Signed NXUI2 bundle: {args.out} ({len(signed)} bytes, "
         f"blake2b={digest.hex()[:16]}...)"
     )
     return 0

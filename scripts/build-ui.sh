@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compile the Phase 8 TypeScript UI source (ui/src/*.ts) on the host and sign
-# it into a deterministic Ed25519-signed NXUI1 bundle (build/ui/nexora-desktop.nxui).
-# Host Node.js is build tooling only and is never shipped in NEXORA OS.
+# it into a deterministic Ed25519-signed NXUI1 bundle (build/ui/mawax-desktop.nxui).
+# Host Node.js is build tooling only and is never shipped in MAWAX OS.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -18,9 +18,9 @@ else
     die "Node.js 22+ is required on the host to compile ui/src/*.ts"
 fi
 
-ui_out_dir="${NEXORA_UI_DIR:-$ARTIFACT_DIR/ui}"
+ui_out_dir="${MAWAX_UI_DIR:-$ARTIFACT_DIR/ui}"
 mkdir -p -- "$ui_out_dir"
-payload_tmp="$BUILD_DIR/nexora-desktop.nxui.payload"
+payload_tmp="$BUILD_DIR/mawax-desktop.nxui.payload"
 
 log "Compiling Phase 8 TypeScript UI (ui/src/*.ts) on host"
 if [[ "$node_bin" == *.exe ]]; then
@@ -33,6 +33,6 @@ fi
 
 python3 "$REPO_ROOT/scripts/sign-ui-bundle.py" \
     --payload "$payload_tmp" \
-    --key "$NEXORA_UPDATE_KEY_DIR/update.key" \
-    --out "$ui_out_dir/nexora-desktop.nxui" \
-    --tampered-out "$ui_out_dir/nexora-desktop-tampered.nxui"
+    --key "$MAWAX_UPDATE_KEY_DIR/update.key" \
+    --out "$ui_out_dir/mawax-desktop.nxui" \
+    --tampered-out "$ui_out_dir/mawax-desktop-tampered.nxui"
