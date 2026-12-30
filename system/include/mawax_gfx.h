@@ -1,24 +1,24 @@
 /*
- * NEXORA OS - freestanding software framebuffer graphics (Phase 5)
+ * MAWAX OS - freestanding software framebuffer graphics (Phase 5)
  *
- * Header-only graphics helpers for NEXORA-owned freestanding programs.
+ * Header-only graphics helpers for MAWAX-owned freestanding programs.
  * Uses /dev/fb0 through the Linux fbdev ioctls (FBIOGET_VSCREENINFO /
  * FBIOGET_FSCREENINFO) and a shared mmap of the EFI/linear framebuffer.
  * All drawing is software rendering: no GPU, DRM, libc or third-party
  * graphics library is involved. Pixels are packed according to the
  * framebuffer bitfield description for 16/24/32 bpp modes.
  *
- * Included by exactly one translation unit per binary (nexora_user.h defines
+ * Included by exactly one translation unit per binary (mawax_user.h defines
  * the shared mem/string helpers).
  */
 
-#ifndef NEXORA_GFX_H
-#define NEXORA_GFX_H
+#ifndef MAWAX_GFX_H
+#define MAWAX_GFX_H
 
-#include "nexora_user.h"
-#include "nexora_font5x7.h"
-#include "nexora_font8x12.h"
-#include "nexora_font_aa.h"
+#include "mawax_user.h"
+#include "mawax_font5x7.h"
+#include "mawax_font8x12.h"
+#include "mawax_font_aa.h"
 
 #ifndef NX_MAP_SHARED
 #define NX_MAP_SHARED 0x01
@@ -1165,4 +1165,169 @@ static inline void nx_gfx_heartbeat(struct nx_fb *fb)
     nx_gfx_present(fb);
 }
 
-#endif /* NEXORA_GFX_H */
+/* ------------------------------------------------------------------ */
+/* Phase 14: Resolution-independent 1280x720 logical canvas            */
+/*                                                                     */
+/* The desktop and login UI are designed on a fixed 1280x720 canvas.   */
+/* When the real framebuffer (VMware SVGA / EFI GOP / various monitors) */
+/* is not exactly 1280x720 32bpp, we render into an offscreen 1280x720 */
+/* ARGB8888 buffer and aspect-preserving letterbox-scale it to the     */
+/* real display. At native 1280x720 the zero-copy fast path is used so */
+/* pixel-for-pixel rendering and QEMU evidence remain unchanged.       */
+/* ------------------------------------------------------------------ */
+
+#define NX_CANVAS_W 1280
+#define NX_CANVAS_H 720
+
+struct nx_canvas {
+    struct nx_fb *real;
+    struct nx_fb virt;
+    int active;
+    int real_w;
+    int real_h;
+    int off_x;
+    int off_y;
+    int dst_w;
+    int dst_h;
+};
+
+static inline int nx_fb_standard_32(const struct nx_fb *fb)
+{
+    return fb->bpp == 32 &&
+           fb->var.red.length == 8 && fb->var.red.offset == 16 &&
+           fb->var.green.length == 8 && fb->var.green.offset == 8 &&
+           fb->var.blue.length == 8 && fb->var.blue.offset == 0;
+}
+
+static inline int nx_canvas_init(struct nx_canvas *c, struct nx_fb *real)
+{
+    unsigned long bytes = (unsigned long)NX_CANVAS_W * NX_CANVAS_H * 4UL;
+    long mem;
+
+    memset(c, 0, sizeof(*c));
+    c->real = real;
+    c->real_w = real->width;
+    c->real_h = real->height;
+    if (real->width == NX_CANVAS_W && real->height == NX_CANVAS_H &&
+        nx_fb_standard_32(real)) {
+        c->active = 0;
+        c->off_x = 0;
+        c->off_y = 0;
+        c->dst_w = real->width;
+        c->dst_h = real->height;
+        return 0;
+    }
+
+    mem = nx_syscall6(NX_SYS_mmap, 0, (long)bytes,
+                      NX_PROT_READ | NX_PROT_WRITE,
+                      NX_MAP_PRIVATE | NX_MAP_ANONYMOUS, -1, 0);
+    if (mem < 0 && mem > -4096)
+        return -1;
+
+    memset(&c->virt, 0, sizeof(c->virt));
+    c->virt.mem = (unsigned char *)(unsigned long)mem;
+    c->virt.map_len = bytes;
+    c->virt.width = NX_CANVAS_W;
+    c->virt.height = NX_CANVAS_H;
+    c->virt.stride = NX_CANVAS_W * 4;
+    c->virt.line_length = (unsigned int)(NX_CANVAS_W * 4);
+    c->virt.bpp = 32;
+    c->virt.fd = -1;
+    c->virt.ready = 1;
+    c->virt.var.xres = NX_CANVAS_W;
+    c->virt.var.yres = NX_CANVAS_H;
+    c->virt.var.bits_per_pixel = 32;
+    c->virt.var.red.offset = 16;
+    c->virt.var.red.length = 8;
+    c->virt.var.green.offset = 8;
+    c->virt.var.green.length = 8;
+    c->virt.var.blue.offset = 0;
+    c->virt.var.blue.length = 8;
+    memset(c->virt.mem, 0, bytes);
+
+    if ((long)c->real_w * NX_CANVAS_H <= (long)c->real_h * NX_CANVAS_W) {
+        /* Display is narrower than 16:9: fit width, letterbox top/bottom. */
+        c->dst_w = c->real_w;
+        c->dst_h = (int)((long)c->real_w * NX_CANVAS_H / NX_CANVAS_W);
+        c->off_x = 0;
+        c->off_y = (c->real_h - c->dst_h) / 2;
+    } else {
+        /* Display is wider than 16:9: fit height, pillarbox sides. */
+        c->dst_h = c->real_h;
+        c->dst_w = (int)((long)c->real_h * NX_CANVAS_W / NX_CANVAS_H);
+        c->off_x = (c->real_w - c->dst_w) / 2;
+        c->off_y = 0;
+    }
+    if (c->dst_w < 1) c->dst_w = 1;
+    if (c->dst_h < 1) c->dst_h = 1;
+    c->active = 1;
+    return 0;
+}
+
+static inline struct nx_fb *nx_canvas_fb(struct nx_canvas *c)
+{
+    return c->active ? &c->virt : c->real;
+}
+
+static inline void nx_canvas_close(struct nx_canvas *c)
+{
+    if (c->active && c->virt.mem != NULL) {
+        (void)nx_syscall2(NX_SYS_munmap, (long)c->virt.mem, (long)c->virt.map_len);
+        c->virt.mem = NULL;
+    }
+    c->active = 0;
+}
+
+static inline void nx_canvas_black_rect(struct nx_fb *r, int x, int y, int w, int h)
+{
+    int j, i;
+    if (w <= 0 || h <= 0) return;
+    for (j = y; j < y + h; j++)
+        for (i = x; i < x + w; i++)
+            nx_gfx_put_packed(r, i, j, 0);
+}
+
+static inline void nx_canvas_present(struct nx_canvas *c)
+{
+    struct nx_fb *r = c->real;
+    const unsigned int *src;
+    int fast, dy, dx;
+
+    if (!c->active) {
+        nx_gfx_heartbeat(r);
+        return;
+    }
+    src = (const unsigned int *)c->virt.mem;
+    fast = nx_fb_standard_32(r);
+
+    /* Black letterbox bars. */
+    nx_canvas_black_rect(r, 0, 0, r->width, c->off_y);
+    nx_canvas_black_rect(r, 0, c->off_y + c->dst_h, r->width,
+                         r->height - (c->off_y + c->dst_h));
+    nx_canvas_black_rect(r, 0, c->off_y, c->off_x, c->dst_h);
+    nx_canvas_black_rect(r, c->off_x + c->dst_w, c->off_y,
+                         r->width - (c->off_x + c->dst_w), c->dst_h);
+
+    for (dy = 0; dy < c->dst_h; dy++) {
+        int sy = (int)(((long)dy * NX_CANVAS_H) / c->dst_h);
+        const unsigned int *srow = src + (unsigned long)sy * NX_CANVAS_W;
+        int ry = c->off_y + dy;
+        if (fast) {
+            unsigned int *drow = (unsigned int *)(r->mem +
+                                  (unsigned long)ry * r->line_length);
+            for (dx = 0; dx < c->dst_w; dx++) {
+                int sx = (int)(((long)dx * NX_CANVAS_W) / c->dst_w);
+                drow[c->off_x + dx] = srow[sx] & 0x00FFFFFFU;
+            }
+        } else {
+            for (dx = 0; dx < c->dst_w; dx++) {
+                int sx = (int)(((long)dx * NX_CANVAS_W) / c->dst_w);
+                nx_gfx_put_packed(r, c->off_x + dx, ry,
+                                  nx_gfx_pack(r, srow[sx] & 0x00FFFFFFU));
+            }
+        }
+    }
+    nx_gfx_present(r);
+}
+
+#endif /* MAWAX_GFX_H */
